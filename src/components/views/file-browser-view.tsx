@@ -498,11 +498,17 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
     if (!paths) return
     const folder = destFolder.trim().replace(/^\/+|\/+$/g, '')
     if (folder) await vaultFs.mkdir(folder)
+    // A name already taken in the folder is left where it is: a move would replace that file.
+    const taken: string[] = []
     try {
       for (const p of paths) {
         const name = p.split('/').pop() ?? p
         const newPath = folder ? `${folder}/${name}` : name
         if (vaultPathsPointToSameFile(newPath, p)) continue
+        if (await vaultFs.exists(newPath)) {
+          taken.push(name)
+          continue
+        }
         const item = rawFiles.find((f) => f.path === p)
         await vaultFs.rename(p, newPath)
 
@@ -525,6 +531,9 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
     } catch (e) {
       console.error('Move failed', e)
       toast.error(e instanceof Error ? e.message : 'Failed to move items')
+    }
+    if (taken.length) {
+      toast.error(`Already in that folder, not moved: ${taken.join(', ')}`)
     }
     clearSelection()
     setRefreshKey((n) => n + 1)

@@ -1,4 +1,11 @@
-import { test, expect, waitForAutoSave, writeVaultFile, openVaultFile } from './fixtures'
+import {
+  test,
+  expect,
+  waitForAutoSave,
+  writeVaultFile,
+  openVaultFile,
+  readVaultFile,
+} from './fixtures'
 
 const KANBAN_MD = `
 ## To Do
@@ -151,6 +158,25 @@ test.describe('10 — Kanban Board', () => {
       expect(content).toContain('## ')
       // Should still have list items
       expect(content).toMatch(/- \[[ x]\]/)
+    })
+
+    test('10.1.10 Renaming a board to a taken name leaves both boards', async ({
+      vaultPage: page,
+    }) => {
+      await createKanbanFile(page)
+      await writeVaultFile(page, 'other.kan.md', '## Keep\n\n- [ ] Mine\n')
+      await openFileInVault(page, 'board.kan.md')
+      await expect(page.getByRole('heading', { name: 'To Do', level: 3 })).toBeVisible({
+        timeout: 10_000,
+      })
+
+      const title = page.getByRole('textbox', { name: 'File title' })
+      await title.fill('other')
+      await title.press('Enter')
+
+      await expect(page.getByText('A file with that name already exists')).toBeVisible()
+      expect(await readVaultFile(page, 'other.kan.md')).toContain('Mine')
+      expect(await readVaultFile(page, 'board.kan.md')).toContain('First task')
     })
   })
 })
