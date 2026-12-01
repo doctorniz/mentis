@@ -90,15 +90,22 @@ export function PdfPageCanvas({
         rc.getContext('2d')!.drawImage(off, 0, 0)
         setReady(true)
       })
-      .catch(() => {})
+      .catch((e: unknown) => {
+        if (cancel || (e as { name?: string } | null)?.name === 'RenderingCancelledException') return
+        // The picture failed (often a canvas the device would not allocate); the
+        // page still takes annotations.
+        console.error(`PDF page ${pageIndex + 1} failed to draw`, e)
+        setReady(true)
+      })
       .finally(() => releaseCanvas(off))
     return () => {
       cancel = true
       task.cancel()
     }
-  }, [page, w, h, zoom])
+  }, [page, w, h, zoom, pageIndex])
 
-  // Leaving the screen: free the picture and PDF.js's cached drawing data for the page.
+  // Leaving the screen: free the picture. Only then: a new page in this row
+  // (after a rotate or reload) draws over the old picture instead of a blank.
   // (Declared before the annotation layer's effect, so on unmount this cleanup runs first.)
   const leftRef = useRef(false)
   useEffect(() => {
@@ -107,9 +114,20 @@ export function PdfPageCanvas({
     return () => {
       leftRef.current = true
       releaseCanvas(rc)
-      page.cleanup()
     }
-  }, [page])
+  }, [])
+
+  // A page no longer shown here: free PDF.js's cached drawing data for it.
+  useEffect(
+    () => () => {
+      try {
+        page.cleanup()
+      } catch {
+        /* its document is already destroyed */
+      }
+    },
+    [page],
+  )
 
   useEffect(() => {
     const el = fabricRef.current
@@ -286,6 +304,14 @@ export function PdfPageCanvas({
     return () => {
       fc.off('text:editing:exited', onSyncFreeText)
       fc.off('object:modified', onObjectModified)
+      // A text box still being typed in keeps its text: the layer goes when the page
+      // scrolls away, the zoom changes or the tool changes, and none of those ends editing.
+      for (const obj of fc.getObjects()) {
+        if (obj instanceof FabricTextbox && obj.isEditing) {
+          obj.exitEditing()
+          syncFreeTextFromFabric(obj)
+        }
+      }
       // Fabric leaves its canvases' memory to the collector: free them now, the
       // drawing canvas only when the page has left (otherwise the next layer reuses it).
       const upper = fc.upperCanvasEl

@@ -118,7 +118,8 @@ test.describe('PDF Editor', () => {
       await expect(page.getByText('1 / 60')).toBeVisible()
 
       const pages = page.getByTestId('pdf-pages')
-      const drawn = page.getByLabel('PDF page background')
+      // The picture is aria-hidden, so it is found by its attribute, not its label.
+      const drawn = pages.locator('canvas[aria-label="PDF page background"]')
       // Which pages (1-based) have a picture.
       const drawnPages = () =>
         pages.evaluate((el) =>
@@ -129,7 +130,9 @@ test.describe('PDF Editor', () => {
 
       await expect.poll(drawnPages).toContain(1)
       expect((await drawnPages()).length).toBeLessThan(10)
-      expect(await drawn.count()).toBeLessThan(10)
+      const count = await drawn.count()
+      expect(count).toBeGreaterThan(0)
+      expect(count).toBeLessThan(10)
 
       // At the end: the last pages are drawn, the first are freed.
       await pages.evaluate((el) => el.scrollTo(0, el.scrollHeight))
@@ -142,6 +145,51 @@ test.describe('PDF Editor', () => {
       await pages.evaluate((el) => el.scrollTo(0, 0))
       await expect.poll(drawnPages).toContain(1)
       expect(await drawnPages()).not.toContain(60)
+    })
+
+    test('4.1.7 Text being typed is kept when its page scrolls away', async ({
+      vaultPage: page,
+    }) => {
+      const doc = await PDFDocument.create()
+      for (let i = 0; i < 30; i++) doc.addPage([612, 792])
+      await seedPdfInVault(page, 'typed.pdf', Buffer.from(await doc.save()).toString('base64'))
+      await navigateTo(page, 'vault')
+      await openPdfFromTree(page, 'typed.pdf')
+      await expect(page.getByText('1 / 30')).toBeVisible()
+
+      const pages = page.getByTestId('pdf-pages')
+      const layer = page.locator('canvas[aria-label="Annotation layer"]').first()
+      const firstPageDrawn = () =>
+        pages.evaluate(
+          (el) =>
+            !!el.firstElementChild!.children[0]?.querySelector(
+              'canvas[aria-label="Annotation layer"]',
+            ),
+        )
+      const textarea = page.locator('textarea[data-fabric="textarea"]')
+
+      // Right half of the page: a side panel covers the left of it at this width.
+      await page.locator('button[title*="Text box"]').click()
+      let box = (await layer.boundingBox())!
+      await page.mouse.click(box.x + 380, box.y + 100)
+      // The tool switches to Select, and its banner goes: measure again.
+      await page.waitForTimeout(300)
+      box = (await layer.boundingBox())!
+      await page.mouse.dblclick(box.x + 400, box.y + 108)
+      await expect(textarea).toBeAttached()
+      await page.keyboard.press('Control+a')
+      await page.keyboard.type('Kept text')
+
+      // Far enough that page 1 is taken off the screen, while still being edited.
+      await pages.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+      await expect.poll(firstPageDrawn).toBe(false)
+      await pages.evaluate((el) => el.scrollTo(0, 0))
+      await expect.poll(firstPageDrawn).toBe(true)
+      await page.waitForTimeout(300)
+
+      box = (await layer.boundingBox())!
+      await page.mouse.dblclick(box.x + 400, box.y + 108)
+      await expect(textarea).toHaveValue('Kept text')
     })
   })
 
