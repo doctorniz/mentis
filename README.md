@@ -73,7 +73,7 @@ on iPhone and iPad.
 - [Node.js](https://nodejs.org/) 22
 - [pnpm](https://pnpm.io/) (any version; it switches to the pinned pnpm 10)
 - For the native apps: the [Tauri prerequisites](https://tauri.app/start/prerequisites/)
-  (Rust; for Android also the SDK, NDK 27 and a JDK)
+  (Rust; for Android also the SDK, NDK 28 or later and a JDK)
 
 ### Develop
 

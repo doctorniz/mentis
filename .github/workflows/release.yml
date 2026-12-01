@@ -134,7 +134,8 @@ jobs:
     needs: draft
     runs-on: ubuntu-latest
     env:
-      NDK_VERSION: 27.1.12297006
+      # 28 or later: 16 KB page alignment, which Play requires.
+      NDK_VERSION: 28.2.13676358
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
