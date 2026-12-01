@@ -359,7 +359,7 @@ pub async fn vault_mkdir(
 ) -> Result<(), String> {
     match roots.target(&root, &path)? {
         Target::Local(full) => fs::create_dir_all(full).map_err(err),
-        Target::Saf { tree, path } => saf.get()?.mkdirs(&tree, &path),
+        Target::Saf { tree, path } => on_saf_thread(&saf, move |b| b.mkdirs(&tree, &path)).await,
     }
 }
 
@@ -414,7 +414,7 @@ pub async fn vault_rename(
     match (roots.target(&root, &from)?, roots.target(&root, &to)?) {
         (Target::Local(from), Target::Local(to)) => fs::rename(from, to).map_err(err),
         (Target::Saf { tree, path: from }, Target::Saf { path: to, .. }) => {
-            saf.get()?.rename(&tree, &from, &to)
+            on_saf_thread(&saf, move |b| b.rename(&tree, &from, &to)).await
         }
         _ => Err("cannot move between vaults".into()),
     }
@@ -452,15 +452,15 @@ pub async fn vault_remove(
     let full = match roots.target(&root, &path)? {
         Target::Local(full) => full,
         Target::Saf { tree, path } => {
-            let backend = saf.get()?;
-            let stat = backend
-                .stat(&tree, &path)?
-                .ok_or_else(|| not_found(&path))?;
-            // Only an empty folder, as on disk.
-            if stat.is_directory && !backend.list(&tree, &path)?.is_empty() {
-                return Err(format!("folder is not empty: {path}"));
-            }
-            return backend.delete(&tree, &path);
+            return on_saf_thread(&saf, move |b| {
+                let stat = b.stat(&tree, &path)?.ok_or_else(|| not_found(&path))?;
+                // Only an empty folder, as on disk.
+                if stat.is_directory && !b.list(&tree, &path)?.is_empty() {
+                    return Err(format!("folder is not empty: {path}"));
+                }
+                b.delete(&tree, &path)
+            })
+            .await;
         }
     };
     if fs::symlink_metadata(&full).map_err(err)?.is_dir() {
@@ -482,7 +482,7 @@ pub async fn vault_remove_dir(
     }
     match roots.target(&root, &path)? {
         Target::Local(full) => fs::remove_dir_all(full).map_err(err),
-        Target::Saf { tree, path } => saf.get()?.delete(&tree, &path),
+        Target::Saf { tree, path } => on_saf_thread(&saf, move |b| b.delete(&tree, &path)).await,
     }
 }
 
