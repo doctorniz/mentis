@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import { selectOnFocus } from '@/lib/browser/select-on-focus'
+import { fileTypes } from '@/core/registries'
+
+/** The name without its type's whole suffix (`plan.kan.md` → `plan`), else without its last extension. */
+function stemOf(path: string): string {
+  const name = path.split('/').pop() ?? path
+  const suffix = fileTypes.matchedSuffix(path)
+  if (suffix && name.length > suffix.length) return name.slice(0, name.length - suffix.length)
+  return name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : name
+}
 
 export function InlineFileTitle({
   path,
@@ -12,18 +21,14 @@ export function InlineFileTitle({
   onFocused?: () => void
   onRename: (oldPath: string, newName: string) => void
 }) {
-  const nameWithExt = path.split('/').pop() ?? path
-  const ext = nameWithExt.includes('.') ? nameWithExt.slice(nameWithExt.lastIndexOf('.')) : ''
-  const stem = nameWithExt.slice(0, nameWithExt.length - ext.length)
+  const stem = stemOf(path)
   const [value, setValue] = useState(stem)
   const pathRef = useRef(path)
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     pathRef.current = path
-    const n = path.split('/').pop() ?? path
-    const e = n.includes('.') ? n.slice(n.lastIndexOf('.')) : ''
-    setValue(n.slice(0, n.length - e.length))
+    setValue(stemOf(path))
   }, [path])
 
   useEffect(() => {

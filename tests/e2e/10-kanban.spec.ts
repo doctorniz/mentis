@@ -178,5 +178,25 @@ test.describe('10 — Kanban Board', () => {
       expect(await readVaultFile(page, 'other.kan.md')).toContain('Mine')
       expect(await readVaultFile(page, 'board.kan.md')).toContain('First task')
     })
+
+    test('10.1.11 The title shows the name without .kan, and a rename keeps one suffix', async ({
+      vaultPage: page,
+    }) => {
+      await createKanbanFile(page)
+      await openFileInVault(page, 'board.kan.md')
+      await expect(page.getByRole('heading', { name: 'To Do', level: 3 })).toBeVisible({
+        timeout: 10_000,
+      })
+
+      const title = page.getByRole('textbox', { name: 'File title' })
+      await expect(title).toHaveValue('board')
+      await title.fill('plan')
+      await title.press('Enter')
+
+      await expect
+        .poll(() => readVaultFile(page, 'plan.kan.md').catch(() => null))
+        .toContain('First task')
+      await expect(title).toHaveValue('plan')
+    })
   })
 })
