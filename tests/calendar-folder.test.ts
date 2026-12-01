@@ -148,6 +148,50 @@ describe('calendar store', () => {
     expect(moved!.uid).toBe(ev.uid)
   })
 
+  it('renames in place when only the letter case changes (Windows, macOS)', async () => {
+    // A folder that ignores case: names are stored as given, found whatever the case.
+    const files = new Map<string, { name: string; text: string }>()
+    const key = (p: string) => p.toLowerCase()
+    const fs = {
+      exists: async (p: string) => files.has(key(p)),
+      mkdir: async () => {},
+      writeTextFile: async (p: string, text: string) =>
+        void files.set(key(p), { name: files.get(key(p))?.name ?? p, text }),
+      remove: async (p: string) => void files.delete(key(p)),
+      rename: async (from: string, to: string) => {
+        const f = files.get(key(from))!
+        files.delete(key(from))
+        files.set(key(to), { name: to, text: f.text })
+      },
+    } as unknown as FileSystemAdapter
+    const ev = await useCalendarStore.getState().addEvent(fs, opts('Meeting', '2026-11-03'))
+    await useCalendarStore.getState().updateEvent(fs, ev.path, opts('meeting', '2026-11-03'))
+    const names = [...files.values()].map((f) => f.name)
+    expect(names).toEqual(['Calendar/2026-11-03 meeting.md'])
+    expect(files.get(key(names[0]!))!.text).toContain('# meeting')
+    expect(useCalendarStore.getState().events[0]!.path).toBe('Calendar/2026-11-03 meeting.md')
+  })
+
+  it('does not replace an event that differs only in case (Linux)', async () => {
+    const { fs, files } = memVault()
+    Object.assign(fs, {
+      rename: async (from: string, to: string) => {
+        files.set(to, files.get(from)!)
+        files.delete(from)
+      },
+    })
+    const other = '---\nstart: 2026-11-03\n---\n\n# meeting\n'
+    files.set('Calendar/2026-11-03 meeting.md', other)
+    const ev = await useCalendarStore.getState().addEvent(fs, opts('Meeting', '2026-11-03'))
+    await useCalendarStore.getState().updateEvent(fs, ev.path, opts('meeting', '2026-11-03'))
+    expect([...files.keys()].sort()).toEqual([
+      'Calendar/2026-11-03 meeting 2.md',
+      'Calendar/2026-11-03 meeting.md',
+    ])
+    expect(files.get('Calendar/2026-11-03 meeting.md')).toBe(other)
+    expect(files.get('Calendar/2026-11-03 meeting 2.md')).toContain('# meeting')
+  })
+
   it('reads only the notes directly in the folder', async () => {
     const { fs, files } = memVault()
     files.set('Calendar/2026-11-03 Dentist.md', '---\nstart: 2026-11-03\n---\n\n# Dentist\n')
