@@ -123,6 +123,8 @@ export function PdfViewer({ path }: { path: string }) {
   /** (Re)load the PDF from disk into viewer state. Shared between initial load and post-operation reloads. */
   const loadPdf = useCallback(
     async (signal: { cancelled: boolean }) => {
+      let doc: PDFDocumentProxy | null = null
+      let shown = false
       try {
         const pdfjs = await loadPdfjs()
         const data = await vaultFs.readFile(path)
@@ -137,9 +139,8 @@ export function PdfViewer({ path }: { path: string }) {
         }
 
         setRawPdfBytes(data)
-        const doc = await pdfjs.getDocument({ data: data.slice() }).promise
+        doc = await pdfjs.getDocument({ data: data.slice() }).promise
         if (signal.cancelled) return
-        setPdfDoc(doc)
 
         const pageInfos: PdfPageInfo[] = []
         const pageProxies: PDFPageProxy[] = []
@@ -159,7 +160,10 @@ export function PdfViewer({ path }: { path: string }) {
         }
 
         if (signal.cancelled) return
+        // Together, so no page is shown from a document that is about to be destroyed.
+        setPdfDoc(doc)
         setPages(pageProxies)
+        shown = true
         setExistingAnns(allAnns)
 
         setDocument({
@@ -183,10 +187,23 @@ export function PdfViewer({ path }: { path: string }) {
       } catch (e) {
         console.error('PDF load failed', e)
         toast.error('Failed to load PDF')
+      } finally {
+        // A document that never reached the screen is freed here; one that did,
+        // when the next replaces it (below).
+        if (doc && !shown) void doc.destroy()
       }
     },
     [path, vaultFs, setDocument],
   )
+
+  // PDF.js keeps a document's data and pages until it is destroyed: free each one
+  // when a reload replaces it and when the viewer closes.
+  useEffect(() => {
+    if (!pdfDoc) return
+    return () => {
+      void pdfDoc.destroy()
+    }
+  }, [pdfDoc])
 
   // The scroller exists once there are pages to show.
   const hasPages = pages.length > 0
@@ -258,7 +275,10 @@ export function PdfViewer({ path }: { path: string }) {
     const wrapper = el.firstElementChild
     if (!wrapper) return
     const target = wrapper.children[currentPage] as HTMLElement | undefined
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (!target) return
+    // A far page is jumped to: scrolling smoothly would draw every page on the way.
+    const away = Math.abs(target.getBoundingClientRect().top - el.getBoundingClientRect().top)
+    target.scrollIntoView({ behavior: away > 3 * el.clientHeight ? 'auto' : 'smooth', block: 'start' })
   }, [currentPage, pages.length])
 
   useEffect(() => {
