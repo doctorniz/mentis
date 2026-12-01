@@ -11,6 +11,7 @@ import {
   defaultEventFrontmatter,
 } from '@/lib/calendar'
 import { uniqueVaultPath } from '@/lib/fs/unique-path'
+import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
 import { reindexFilePath } from '@/lib/search/build-vault-index'
 import { removeSearchDocument } from '@/lib/search/index'
 import { updateLinksAfterRename } from '@/lib/links/rename'
@@ -50,6 +51,19 @@ async function newEventPath(fs: FileSystemAdapter, title: string, start: string)
     window.dispatchEvent(new CustomEvent('ink:vault-changed'))
   }
   return uniqueVaultPath(fs, `${dir}/${eventFilename(title, start)}`)
+}
+
+/**
+ * `path` renamed to `named`, which differs only in letter case. Through a
+ * hidden name first: where case matters (Linux) a different event may already
+ * have `named`, and is then not replaced (this one gets `named 2`).
+ */
+async function renameCaseOnly(fs: FileSystemAdapter, path: string, named: string): Promise<string> {
+  const temp = `${path.slice(0, path.lastIndexOf('/') + 1)}.${crypto.randomUUID()}.md`
+  await fs.rename(path, temp)
+  const target = (await fs.exists(named)) ? await uniqueVaultPath(fs, named) : named
+  await fs.rename(temp, target)
+  return target
 }
 
 export const useCalendarStore = create<CalendarState>()(
@@ -144,11 +158,21 @@ export const useCalendarStore = create<CalendarState>()(
       // A new title or day renames the file, and the links to it follow.
       const raw = serializeCalendarEvent(fm, opts.title, opts.body ?? '')
       const renamed = !hasEventFilename(path, opts.title, opts.start)
-      const nextPath = renamed ? await newEventPath(fs, opts.title, opts.start) : path
-      await fs.writeTextFile(nextPath, raw)
-      if (renamed) {
+      const named = `${path.slice(0, path.lastIndexOf('/') + 1)}${eventFilename(opts.title, opts.start)}`
+      let nextPath = path
+      if (renamed && vaultPathsPointToSameFile(named, path)) {
+        // Only the letter case changes: on Windows and macOS the new name "exists"
+        // (it is this file), so it is renamed in place.
+        await fs.writeTextFile(path, raw)
+        nextPath = await renameCaseOnly(fs, path, named)
+        removeSearchDocument(path)
+      } else if (renamed) {
+        nextPath = await newEventPath(fs, opts.title, opts.start)
+        await fs.writeTextFile(nextPath, raw)
         await fs.remove(path)
         removeSearchDocument(path)
+      } else {
+        await fs.writeTextFile(path, raw)
       }
       void reindexFilePath(fs, nextPath)
       if (renamed) void updateLinksAfterRename(fs, path, nextPath)
