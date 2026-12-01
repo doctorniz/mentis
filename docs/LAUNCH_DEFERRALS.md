@@ -61,6 +61,7 @@ _Last reviewed 2026-10-13._
 
 ### To do
 
+- [ ] **16 KB pages on Play** — the first bundle built with NDK 28: Play Console's release page shows no "does not support 16 KB memory page sizes" error, and the app opens on a 16 KB device or emulator (Android 15+ "16 KB page size" system image).
 - [ ] **Android test pass fixes (0.1.4)** — run on the phone 2026-11-21. What failed was fixed for 0.1.5 and is checked again under _Android test pass 2_; an unticked item with no note was not reported.
   - [ ] Voice note: asked for the microphone once, then it records. _Failed: the capture bar's mic only opened Thoughts, and recording needed another press._
   - [x] Settings › Sync › Connect Dropbox: Allow in the browser comes back to Mentis (or **Open Mentis** does) and sync starts. _Sync worked, but the Dropbox folder was named `primary%3ATest%20Vaults`._
