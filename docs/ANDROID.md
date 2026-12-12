@@ -158,7 +158,9 @@ which cannot press the eraser button.
 
 ```bash
 export ANDROID_HOME="$LOCALAPPDATA/Android/Sdk"
-export NDK_HOME="$ANDROID_HOME/ndk/27.1.12297006"
+# NDK 28 or later: it aligns the Rust library to 16 KB pages, which Play
+# requires (NDK 27 aligns to 4 KB and Play rejects the bundle).
+export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
 export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 
 # Emulator (x86_64). Debug info makes the debug APK ~350 MB; without it ~180 MB.

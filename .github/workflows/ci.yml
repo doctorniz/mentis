@@ -164,7 +164,8 @@ jobs:
   android:
     runs-on: ubuntu-latest
     env:
-      NDK_VERSION: 27.1.12297006
+      # 28 or later: 16 KB page alignment, which Play requires.
+      NDK_VERSION: 28.2.13676358
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -199,6 +200,14 @@ jobs:
           restore-keys: cargo-android-
 
       - run: pnpm exec tauri android build --ci --target aarch64 --apk
+
+      # Play rejects a library whose segments are not 16 KB aligned.
+      - name: 16 KB page alignment
+        run: |
+          lib=src-tauri/target/aarch64-linux-android/release/libmentis_lib.so
+          "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -lW "$lib" \
+            | awk '$1 == "LOAD" { n++; if ($NF != "0x4000") { print "::error::" $0; bad = 1 } }
+                   END { if (!n) { print "::error::no LOAD segments"; exit 1 } exit bad }'
 
   # The iOS app, built for the simulator and launched there; a screenshot of
   # its first screen is kept. Nothing else compiles the iOS-only code (Rust
