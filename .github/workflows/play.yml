@@ -1,22 +1,42 @@
 name: Play
 
-# Sends a release's Android bundle to Google Play's closed-testing track, as a
-# draft: you review it and roll it out in the Play Console. The release workflow
-# runs it after the Android build; run it by hand (Actions › Play › Run
-# workflow) with a tag such as v0.1.5 to send a release that is already built.
-# It needs the PLAY_SERVICE_ACCOUNT_JSON secret and does nothing without it.
-# A failed upload never fails the release. Setup: docs/ANDROID.md, "Play".
+# Sends a release's Android bundle to Google Play (production, 100% rollout by
+# default) and submits it for review automatically. Override the track or
+# release status with the PLAY_TRACK / PLAY_STATUS repository variables or via
+# manual workflow inputs. The release workflow runs it after the Android build;
+# run it by hand (Actions › Play › Run workflow) with a tag such as v0.1.8 to
+# send a release that is already built. It needs the PLAY_SERVICE_ACCOUNT_JSON
+# secret and does nothing without it. A failed upload never fails the release.
+# Setup: docs/ANDROID.md, "Play".
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The release tag whose .aab to send (v0.1.5)
+        description: The release tag whose .aab to send (v0.1.8)
         required: true
+        type: string
+      track:
+        description: Play track override (blank uses PLAY_TRACK or production)
+        required: false
+        default: ''
+        type: string
+      status:
+        description: Release status override (completed or draft; blank uses PLAY_STATUS or completed)
+        required: false
+        default: ''
         type: string
   workflow_call:
     inputs:
       tag:
         required: true
+        type: string
+      track:
+        required: false
+        default: ''
+        type: string
+      status:
+        required: false
+        default: ''
         type: string
 
 permissions:
@@ -47,8 +67,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.aab' --dir play
 
-      # Closed testing's first track is `alpha`; a track you named yourself is
-      # set in the PLAY_TRACK repository variable.
+      # Defaults to production + completed (100% rollout, auto-submitted for
+      # review). Override via PLAY_TRACK / PLAY_STATUS variables or inputs.
       - name: Send it to Play
         if: steps.play.outputs.on == 'true'
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
@@ -56,6 +76,6 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: app.mentis
           releaseFiles: play/*.aab
-          track: ${{ vars.PLAY_TRACK || 'alpha' }}
+          track: ${{ inputs.track || vars.PLAY_TRACK || 'production' }}
           releaseName: ${{ inputs.tag }}
-          status: draft
+          status: ${{ inputs.status || vars.PLAY_STATUS || 'completed' }}
