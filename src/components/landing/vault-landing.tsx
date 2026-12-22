@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Brain, FolderOpen, Info, Loader2, PlugZap, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { errorMessage } from '@/lib/error-message'
 import {
   canOpenFolder,
   createBrowserVault,
@@ -65,11 +66,12 @@ export function VaultLanding({ onVaultReady, onShowAbout }: VaultLandingProps) {
         }
       } catch (e) {
         if (!abort.signal.aborted) {
-          const msg =
-            e instanceof Error
-              ? e.message
-              : 'Could not access local storage. Try a Chromium-based browser with OPFS support.'
-          setError(msg)
+          setError(
+            errorMessage(
+              e,
+              'Could not access local storage. Try a Chromium-based browser with OPFS support.',
+            ),
+          )
         }
       } finally {
         if (!opened && !abort.signal.aborted) setLoading(false)
@@ -91,7 +93,7 @@ export function VaultLanding({ onVaultReady, onShowAbout }: VaultLandingProps) {
         onVaultReady(await createBrowserVault(name))
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to create vault')
+      setError(errorMessage(e, 'Failed to create vault'))
     } finally {
       setBusy(false)
     }
@@ -104,7 +106,7 @@ export function VaultLanding({ onVaultReady, onShowAbout }: VaultLandingProps) {
       const session = await openFolderVault()
       if (session) onVaultReady(session)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to open folder')
+      setError(errorMessage(e, 'Failed to open folder'))
     } finally {
       setBusy(false)
     }
@@ -120,9 +122,7 @@ export function VaultLanding({ onVaultReady, onShowAbout }: VaultLandingProps) {
       onVaultReady(session)
     } catch (e) {
       setPendingFolder(null)
-      setError(
-        e instanceof Error ? e.message : 'Could not reconnect — please open the folder again.',
-      )
+      setError(errorMessage(e, 'Could not reconnect — please open the folder again.'))
     } finally {
       setBusy(false)
     }
@@ -134,7 +134,7 @@ export function VaultLanding({ onVaultReady, onShowAbout }: VaultLandingProps) {
     try {
       onVaultReady(await (desktop ? openRecentVault(path) : openBrowserVault(path)))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to open vault')
+      setError(errorMessage(e, 'Failed to open vault'))
     } finally {
       setBusy(false)
     }
@@ -146,7 +146,7 @@ export function VaultLanding({ onVaultReady, onShowAbout }: VaultLandingProps) {
       await forgetRecentVault(path)
       setRecents((list) => list.filter((v) => v.path !== path))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not remove it from the list')
+      setError(errorMessage(e, 'Could not remove it from the list'))
     }
   }
 
