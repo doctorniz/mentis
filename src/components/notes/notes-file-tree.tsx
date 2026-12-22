@@ -24,7 +24,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { FileSystemAdapter } from '@/lib/fs'
-import { fileTypes, views, useRegistryConfig } from '@/core/registries'
+import { fileTypes, HOME_VIEW, views, useRegistryConfig } from '@/core/registries'
 import { convertLabel, convertVaultFile } from '@/core/convert/convert-file'
 import { detectEditorTabType, titleFromVaultPath } from '@/lib/notes/editor-tab-from-path'
 import type { FileEntry } from '@/types/files'
@@ -139,6 +139,13 @@ export function NotesFileTree({
   const config = useRegistryConfig()
   const selectedPath = useFileTreeStore((s) => s.selectedPath)
   const setSelectedPath = useFileTreeStore((s) => s.setSelectedPath)
+  // The tree sits beside every view, but a file is only on screen in the vault view (or picked
+  // from the phone's Notes tab, the tree itself). The selection is kept for the way back.
+  const fileShown = useUiStore((s) => {
+    const view = views.resolve(s.activeView)?.def.id ?? HOME_VIEW
+    return view === 'vault' || view === 'tree'
+  })
+  const markedPath = fileShown ? selectedPath : null
   const openTab = useEditorStore((s) => s.openTab)
   const addRecentFile = useEditorStore((s) => s.addRecentFile)
 
@@ -442,7 +449,7 @@ export function NotesFileTree({
       pinnedViews={pinnedViews}
       vaultFs={vaultFs}
       refreshToken={refreshToken}
-      selectedPath={selectedPath}
+      selectedPath={markedPath}
       inlineEditPath={inlineEditPath}
       folderEdit={folderEdit}
       onOpenFile={handleOpenFile}
@@ -614,7 +621,7 @@ export function NotesFileTree({
                 <SidebarPathRow
                   key={`star-${p}`}
                   path={p}
-                  selected={selectedPath === p}
+                  selected={markedPath === p}
                   onOpen={handleOpenFile}
                 />
               ))}

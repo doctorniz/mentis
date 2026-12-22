@@ -91,7 +91,8 @@ view no longer puts it in a list: it names the view the tree row highlights.
 Folders are named in the tree itself — a text box in the new or renamed
 folder's own row (`FolderNameInput`), no dialog. Opening a
 file from the tree or search shows it in the vault view, the editor with its
-tabs, from whichever view is up. The vault view, Files and Graph have no
+tabs, from whichever view is up; the tree marks that file only while the vault
+view (or the phone's Notes tab) is showing. The vault view, Files and Graph have no
 sidebar entry: the tree opens files, the palette reaches every view, and Graph
 is on the tree's heading. On a phone the sidebar is replaced by the masthead
 menu and the bottom tab bar — Capture between four tabs chosen in Settings ›
