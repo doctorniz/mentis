@@ -336,6 +336,10 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
   const handleMoveToVault = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
+      // The editor still has focus: leave it now, so what was typed is saved before the move.
+      if (cardRef.current?.contains(document.activeElement)) {
+        ;(document.activeElement as HTMLElement).blur()
+      }
       void (async () => {
         const newPath = await moveToVault(vaultFs, item.path)
         if (newPath) {
@@ -419,6 +423,8 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
             <div className="flex items-center gap-0.5">
               <button
                 type="button"
+                // Pressing must not end the edit yet: the card would resize under the pointer.
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={handleMoveToVault}
                 className="text-fg-muted/40 hover:text-accent hover:bg-accent/10 rounded-md p-1 transition-colors"
                 aria-label="Move to Vault"

@@ -279,3 +279,30 @@ test.describe('6.3 Layout & Edge Cases', () => {
     await expect(cardByText(page, 'Rapid 3')).toBeVisible()
   })
 })
+
+/* ================================================================== */
+/*  6.4  Move to Vault                                                */
+/* ================================================================== */
+
+test.describe('6.4 Move to Vault', () => {
+  test('6.4.1 A thought with no heading moves with the text just typed', async ({
+    vaultPage: page,
+  }) => {
+    const welcome = page.getByRole('treeitem', { name: /Welcome/ })
+    await welcome.getByRole('button', { name: 'Welcome', exact: true }).click()
+    await expect(welcome).toHaveAttribute('aria-selected', 'true')
+
+    await openBoard(page)
+    await expect(welcome).toHaveAttribute('aria-selected', 'false')
+
+    await createThought(page)
+    await boardEditor(page).pressSequentially('Call the bank')
+    // Straight from the editor, with nothing saved yet.
+    await page.getByRole('button', { name: 'Move to Vault' }).click()
+
+    await expect(page.locator('.tiptap').filter({ hasText: 'Call the bank' })).toBeVisible()
+    await expect(page.getByText('Could not move to vault')).toBeHidden()
+    await openBoard(page)
+    await expect(page.getByText('Your board is empty.')).toBeVisible()
+  })
+})

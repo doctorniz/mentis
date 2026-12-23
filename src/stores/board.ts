@@ -58,6 +58,17 @@ async function newThoughtPath(fs: FileSystemAdapter, text: string): Promise<stri
   return uniqueVaultPath(fs, `${dir}/${thoughtFilename(text)}`)
 }
 
+/** The last body save still being written, per thought; saves of one thought run in order. */
+const savesInFlight = new Map<string, Promise<void>>()
+
+function queueSave(path: string, save: () => Promise<void>): Promise<void> {
+  const queued = (savesInFlight.get(path) ?? Promise.resolve()).then(save).finally(() => {
+    if (savesInFlight.get(path) === queued) savesInFlight.delete(path)
+  })
+  savesInFlight.set(path, queued)
+  return queued
+}
+
 export const useBoardStore = create<BoardState>()(
   immer((set, get) => ({
     items: [],
@@ -174,32 +185,33 @@ export const useBoardStore = create<BoardState>()(
       return item
     },
 
-    updateItem: async (fs, path, body) => {
-      const state = get()
-      const existing = state.items.find((i) => i.path === path)
-      if (!existing) return
+    updateItem: (fs, path, body) =>
+      queueSave(path, async () => {
+        const state = get()
+        const existing = state.items.find((i) => i.path === path)
+        if (!existing) return
 
-      try {
-        const prevRaw = await fs.readTextFile(path)
-        const matter = await import('gray-matter').then((m) => m.default)
-        const parsed = matter(prevRaw)
-        const fm = {
-          ...(parsed.data as Record<string, unknown>),
-          modified: new Date().toISOString(),
-          color: existing.color,
+        try {
+          const prevRaw = await fs.readTextFile(path)
+          const matter = await import('gray-matter').then((m) => m.default)
+          const parsed = matter(prevRaw)
+          const fm = {
+            ...(parsed.data as Record<string, unknown>),
+            modified: new Date().toISOString(),
+            color: existing.color,
+          }
+          const raw = matter.stringify(body, fm)
+          await fs.writeTextFile(path, raw)
+
+          const updated = parseBoardItem(path, raw)
+          set((s) => {
+            const idx = s.items.findIndex((i) => i.path === path)
+            if (idx !== -1) s.items[idx] = updated
+          })
+        } catch (e) {
+          console.error('Failed to update board item:', e)
         }
-        const raw = matter.stringify(body, fm)
-        await fs.writeTextFile(path, raw)
-
-        const updated = parseBoardItem(path, raw)
-        set((s) => {
-          const idx = s.items.findIndex((i) => i.path === path)
-          if (idx !== -1) s.items[idx] = updated
-        })
-      } catch (e) {
-        console.error('Failed to update board item:', e)
-      }
-    },
+      }),
 
     updateItemMeta: async (fs, path, meta) => {
       const state = get()
@@ -243,6 +255,8 @@ export const useBoardStore = create<BoardState>()(
     },
 
     moveToVault: async (fs, path) => {
+      // The tap that moves a thought also ends its edit: move the text once it is saved.
+      await savesInFlight.get(path)
       const state = get()
       const item = state.items.find((i) => i.path === path)
       if (!item) return null
@@ -331,11 +345,11 @@ export const useBoardStore = create<BoardState>()(
         const destPath = await uniqueVaultPath(fs, destName)
 
         // Its images and recordings are already in the attachment folder.
-        const vaultFm: Record<string, unknown> = {
-          title: item.title ?? undefined,
-          created: fm.created,
-          modified: new Date().toISOString(),
-        }
+        // A key with no value is left out: YAML cannot write `undefined`, and throws.
+        const vaultFm: Record<string, unknown> = {}
+        if (item.title) vaultFm.title = item.title
+        if (fm.created != null) vaultFm.created = fm.created
+        vaultFm.modified = new Date().toISOString()
         if (fm.audioPath) {
           vaultFm.type = 'audio'
           vaultFm.audioPath = fm.audioPath
