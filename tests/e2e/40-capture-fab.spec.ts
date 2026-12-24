@@ -42,10 +42,7 @@ test.describe('40 — Capture button', () => {
 
     await navigateTo(page, 'tasks')
     await page.setViewportSize({ width: 393, height: 851 })
-    // The tab bar's Capture is the only one.
-    await expect(fab(page)).toHaveCount(1)
-    await expect(
-      page.getByTestId('mobile-tab-bar').getByRole('button', { name: 'Capture' }),
-    ).toBeVisible()
+    await expect(page.getByTestId('phone-header')).toBeVisible()
+    await expect(fab(page)).toHaveCount(0)
   })
 })

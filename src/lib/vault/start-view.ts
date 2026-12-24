@@ -3,6 +3,7 @@ import { MOBILE_NAV_MEDIA_QUERY } from '@/lib/browser/breakpoints'
 import { HOME_VIEW, viewIdOrHome } from '@/core/registries'
 import { createUntitledNote } from '@/lib/notes/new-note'
 import { useEditorStore } from '@/stores/editor'
+import { usePhoneHomeStore } from '@/stores/phone-home'
 import { useUiStore } from '@/stores/ui'
 
 /**
@@ -54,7 +55,7 @@ export function rememberLastFile(vaultPath: string, path: string | null) {
   if (path) write(lastFileKey(vaultPath), path)
 }
 
-/** Notes is the file tree on a phone, and the editor beside its sidebar tree elsewhere. */
+/** Notes is Home on a phone, and the editor beside its sidebar tree elsewhere. */
 function notesView() {
   return window.matchMedia(MOBILE_NAV_MEDIA_QUERY).matches ? viewIdOrHome('tree') : HOME_VIEW
 }
@@ -66,6 +67,7 @@ export async function applyStartView(fs: FileSystemAdapter, vaultPath: string) {
     ui.setActiveView(HOME_VIEW)
     useEditorStore.getState().setPendingVaultOpenPath(path)
   }
+  usePhoneHomeStore.getState().reset()
   ui.setActiveView(notesView())
 
   switch (getStartChoice()) {

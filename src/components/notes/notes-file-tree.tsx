@@ -143,8 +143,8 @@ export function NotesFileTree({
   const config = useRegistryConfig()
   const selectedPath = useFileTreeStore((s) => s.selectedPath)
   const setSelectedPath = useFileTreeStore((s) => s.setSelectedPath)
-  // The tree sits beside every view, but a file is only on screen in the vault view (or picked
-  // from the phone's Notes tab, the tree itself). The selection is kept for the way back.
+  // The tree sits beside every view, but a file is only on screen in the vault view (or Home,
+  // whose view id is the tree's). The selection is kept for the way back.
   const fileShown = useUiStore((s) => {
     const view = views.resolve(s.activeView)?.def.id ?? HOME_VIEW
     return view === 'vault' || view === 'tree'
@@ -1006,7 +1006,11 @@ function TreeNode({
                 'shrink-0 rounded p-1 transition-opacity',
                 starred
                   ? 'text-accent opacity-100'
-                  : cn('text-fg-muted hover:text-fg', ROW_ACTION, selected && 'pointer-events-auto opacity-100'),
+                  : cn(
+                      'text-fg-muted hover:text-fg',
+                      ROW_ACTION,
+                      selected && 'pointer-events-auto opacity-100',
+                    ),
               )}
               aria-label={starred ? 'Remove star' : 'Star note'}
               onClick={(e) => {

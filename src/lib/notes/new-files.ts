@@ -34,15 +34,15 @@ function opensAfterImport(path: string): FileTypeDefinition | null {
   return suffix && rule.includes(suffix) ? def : null
 }
 
-/** Create a file of this type in the default folder and open it. Resolves to its path. */
+/** Create a file of this type in `dir` (the default folder) and open it. Resolves to its path. */
 export async function createFileOfType(
   vaultFs: FileSystemAdapter,
   def: FileTypeDefinition,
+  dir = newFileFolder(),
 ): Promise<string | null> {
   const spec = def.createNew
   if (!spec) return null
   const stem = `${spec.stem} ${new Date().toISOString().slice(0, 10)}`
-  const dir = newFileFolder()
   const rawPath = dir ? `${dir}/${stem}${spec.suffix}` : `${stem}${spec.suffix}`
   const path = await allocateUniqueFilePath(vaultFs, rawPath, spec.suffix)
   const title = titleForPath(path)
@@ -69,18 +69,18 @@ export async function createFileOfType(
 }
 
 /**
- * Copy files into the default folder (never over a file of the same name),
+ * Copy files into `dir`, the default folder unless given (never over a file of the same name),
  * and open a lone one that its module says should open. Resolves to how many
  * were imported; shows its own error.
  */
 export async function importFilesIntoVault(
   vaultFs: FileSystemAdapter,
   files: FileList | File[],
+  dir = newFileFolder(),
 ): Promise<number> {
   const fileArr = Array.from(files)
   if (!fileArr.length) return 0
   try {
-    const dir = newFileFolder()
     let count = 0
     let lastPath = ''
     for (const file of fileArr) {

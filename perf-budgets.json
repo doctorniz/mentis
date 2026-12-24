@@ -8,7 +8,7 @@
     },
     "initialTotal": {
       "label": "Initial JS + CSS (ratchet)",
-      "maxKb": 208,
+      "maxKb": 204,
       "enforce": true
     },
     "firstPdf": {

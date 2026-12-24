@@ -12,9 +12,9 @@ import * as Dialog from '@radix-ui/react-dialog'
  *   - The trigger button shows the SECTION'S OWN icon (the same icon
  *     as its main-nav / tab entry: Vault, CheckSquare, Bookmark,
  *     Sparkles, …), not a generic hamburger — the hamburger is
- *     reserved for the app-level masthead menu.
- *   - z-scale: view drawers sit at 210/211; the app masthead drawer
- *     stays above at 240/241.
+ *     reserved for Home's vault menu.
+ *   - z-scale: view drawers sit at 210/211; the phone's own sheets
+ *     stay above at 240/241.
  *
  * Radix Dialog supplies focus trap, Escape-to-close, and backdrop
  * dismissal for free.

@@ -460,12 +460,12 @@ export const checklist = {
       items: [
         {
           id: 'm-drawers',
-          title: 'Masthead + section drawers',
+          title: 'Home, bottom bar + section drawers',
           steps: [
-            'Hamburger opens the app nav sheet; every section reachable',
-            'Tab bar: Today, Calendar, Capture, Notes, Chat; Settings › Phone swaps the four around Capture',
-            'Capture opens the capture bar in a sheet over any view; a save closes it',
-            'Notes shows the file tree full screen; a file opens in the editor',
+            'Home: tiles open Calendar, Tasks and Thoughts; the vault menu has the rest',
+            'Settings › Phone swaps the three tiles',
+            'The Mentis button opens a sheet that saves; Ask is greyed out with no AI provider',
+            'Folders show as notebooks; a file opens in the editor, and back returns to its notebook',
             "Task lists / bookmark categories / chat threads open as drawers with the section's own icon",
             'Escape / scrim tap closes; focus stays trapped while open',
           ],

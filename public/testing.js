@@ -83,7 +83,7 @@
         {
           id: 'vault-space',
           title: 'A folder with a space keeps its name',
-          how: 'The masthead and Welcome.md show “Test Vault”, not primary%3A…',
+          how: 'The vault menu and Welcome.md show “Test Vault”, not primary%3A…',
           on: ['android'],
         },
         {
@@ -211,8 +211,8 @@
         },
         {
           id: 'capture-tabbar',
-          title: 'Capture from the tab bar',
-          how: 'Opens with the keyboard up; the bar sits clear of the home indicator. Settings › Phone can swap a tab.',
+          title: 'Capture from Home',
+          how: 'The Mentis button opens with the keyboard up; the bar sits clear of the home indicator. Settings › Phone can swap a tile.',
           on: PHONES,
         },
         {

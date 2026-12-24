@@ -56,7 +56,7 @@ describe('the open note in the file tree', () => {
     expect(marked()).toEqual([true, true])
   })
 
-  it("stays marked in the phone's Notes tab, which is the tree itself", () => {
+  it("stays marked on the phone's Home", () => {
     show('tree')
     expect(marked()).toEqual([true, true])
   })

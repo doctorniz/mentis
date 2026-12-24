@@ -63,7 +63,7 @@ glob over `src/modules/*/`, so adding a module never edits a central list.
 | Registry                 | A module contributes                                                                              | Used by                                      |
 | ------------------------ | ------------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | **File types**           | `{ id, suffixes, editor (lazy), layout, appearance, search, createNew, convertTo, thumbnail, … }` | tree, tabs, New menu, graph, search, convert |
-| **Views**                | `{ id, label, icon, component (lazy), nav, shortcut, palette, aliases }`                          | sidebar, tab bar, view router, shortcuts     |
+| **Views**                | `{ id, label, icon, component (lazy), nav, shortcut, palette, aliases }`                          | sidebar, phone Home, view router, shortcuts  |
 | **Commands**             | `{ id, title, scope, run }`                                                                       | command palette (Ctrl+K), editor slash menu  |
 | **Capture destinations** | `{ sigil, parse, fields, validate, enrich, write }`                                               | capture bar, confirm dialog, overlay, shares |
 | **Settings**             | sections of fields (`get`/`set` on the vault config) or a lazy panel                              | the settings dialog                          |
@@ -96,21 +96,24 @@ collapsed; the rail's Chat button opens the column with the chat panel
 expanded. Outline is left out when the note has no headings. Opening a
 file from the tree or search shows it in the vault view, the editor with its
 tabs, from whichever view is up; the tree marks that file only while the vault
-view (or the phone's Notes tab) is showing. The vault view, Files and Graph have no
+view (or the phone's Home) is showing. The vault view, Files and Graph have no
 sidebar entry: the tree opens files, the palette reaches every view, and Graph
-is on the tree's heading. On a phone the sidebar is replaced by the masthead
-menu and the bottom tab bar — Capture between four tabs chosen in Settings ›
-Phone; until some are chosen, Today, Calendar, Notes and Tasks, with Chat in
-place of Tasks while chat is on (`useTabs`) — and the tree is its own full-screen view (`tree`, the Notes tab,
-`palette: false`). Both load only on a narrow screen.
+is on the tree's heading. On a phone there is no sidebar or tree: Home (the `tree`
+view, `palette: false`) shows the vault's root folders as notebooks and the
+folders in them as sections (`lib/notes/notebooks.ts`). Folders with a page of
+their own (Calendar, Tasks, Thoughts, Journal, saved chats while chat is on),
+attachments and `_` folders are left out. Counts and dates come from the
+index's file list, never a walk. Which notebook and which sheet are open is
+`stores/phone-home.ts`. The phone shell (`components/shell/phone/`) loads only
+on a narrow screen.
 
 **Opening a vault.** What a vault opens to is a choice for the device, not the
 vault (`lib/vault/start-view.ts`, kept in `localStorage` as `mentis.startView`;
-Settings › Vault › Open to): Notes (the default: the tree on a phone, the editor
+Settings › Vault › Open to): Notes (the default: Home on a phone, the editor
 beside the sidebar elsewhere), Today, New note, Last file opened (the last file
 shown is remembered per vault), Calendar, Tasks or Chat (Notes while chat is off).
 A new vault opens on its Welcome note only when it opens on the editor; on a
-phone's tree the note is just listed.
+phone's Home the note is just listed.
 
 **Requests to a view.** Asking for a view in a particular state — search, a
 focused capture bar, a new event, a voice recording — sets a flag in the UI
@@ -224,15 +227,14 @@ destination (Journal, Calendar, Task, List, Bookmark, Note, and Chat while chat 
 for confirmation first; `@` is reserved for file references. `/file`,
 `/photo` and `/canvas` act at once instead of taking text (a destination's
 `pick`): a file picker, the camera, a new drawing. Capture opened from Tasks,
-Calendar, Journal or Bookmarks (the phone's tab bar, or the floating button on
-a wide screen) starts with that destination picked. The bar's mic records in
+Calendar, Journal or Bookmarks (the floating button on a wide screen) starts with that destination picked. The bar's mic records in
 place of the bar; Done saves a voice thought and opens Thoughts with it
 highlighted. Dates are read by
 chrono-node (loaded lazily, English only), never by AI. Capture is reachable
 from the capture bar, the floating button in the bottom right of a wide
 screen (`capture-fab.tsx`; not in Thoughts, Chat or on a canvas, whose own
 controls sit there), the command palette, the desktop's global hotkey and
-overlay window, and on the phone from the tab bar, shares, app shortcuts, a
+overlay window, and on the phone from Home's Mentis button, shares, app shortcuts, a
 widget and a Quick Settings tile.
 
 **Tasks** are checkbox lines in any note:

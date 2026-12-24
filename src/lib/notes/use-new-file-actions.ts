@@ -18,14 +18,15 @@ export interface NewMenuItem {
 
 /**
  * Shared creation actions for new files and imports. Used by the sidebar
- * "New" menu and the mobile inline accordion.
+ * "New" menu and the phone's New sheet.
  *
  * File creation is driven by each module's `createNew`, so a type that
  * declares one appears in `fileTypeMenuItems` without changes here. Each action
  * navigates to the Vault tree view and dispatches `ink:vault-changed`. The
- * caller supplies `onDone` (e.g. close popover / close drawer).
+ * caller supplies `onDone` (e.g. close the popover), and `dir` to put files
+ * somewhere other than the default folder.
  */
-export function useNewFileActions(onDone: () => void) {
+export function useNewFileActions(onDone: () => void, dir?: string) {
   const { vaultFs } = useVaultSession()
   const [busy, setBusy] = useState(false)
 
@@ -34,13 +35,13 @@ export function useNewFileActions(onDone: () => void) {
       if (!def.createNew || busy) return
       setBusy(true)
       try {
-        await createFileOfType(vaultFs, def)
+        await createFileOfType(vaultFs, def, dir)
         onDone()
       } finally {
         setBusy(false)
       }
     },
-    [vaultFs, busy, onDone],
+    [vaultFs, busy, onDone, dir],
   )
 
   const fileTypeMenuItems = useMemo<NewMenuItem[]>(
@@ -66,12 +67,12 @@ export function useNewFileActions(onDone: () => void) {
       if (!Array.from(files).length) return
       setBusy(true)
       try {
-        if (await importFilesIntoVault(vaultFs, files)) onDone()
+        if (await importFilesIntoVault(vaultFs, files, dir)) onDone()
       } finally {
         setBusy(false)
       }
     },
-    [vaultFs, onDone],
+    [vaultFs, onDone, dir],
   )
 
   const createThought = useCallback(async () => {
@@ -89,7 +90,7 @@ export function useNewFileActions(onDone: () => void) {
 
   return {
     fileTypeMenuItems,
-    /** Create a file of this type in the default folder and open it. */
+    /** Create a file of this type and open it. */
     createFile,
     createThought,
     importFiles,

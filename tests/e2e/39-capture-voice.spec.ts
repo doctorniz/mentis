@@ -52,21 +52,19 @@ test.describe('39 — Voice from the capture bar', () => {
     await expect(page.getByText('Voice Note', { exact: true })).toHaveCount(0)
   })
 
-  test('39.3 From the phone’s Capture sheet: Done closes it and opens Thoughts', async ({
+  test('39.3 From the phone’s bottom bar: it records at once, and Open shows it in Thoughts', async ({
     vaultPage: page,
   }) => {
     await page.setViewportSize({ width: 393, height: 851 })
-    const tabBar = page.getByTestId('mobile-tab-bar')
-    // From Notes the sheet starts on Thoughts, where the mic is.
-    await tabBar.getByRole('button', { name: 'Notes', exact: true }).click()
-    await tabBar.getByRole('button', { name: 'Capture', exact: true }).click()
-    const sheet = page.getByRole('dialog', { name: 'Capture' })
-    await mic(page).click()
+    await page.getByTestId('phone-header').getByRole('button', { name: 'Back' }).click()
+    await page.getByTestId('phone-bar').getByRole('button', { name: 'Voice note' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Voice note' })
     await expect(sheet.getByRole('button', { name: 'Stop and save' })).toBeVisible()
     await page.waitForTimeout(1200)
     await done(page).click()
 
     await expect(sheet).toBeHidden()
+    await page.getByRole('button', { name: 'Open', exact: true }).click()
     await expect(highlighted(page)).toBeVisible({ timeout: 10_000 })
     await expect(page.getByRole('heading', { name: 'Thoughts', level: 1 })).toBeVisible()
   })

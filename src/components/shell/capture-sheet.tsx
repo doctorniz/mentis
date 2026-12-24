@@ -12,9 +12,8 @@ const DESTINATION_FOR_VIEW: Record<string, string> = {
 }
 
 /**
- * Capture over whatever is showing: a sheet from the bottom on a phone (the
- * tab bar's Capture), a card in the bottom right on a wide screen (the
- * floating button).
+ * Capture over whatever is showing, from the floating button: a card in the
+ * bottom right. Phones have the Mentis sheet instead.
  */
 export default function CaptureSheet({ onClose }: { onClose: () => void }) {
   const [initial] = useState(() => DESTINATION_FOR_VIEW[useUiStore.getState().activeView])

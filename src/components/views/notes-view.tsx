@@ -419,7 +419,7 @@ function NotesViewInner() {
             <div className="max-w-xs text-center">
               <p className="text-fg text-sm font-semibold">No file open</p>
               <p className="text-fg-secondary mt-1.5 text-sm leading-relaxed">
-                Pick a file from the sidebar or create a new one. Edits auto-save.
+                Pick a file or create a new one. Edits auto-save.
               </p>
             </div>
             <Button type="button" onClick={() => void handleNewNote()}>

@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { cn } from '@/utils/cn'
 import { useEditorStore } from '@/stores/editor'
 
+/** The open files. A phone shows one at a time and goes back through them instead. */
 export function EditorTabBar() {
   const tabs = useEditorStore((s) => s.tabs)
   const activeTabId = useEditorStore((s) => s.activeTabId)
@@ -12,7 +13,7 @@ export function EditorTabBar() {
 
   return (
     <div
-      className="bg-bg-secondary flex shrink-0 items-stretch gap-0 overflow-x-auto"
+      className="bg-bg-secondary hidden shrink-0 items-stretch gap-0 overflow-x-auto md:flex"
       role="tablist"
       aria-label="Open notes"
     >

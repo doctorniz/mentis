@@ -124,7 +124,7 @@ export interface ChatThread {
  * lives here.
  */
 export interface ChatSettings {
-  /** Chat is off until the person turns it on in Settings. Off, none of it shows or runs. */
+  /** Chat is off until the person turns it on in Settings. Off, none of it runs, and only the phone's greyed-out Ask shows. */
   enabled: boolean
   /** The provider chat uses now: the last model picked. Null until one is chosen. */
   provider: ChatProviderId | null

@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
-import { test, expect, enableChat } from './fixtures'
+import { test, expect, phoneGoTo } from './fixtures'
 
 /**
- * Touch: the bottom tab bar, swipes and press-and-hold, on a phone-sized
+ * Touch: swipes and press-and-hold, on a phone-sized
  * screen (the mobile project). Gestures are real touch events sent through
  * the DevTools protocol, so they reach the app as touch pointers.
  */
@@ -38,21 +38,8 @@ async function box(page: Page, locator: ReturnType<Page['locator']>) {
   return b
 }
 
-const tabBar = (page: Page) => page.getByTestId('mobile-tab-bar')
-const tab = (page: Page, name: string) => tabBar(page).getByRole('button', { name, exact: true })
-const openMenu = (page: Page) =>
-  page.getByTestId('mobile-masthead').getByRole('button', { name: 'Open menu' }).tap()
-
-/** Somewhere the tab bar may not hold, through the masthead menu. */
-async function menuTo(page: Page, label: string) {
-  await openMenu(page)
-  const menu = page.getByRole('dialog')
-  await menu.getByRole('button', { name: label, exact: true }).tap()
-  await expect(menu).toBeHidden()
-}
-
 async function addTask(page: Page, title: string) {
-  await menuTo(page, 'Tasks')
+  await phoneGoTo(page, 'Tasks')
   await page.getByRole('button', { name: 'All tasks', exact: true }).tap()
   const bar = page.getByPlaceholder('Add a task...')
   await bar.fill(title)
@@ -62,123 +49,10 @@ async function addTask(page: Page, title: string) {
 }
 
 test.describe('30 — Touch', () => {
-  test('30.1 The tab bar holds Today, Calendar, Capture, Notes and Tasks', async ({
-    vaultPage: page,
-  }) => {
-    await expect(tabBar(page)).toBeVisible()
-
-    await tab(page, 'Today').tap()
-    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 10_000 })
-    await expect(tab(page, 'Today')).toHaveAttribute('aria-current', 'page')
-
-    await tab(page, 'Calendar').tap()
-    await expect(page.getByRole('button', { name: 'day', exact: true })).toBeVisible()
-    await expect(tab(page, 'Calendar')).toHaveAttribute('aria-current', 'page')
-
-    await tab(page, 'Notes').tap()
-    await expect(page.getByRole('tree', { name: 'Vault file tree' })).toBeVisible()
-
-    await tab(page, 'Tasks').tap()
-    await expect(page.getByRole('button', { name: 'All tasks', exact: true })).toBeVisible()
-    await expect(tab(page, 'Tasks')).toHaveAttribute('aria-current', 'page')
-    await expect(tab(page, 'Chat')).toHaveCount(0)
-  })
-
-  test('30.1.4 Switching chat on puts Chat in Tasks’ place, unless tabs were picked', async ({
-    vaultPage: page,
-  }) => {
-    const pickTabs = async () => {
-      await openMenu(page)
-      await page.getByRole('dialog').getByRole('button', { name: 'Open settings' }).tap()
-      const settings = page.getByRole('dialog', { name: 'Settings' })
-      await settings.getByRole('tab', { name: 'Phone' }).tap()
-      return settings
-    }
-
-    let settings = await pickTabs()
-    await expect(settings.getByRole('checkbox', { name: 'Chat' })).toHaveCount(0)
-    await settings.getByRole('button', { name: 'Close settings' }).tap()
-
-    await enableChat(page)
-    await expect(tab(page, 'Tasks')).toHaveCount(0)
-    await tab(page, 'Chat').tap()
-    await expect(page.locator('textarea').first()).toBeVisible()
-    await expect(tab(page, 'Chat')).toHaveAttribute('aria-current', 'page')
-
-    // Tabs picked by hand stay as picked.
-    settings = await pickTabs()
-    await settings.getByRole('checkbox', { name: 'Chat' }).tap()
-    await settings.getByRole('checkbox', { name: 'Tasks' }).tap()
-    await settings.getByRole('button', { name: 'Close settings' }).tap()
-    await expect(tab(page, 'Tasks')).toBeVisible()
-    await expect(tab(page, 'Chat')).toHaveCount(0)
-  })
-
-  test('30.1.1 Capture starts on the tab’s destination, and saves a thought', async ({
-    vaultPage: page,
-  }) => {
-    await tab(page, 'Calendar').tap()
-    await tab(page, 'Capture').tap()
-    const sheet = page.getByRole('dialog', { name: 'Capture' })
-    const input = sheet.getByRole('textbox', { name: 'Capture' })
-    await expect(input).toBeFocused()
-    // From Calendar it starts on Calendar; removing that chip sends to Thoughts.
-    const chip = sheet.getByRole('button', { name: 'Capturing to Calendar; remove' })
-    await expect(chip).toBeVisible()
-    await chip.tap()
-    await expect(chip).toBeHidden()
-    await input.fill('Ring the plumber')
-    await input.press('Enter')
-    await expect(sheet).toBeHidden()
-
-    await menuTo(page, 'Thoughts')
-    await expect(page.getByText('Ring the plumber').first()).toBeVisible({ timeout: 10_000 })
-  })
-
-  test('30.1.3 Capture /note: Save in its dialog creates the note and opens it', async ({
-    vaultPage: page,
-  }) => {
-    await tab(page, 'Capture').tap()
-    const sheet = page.getByRole('dialog', { name: 'Capture' })
-    const input = sheet.getByRole('textbox', { name: 'Capture' })
-    await input.fill('/note Weekend plan')
-    await input.press('Enter')
-
-    // The dialog sits above the sheet, so a tap on Save reaches it.
-    const confirm = page.getByRole('dialog', { name: 'Note' })
-    await confirm.getByRole('button', { name: 'Save' }).tap()
-    await expect(confirm).toBeHidden()
-    await expect(sheet).toBeHidden()
-    await expect(page.locator('input[aria-label="Note title"]')).toHaveValue('Weekend plan', {
-      timeout: 10_000,
-    })
-  })
-
-  test('30.1.2 Settings › Phone picks the tabs around Capture', async ({ vaultPage: page }) => {
-    await openMenu(page)
-    await page.getByRole('dialog').getByRole('button', { name: 'Open settings' }).tap()
-    const settings = page.getByRole('dialog', { name: 'Settings' })
-    await settings.getByRole('tab', { name: 'Phone' }).tap()
-    await settings.getByRole('checkbox', { name: 'Tasks' }).tap()
-    await settings.getByRole('checkbox', { name: 'Search' }).tap()
-    // Four chosen: the rest wait for one to be taken off.
-    await expect(settings.getByRole('checkbox', { name: 'Bookmarks' })).toBeDisabled()
-    await settings.getByRole('button', { name: 'Close settings' }).tap()
-
-    await expect(tab(page, 'Tasks')).toHaveCount(0)
-    await tab(page, 'Search').tap()
-    await expect(page.locator('input[aria-label="Search vault"]')).toBeVisible({ timeout: 10_000 })
-
-    // This device's choice, kept across a reload.
-    await page.reload()
-    await expect(tab(page, 'Search')).toBeVisible({ timeout: 30_000 })
-    await expect(tab(page, 'Tasks')).toHaveCount(0)
-  })
-
   test('30.2 A sheet closes with a swipe down from its top', async ({ vaultPage: page }) => {
     // Swipe-to-close starts a moment after the shell appears.
     await expect(page.locator('html[data-touch-shell]')).toBeAttached()
-    await openMenu(page)
+    await page.getByRole('button', { name: 'Vault menu' }).tap()
     const menu = page.getByRole('dialog')
     await expect(menu).toBeVisible()
     const b = await box(page, menu)
@@ -222,7 +96,7 @@ test.describe('30 — Touch', () => {
   })
 
   test('30.4 Swipe between days in the journal', async ({ vaultPage: page }) => {
-    await tab(page, 'Today').tap()
+    await page.getByRole('button', { name: "Today's journal" }).tap()
     const heading = page.getByRole('heading', { level: 1 }).first()
     await expect(heading).toBeVisible({ timeout: 10_000 })
     const first = await heading.textContent()
@@ -236,7 +110,7 @@ test.describe('30 — Touch', () => {
   })
 
   test('30.5 Press and hold a list item, then drag it to reorder', async ({ vaultPage: page }) => {
-    await menuTo(page, 'Tasks')
+    await phoneGoTo(page, 'Tasks')
     await page.getByRole('button', { name: 'Lists', exact: true }).first().tap()
     await page.getByLabel('Kind of new list').selectOption({ label: 'Checklist' })
     const name = page.getByLabel('New list name')

@@ -152,7 +152,7 @@ export const useUiStore = create<UiState>()(
     requestVaultSearch: () =>
       set((state) => {
         state.vaultSearchRequested = true
-        // On a phone search opens over the vault view; wide, it is in the sidebar beside any view.
+        // On a phone search opens on Home; wide, it is in the sidebar beside any view.
         if (window.matchMedia(MOBILE_NAV_MEDIA_QUERY).matches) state.activeView = 'tree'
         else state.isSidebarOpen = true
       }),

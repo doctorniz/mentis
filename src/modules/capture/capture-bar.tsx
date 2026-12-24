@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Mic, SendHorizontal, X } from 'lucide-react'
+import { ArrowUp, Mic, SendHorizontal, X } from 'lucide-react'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import { captureDestinations } from '@/core/registries'
 import {
@@ -24,6 +24,12 @@ const AudioRecorderBar = lazy(() =>
 
 /** Input that is nothing but a link: pasting one means bookmarking it. */
 const URL_ONLY = /^\s*(https?:\/\/|www\.)\S+\s*$/i
+
+/** A destination offered as a chip; `label` where its own name is not the clearest. */
+export interface DestinationChip {
+  id: string
+  label?: string
+}
 
 export interface CaptureBarProps {
   /** Skip the picker and hide the sigil: everything goes here unless `/` picks another. */
@@ -52,6 +58,8 @@ export interface CaptureBarProps {
   onConfirmingChange?: (open: boolean) => void
   /** Start with this destination picked (removable), e.g. Tasks when opened from Tasks. */
   initialDestination?: string
+  /** The phone's look: a large rounded field, with these destinations as chips under it. */
+  destinations?: readonly DestinationChip[]
 }
 
 const UNDO_MS = 10_000
@@ -85,6 +93,7 @@ export function CaptureBar({
   onEscapeEmpty,
   onConfirmingChange,
   initialDestination,
+  destinations,
 }: CaptureBarProps) {
   const { vaultFs } = useVaultSession()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -300,8 +309,11 @@ export function CaptureBar({
   const Icon = destination.icon
   const showMic = recordable && !text && destination.id === DEFAULT_CAPTURE_DESTINATION
 
+  const chipFor = (id: string) => destinations?.some((d) => d.id === id) ?? false
+
   const frame = cn(
-    'relative px-3 py-2.5 sm:px-4',
+    'relative',
+    !destinations && 'px-3 py-2.5 sm:px-4',
     framed && 'border-border',
     framed && (placement === 'top' ? 'border-b' : 'border-t'),
   )
@@ -324,8 +336,13 @@ export function CaptureBar({
 
   return (
     <div className={frame}>
-      <div className="flex items-center gap-2.5">
-        {picked ? (
+      <div
+        className={cn(
+          'flex items-center gap-2.5',
+          destinations && 'bg-bg-tertiary rounded-[26px] py-1 pr-1.5 pl-4',
+        )}
+      >
+        {picked && !chipFor(picked.id) ? (
           <button
             type="button"
             onClick={() => setPicked(null)}
@@ -337,7 +354,7 @@ export function CaptureBar({
             <X className="size-3" aria-hidden />
           </button>
         ) : (
-          <Icon className="text-fg-muted/50 size-4 shrink-0" aria-hidden />
+          !destinations && <Icon className="text-fg-muted/50 size-4 shrink-0" aria-hidden />
         )}
         <input
           ref={inputRef}
@@ -347,13 +364,29 @@ export function CaptureBar({
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
           placeholder={
-            placeholder ??
+            (destinations && picked?.hint) ||
+            placeholder ||
             (picked ? `${picked.hint}` : 'Capture a thought…   / for destinations, > for commands')
           }
           aria-label="Capture"
-          className="text-fg placeholder:text-fg-muted/40 min-w-0 flex-1 bg-transparent text-sm outline-none"
+          className={cn(
+            'text-fg min-w-0 flex-1 bg-transparent outline-none',
+            destinations
+              ? 'placeholder:text-fg-tertiary h-11 text-base'
+              : 'placeholder:text-fg-muted/40 text-sm',
+          )}
         />
-        {showMic ? (
+        {destinations ? (
+          <button
+            type="button"
+            onClick={() => void commit()}
+            disabled={busy || pickerOpen || !text.trim()}
+            className="bg-accent text-accent-fg flex size-[42px] shrink-0 items-center justify-center rounded-full disabled:opacity-40"
+            aria-label={`Save to ${destination.label}`}
+          >
+            <ArrowUp className="size-[22px]" aria-hidden />
+          </button>
+        ) : showMic ? (
           <button
             type="button"
             onClick={() => setRecording(true)}
@@ -385,6 +418,38 @@ export function CaptureBar({
               {chip.text}
             </span>
           ))}
+        </div>
+      )}
+
+      {destinations && (
+        <div role="radiogroup" aria-label="Save as" className="flex flex-wrap gap-2 pt-3.5">
+          {destinations.map(({ id, label }) => {
+            const d = captureDestinations.get(id)
+            if (!d) return null
+            const on = destination.id === id
+            const ChipIcon = d.icon
+            return (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => {
+                  setPicked(d)
+                  inputRef.current?.focus()
+                }}
+                className={cn(
+                  'flex h-11 items-center gap-2 rounded-full border px-3.5 text-[13.5px]',
+                  on
+                    ? 'bg-accent-light text-accent border-transparent'
+                    : 'border-border text-fg-secondary',
+                )}
+              >
+                <ChipIcon className="size-4" aria-hidden />
+                {label ?? d.label}
+              </button>
+            )
+          })}
         </div>
       )}
 
