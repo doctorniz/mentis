@@ -1,8 +1,8 @@
 import { useLayoutEffect, useState } from 'react'
 
-/** Subscribes to `window.matchMedia(query)`. SSR / first paint: `false` until mounted. */
+/** Subscribes to `window.matchMedia(query)`. Right from the first render, so effects can act on it. */
 export function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(false)
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
 
   useLayoutEffect(() => {
     const mq = window.matchMedia(query)

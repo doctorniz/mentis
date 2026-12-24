@@ -3,9 +3,13 @@ import { ImagePlus, Loader2, Mic, Plus } from 'lucide-react'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import { ThoughtCard } from '@/components/board/thought-card'
 import { AudioRecorderBar } from '@/components/audio/audio-recorder-bar'
+import { BAR_CLEARANCE, ThoughtsBar } from '@/components/shell/phone/phone-bar'
+import { MOBILE_NAV_MEDIA_QUERY } from '@/lib/browser/breakpoints'
+import { useMediaQuery } from '@/lib/browser/use-media-query'
 import { saveAsset } from '@/lib/notes/assets'
 import { attachmentsDir } from '@/lib/vault/attachments-dir'
 import { useBoardStore } from '@/stores/board'
+import { usePhoneHomeStore } from '@/stores/phone-home'
 import { useUiStore } from '@/stores/ui'
 import { useVaultStore } from '@/stores/vault'
 import type { ThoughtColor } from '@/types/board'
@@ -78,6 +82,7 @@ export function BoardView() {
   const setActiveItem = useBoardStore((s) => s.setActiveItem)
   const thoughtsFolder = useVaultStore((s) => s.config?.thoughtsFolder)
 
+  const phone = useMediaQuery(MOBILE_NAV_MEDIA_QUERY)
   const [colorPickerOpen, setColorPickerOpen] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -90,8 +95,10 @@ export function BoardView() {
   // only just loaded, so the request waits for it in the store.
   const recordRequested = useUiStore((s) => s.recordRequested)
   useEffect(() => {
-    if (recordRequested && useUiStore.getState().takeRecordRequest()) setIsRecording(true)
-  }, [recordRequested])
+    if (!recordRequested || !useUiStore.getState().takeRecordRequest()) return
+    if (phone) usePhoneHomeStore.getState().openSheet({ kind: 'voice', folder: null })
+    else setIsRecording(true)
+  }, [recordRequested, phone])
 
   const handleAdd = useCallback(
     (color?: ThoughtColor) => {
@@ -135,62 +142,64 @@ export function BoardView() {
   )
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col">
-      <div className="border-border bg-bg-secondary flex shrink-0 items-center justify-between border-b px-4 py-2.5">
-        <h1 className="text-fg text-sm font-semibold">Thoughts</h1>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsRecording(true)}
-            disabled={isRecording}
-            className="text-fg-secondary hover:text-fg border-border hover:bg-bg-tertiary flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
-            aria-label="Record voice note"
-          >
-            <Mic className="size-3.5" />
-            Record
-          </button>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="text-fg-secondary hover:text-fg border-border hover:bg-bg-tertiary flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
-            aria-label="Add image to board"
-          >
-            <ImagePlus className="size-3.5" />
-            Image
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleFileChange}
-            aria-hidden
-          />
-          <div className="relative">
+    <div className="relative flex h-full min-h-0 w-full flex-col">
+      {!phone && (
+        <div className="border-border bg-bg-secondary flex shrink-0 items-center justify-between border-b px-4 py-2.5">
+          <h1 className="text-fg text-sm font-semibold">Thoughts</h1>
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => handleAdd('yellow')}
-              onContextMenu={(e) => {
-                e.preventDefault()
-                setColorPickerOpen(true)
-              }}
-              className="bg-accent text-accent-fg hover:bg-accent/90 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
-              aria-label="Add thought"
-              title="Click to add, right-click for color"
+              onClick={() => setIsRecording(true)}
+              disabled={isRecording}
+              className="text-fg-secondary hover:text-fg border-border hover:bg-bg-tertiary flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
+              aria-label="Record voice note"
             >
-              <Plus className="size-3.5" />
-              Thought
+              <Mic className="size-3.5" />
+              Record
             </button>
-            <ColorPickerPopover
-              open={colorPickerOpen}
-              onPick={handleAdd}
-              onClose={() => setColorPickerOpen(false)}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="text-fg-secondary hover:text-fg border-border hover:bg-bg-tertiary flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+              aria-label="Add image to board"
+            >
+              <ImagePlus className="size-3.5" />
+              Image
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleFileChange}
+              aria-hidden
             />
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => handleAdd('yellow')}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  setColorPickerOpen(true)
+                }}
+                className="bg-accent text-accent-fg hover:bg-accent/90 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+                aria-label="Add thought"
+                title="Click to add, right-click for color"
+              >
+                <Plus className="size-3.5" />
+                Thought
+              </button>
+              <ColorPickerPopover
+                open={colorPickerOpen}
+                onPick={handleAdd}
+                onClose={() => setColorPickerOpen(false)}
+              />
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className={cn('min-h-0 flex-1 overflow-y-auto', phone && BAR_CLEARANCE)}>
         {/* Inline recording bar */}
         {isRecording && (
           <div className="px-4 pt-4">
@@ -226,8 +235,12 @@ export function BoardView() {
         )}
       </div>
 
-      {/* Where captures are reviewed: the same bar as everywhere, docked. */}
-      <CaptureBar placement="bottom" recordable />
+      {/* Where captures are reviewed: the same bar as everywhere, docked. On a phone, its bottom bar. */}
+      {phone ? (
+        <ThoughtsBar onNewThought={() => handleAdd('yellow')} />
+      ) : (
+        <CaptureBar placement="bottom" recordable />
+      )}
     </div>
   )
 }

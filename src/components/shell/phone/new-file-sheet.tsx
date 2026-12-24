@@ -6,7 +6,8 @@ import { Sheet, SheetRow } from './sheet'
 
 /**
  * Every kind of file, and the app's own kinds of item among them by the same
- * order numbers. Files go to `folder`, or to the default folder without one.
+ * order numbers. Files go to `folder`; without one, to the default folder, and
+ * what the app keeps in Thoughts is listed too.
  */
 export default function NewFileSheet({
   folder,
@@ -22,8 +23,8 @@ export default function NewFileSheet({
     folder ?? undefined,
   )
 
-  const items: NewMenuItem[] = [
-    ...fileTypeMenuItems,
+  // In a notebook these have buttons of their own, or belong to Thoughts.
+  const thoughtItems: NewMenuItem[] = [
     {
       label: 'Thought',
       icon: Lightbulb,
@@ -48,6 +49,10 @@ export default function NewFileSheet({
       order: 70,
       action: () => photoInputRef.current?.click(),
     },
+  ]
+  const items: NewMenuItem[] = [
+    ...fileTypeMenuItems,
+    ...(folder === null ? thoughtItems : []),
     {
       label: 'File',
       icon: Upload,

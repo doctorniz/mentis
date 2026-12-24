@@ -26,7 +26,7 @@ import { useFileTreeStore } from '@/stores/file-tree'
 
 export const parentFolder = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 export const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
-const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name)
+export const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name)
 
 function announce() {
   window.dispatchEvent(new CustomEvent('ink:vault-changed'))

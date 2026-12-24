@@ -212,7 +212,7 @@
         {
           id: 'capture-tabbar',
           title: 'Capture from Home',
-          how: 'The Mentis button opens with the keyboard up; the bar sits clear of the home indicator. Settings › Phone can swap a tile.',
+          how: 'The Mentis button opens with the keyboard up; the bar sits clear of the home indicator. Settings › Phone can swap a tile. In a notebook, ⋯ makes a canvas, kanban or mindmap there.',
           on: PHONES,
         },
         {
@@ -230,7 +230,7 @@
         {
           id: 'capture-photo',
           title: 'Photo thought',
-          how: 'Take photo opens the camera; the photo is saved and opens.',
+          how: 'From Home, Photo opens the camera and the photo is a thought. In a notebook it is a note there. On Thoughts it also offers the photo library.',
           on: TOUCH,
         },
         {

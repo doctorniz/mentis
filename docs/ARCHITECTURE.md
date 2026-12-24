@@ -106,8 +106,12 @@ folders in them as sections (`lib/notes/notebooks.ts`). Folders with a page of
 their own (Calendar, Tasks, Thoughts, Journal, saved chats while chat is on),
 attachments and `_` folders are left out. Counts and dates come from the
 index's file list, never a walk. Which notebook and which sheet are open is
-`stores/phone-home.ts`. The phone shell (`components/shell/phone/`) loads only
-on a narrow screen.
+`stores/phone-home.ts`. The bottom bar (`phone-bar.tsx`) is on Home, in each
+notebook and on Thoughts, where it takes the place of the page's own buttons and
+docked capture bar. A photo or voice note from it is a note in the open notebook
+(its image or recording in the attachment folder), or a thought from Home and
+Thoughts (`lib/notes/media-notes.ts`). The phone shell
+(`components/shell/phone/`) loads only on a narrow screen.
 
 **Opening a vault.** What a vault opens to is a choice for the device, not the
 vault (`lib/vault/start-view.ts`, kept in `localStorage` as `mentis.startView`;

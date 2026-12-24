@@ -66,6 +66,23 @@ test.describe('39 — Voice from the capture bar', () => {
     await expect(sheet).toBeHidden()
     await page.getByRole('button', { name: 'Open', exact: true }).click()
     await expect(highlighted(page)).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByRole('heading', { name: 'Thoughts', level: 1 })).toBeVisible()
+    await expect(page.getByTestId('phone-header')).toContainText('Thoughts')
+  })
+
+  test('39.4 In a notebook the voice note is a note there, with its recording', async ({
+    vaultPage: page,
+  }) => {
+    await page.setViewportSize({ width: 393, height: 851 })
+    await page.getByTestId('phone-header').getByRole('button', { name: 'Back' }).click()
+    await page.getByRole('list', { name: 'Notebooks' }).getByText('Unfiled').click()
+    await page.getByTestId('phone-bar').getByRole('button', { name: 'Voice note' }).click()
+    await page.waitForTimeout(1200)
+    await done(page).click()
+
+    const note = page.getByRole('list', { name: 'Notes' }).getByText(/^Voice note \d{4}/)
+    await expect(note).toBeVisible({ timeout: 10_000 })
+    await page.getByRole('button', { name: 'Open', exact: true }).click()
+    await expect(page.getByTestId('phone-header')).toContainText('Unfiled')
+    await expect(page.getByText('Recording', { exact: true })).toBeVisible({ timeout: 15_000 })
   })
 })

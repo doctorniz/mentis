@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react'
-import { ArrowLeft, Ellipsis } from 'lucide-react'
+import { ArrowLeft, Camera, Ellipsis, Images } from 'lucide-react'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import { HOME_VIEW, useRegistryConfig, views } from '@/core/registries'
 import { stepBack, trackViewHistory } from '@/lib/browser/view-history'
@@ -11,6 +11,8 @@ import { useUiStore } from '@/stores/ui'
 import { IconButton } from './icon-button'
 import { NoteOptions, NotebookOptions } from './item-options'
 import { NameSheet } from './name-sheet'
+import { addPhoto } from './photo'
+import { Sheet, SheetRow } from './sheet'
 import { VaultSheet } from './vault-sheet'
 
 const MentisSheet = lazy(() => import('./mentis-sheet'))
@@ -44,6 +46,20 @@ export function PhoneHeader() {
         />
       )}
     </header>
+  )
+}
+
+function PhotoSheet({ onClose }: { onClose: () => void }) {
+  const { vaultFs } = useVaultSession()
+  const add = (from: 'camera' | 'library') => () => {
+    void addPhoto(vaultFs, null, from)
+    onClose()
+  }
+  return (
+    <Sheet title="Photo" showTitle onClose={onClose}>
+      <SheetRow icon={Camera} label="Take a photo" onClick={add('camera')} />
+      <SheetRow icon={Images} label="Choose a photo" onClick={add('library')} />
+    </Sheet>
   )
 }
 
@@ -113,15 +129,17 @@ export function PhoneSheets({
     case 'mentis':
       return (
         <Suspense fallback={null}>
-          <MentisSheet folder={folder} onClose={closeSheet} />
+          <MentisSheet folder={onHome ? folder : null} onClose={closeSheet} />
         </Suspense>
       )
     case 'voice':
       return (
         <Suspense fallback={null}>
-          <VoiceSheet onClose={closeSheet} />
+          <VoiceSheet folder={sheet.folder} onClose={closeSheet} />
         </Suspense>
       )
+    case 'photo':
+      return <PhotoSheet onClose={closeSheet} />
     default:
       return null
   }

@@ -37,6 +37,17 @@ export async function saveAsset(
   return path
 }
 
+/** Save a recording to `folder`, with the extension its MIME type calls for. */
+export function saveRecording(
+  fs: FileSystemAdapter,
+  bytes: Uint8Array,
+  mimeType: string | undefined,
+  folder: string,
+): Promise<string> {
+  const ext = ['mp4', 'ogg', 'webm'].find((e) => mimeType?.includes(e)) ?? 'mp3'
+  return saveAsset(fs, `recording.${ext}`, bytes, folder)
+}
+
 /**
  * Read a vault-relative asset and return a blob: URL.
  * Caller is responsible for revoking the URL when done.

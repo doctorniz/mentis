@@ -16,7 +16,7 @@ import { useUiStore } from '@/stores/ui'
 import { useVaultStore } from '@/stores/vault'
 import { cn } from '@/utils/cn'
 import { IconButton } from './icon-button'
-import { PhoneBar } from './phone-bar'
+import { BAR_CLEARANCE, PhoneBar } from './phone-bar'
 import { tileOptions, useTileCounts } from './tiles'
 import {
   useFolderEntries,
@@ -358,7 +358,7 @@ export default function PhoneHome() {
       <div
         ref={scrollRef}
         onScroll={(e) => scrolled.set(folder, e.currentTarget.scrollTop)}
-        className="min-h-0 flex-1 overflow-y-auto px-4 pt-[18px] pb-[calc(8rem+env(safe-area-inset-bottom))]"
+        className={cn('min-h-0 flex-1 overflow-y-auto px-4 pt-[18px]', BAR_CLEARANCE)}
       >
         {folder === null ? <Home /> : <Notebook key={folder} folder={folder} />}
       </div>
