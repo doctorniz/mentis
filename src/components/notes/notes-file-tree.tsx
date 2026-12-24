@@ -32,7 +32,7 @@ import { listFolder } from '@/lib/notes/tree-listing'
 import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
 import { createUntitledNote } from '@/lib/notes/new-note'
 import { showEditor } from '@/lib/notes/show-editor'
-import { collectFilePaths, renameFolder } from '@/lib/notes/folder-ops'
+import { collectFilePaths, moveOnDisk } from '@/lib/notes/folder-ops'
 import { calendarDir } from '@/lib/calendar/folder'
 import { chatDir } from '@/lib/chat/vault-chat-ui'
 import { DEFAULT_TASK_INBOX } from '@/lib/tasks/index'
@@ -397,7 +397,7 @@ export function NotesFileTree({
     if (await vaultFs.exists(newPath)) return 'A folder with that name already exists.'
     try {
       const oldFiles = await collectFilePaths(vaultFs, currentPath)
-      await renameFolder(vaultFs, currentPath, newPath)
+      await moveOnDisk(vaultFs, currentPath, newPath)
 
       const { tabs, retargetTabPath } = useEditorStore.getState()
       for (const tab of tabs) {

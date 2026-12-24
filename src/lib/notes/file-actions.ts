@@ -1,14 +1,20 @@
 import type { FileSystemAdapter } from '@/lib/fs'
 import { fileTypes } from '@/core/registries'
 import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
-import { updateLinksAfterRename } from '@/lib/links/rename'
+import { updateLinksAfterMoves, updateLinksAfterRename } from '@/lib/links/rename'
 import { detectEditorTabType, titleFromVaultPath } from '@/lib/notes/editor-tab-from-path'
-import { collectFilePaths, renameFolder } from '@/lib/notes/folder-ops'
+import { collectFilePaths, moveOnDisk } from '@/lib/notes/folder-ops'
 import { allocateUniqueFilePath, getDefaultNoteContent } from '@/lib/notes/new-note'
-import { awaitPendingMarkdownSave } from '@/lib/notes/pending-saves'
+import { pendingMarkdownSaves } from '@/lib/notes/pending-saves'
 import { showEditor } from '@/lib/notes/show-editor'
-import { isIndexableTextPath, reindexFilePath } from '@/lib/search/build-vault-index'
-import { removeSearchDocument } from '@/lib/search/index'
+import {
+  isIndexableTextPath,
+  reconcileSoon,
+  reconcileVaultSearchIndex,
+  reindexFilePath,
+} from '@/lib/search/build-vault-index'
+import { announceIndexChanged } from '@/lib/search/index-events'
+import { removeSearchDocument, removeSearchDocuments } from '@/lib/search/index'
 import { useEditorStore } from '@/stores/editor'
 import { useFileTreeStore } from '@/stores/file-tree'
 
@@ -63,20 +69,54 @@ export async function createNoteIn(fs: FileSystemAdapter, dir: string): Promise<
   return path
 }
 
-/** Write what open editors still hold for `path`, or for everything under it, before it moves. */
+const isUnder = (p: string, path: string) => p === path || p.startsWith(`${path}/`)
+
+/** Wait for the last saves of editors that closed on `path`, or on anything under it. */
+async function closedSaves(path: string): Promise<void> {
+  await Promise.all([...pendingMarkdownSaves].filter(([p]) => isUnder(p, path)).map(([, s]) => s))
+}
+
+/** An open editor saves within a second of the last key. One that cannot save is not waited on. */
+const SAVE_WAIT_MS = 3000
+
+/** Let every editor on `path`, or on anything under it, finish saving before it moves. */
 async function settleSaves(path: string): Promise<void> {
-  const { tabs } = useEditorStore.getState()
-  await Promise.all(
-    tabs
-      .filter((t) => t.path === path || t.path.startsWith(`${path}/`))
-      .map((t) => awaitPendingMarkdownSave(t.path)),
-  )
+  const unsaved = () =>
+    useEditorStore.getState().tabs.some((t) => t.isDirty && isUnder(t.path, path))
+  if (unsaved()) {
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer)
+        stop()
+        resolve()
+      }
+      const timer = setTimeout(done, SAVE_WAIT_MS)
+      const stop = useEditorStore.subscribe(() => {
+        if (!unsaved()) done()
+      })
+    })
+  }
+  await closedSaves(path)
+}
+
+/**
+ * Whether something else has the name `to`. Where case does not count, a file
+ * would find itself there, so then the folder is read for that very name.
+ */
+async function isTaken(fs: FileSystemAdapter, from: string, to: string): Promise<boolean> {
+  if (!vaultPathsPointToSameFile(from, to)) return fs.exists(to)
+  return (await fs.readdir(parentFolder(to))).some((e) => e.name === baseName(to))
+}
+
+/** The conversation about a PDF is kept by its path, so it moves too. */
+async function moveChat(fs: FileSystemAdapter, oldPath: string, newPath: string) {
+  const { movePdfChatAssetId } = await import('@/lib/chat/asset-index')
+  await movePdfChatAssetId(fs, oldPath, newPath).catch(() => undefined)
 }
 
 /** Point tabs and the selection at the new path, for a file or everything under a folder. */
 function retarget(oldPath: string, newPath: string) {
-  const moved = (p: string) =>
-    p === oldPath ? newPath : p.startsWith(`${oldPath}/`) ? newPath + p.slice(oldPath.length) : null
+  const moved = (p: string) => (isUnder(p, oldPath) ? newPath + p.slice(oldPath.length) : null)
   const { tabs, retargetTabPath } = useEditorStore.getState()
   for (const tab of tabs) {
     const to = moved(tab.path)
@@ -89,10 +129,13 @@ function retarget(oldPath: string, newPath: string) {
 
 async function relocateFile(fs: FileSystemAdapter, oldPath: string, newPath: string) {
   await settleSaves(oldPath)
-  await fs.rename(oldPath, newPath)
+  await moveOnDisk(fs, oldPath, newPath)
   removeSearchDocument(oldPath)
   retarget(oldPath, newPath)
   if (isIndexableTextPath(newPath)) await reindexFilePath(fs, newPath)
+  else reconcileSoon(fs)
+  void updateLinksAfterRename(fs, oldPath, newPath)
+  if (fileTypes.resolve(newPath)?.layout?.chat === 'index') await moveChat(fs, oldPath, newPath)
 }
 
 /** Rename a file, keeping its type's suffix. Links to it follow. Resolves to its path. */
@@ -111,14 +154,9 @@ export async function renameVaultFile(
     parentFolder(path),
     suffix && clean.toLowerCase().endsWith(suffix.toLowerCase()) ? clean : `${clean}${suffix}`,
   )
-  if (newPath === path || vaultPathsPointToSameFile(newPath, path)) return path
-  if (await fs.exists(newPath)) throw new Error('A note with that name already exists')
+  if (newPath === path) return path
+  if (await isTaken(fs, path, newPath)) throw new Error('A note with that name already exists')
   await relocateFile(fs, path, newPath)
-  void updateLinksAfterRename(fs, path, newPath)
-  if (fileTypes.resolve(newPath)?.layout?.chat === 'index') {
-    const { movePdfChatAssetId } = await import('@/lib/chat/asset-index')
-    await movePdfChatAssetId(fs, path, newPath).catch(() => undefined)
-  }
   announce()
   return newPath
 }
@@ -130,7 +168,7 @@ export async function moveVaultFile(
   dir: string,
 ): Promise<string> {
   const newPath = join(dir, baseName(path))
-  if (vaultPathsPointToSameFile(newPath, path)) return path
+  if (newPath === path) return path
   if (await fs.exists(newPath)) throw new Error('A file with that name is already there')
   await relocateFile(fs, path, newPath)
   announce()
@@ -146,12 +184,12 @@ export async function deleteVaultPath(
   // Tabs close first and their last saves finish: a save after the delete
   // would write the note back.
   const { tabs, closeTab } = useEditorStore.getState()
-  const open = tabs.filter((t) => t.path === path || t.path.startsWith(`${path}/`))
+  const open = tabs.filter((t) => isUnder(t.path, path))
   open.forEach((t) => closeTab(t.id))
   if (open.length > 0) {
     await new Promise((r) => setTimeout(r, 50))
-    await Promise.all(open.map((t) => awaitPendingMarkdownSave(t.path)))
   }
+  await closedSaves(path)
   if (isFolder) {
     const files = await collectFilePaths(fs, path)
     await fs.removeDir(path)
@@ -161,7 +199,7 @@ export async function deleteVaultPath(
     removeSearchDocument(path)
   }
   const { selectedPath, setSelectedPath } = useFileTreeStore.getState()
-  if (selectedPath === path || selectedPath?.startsWith(`${path}/`)) setSelectedPath(null)
+  if (selectedPath && isUnder(selectedPath, path)) setSelectedPath(null)
   announce()
 }
 
@@ -194,13 +232,29 @@ export async function renameVaultFolder(
   name: string,
 ): Promise<string> {
   const newPath = join(parentFolder(path), folderName(name))
-  if (vaultPathsPointToSameFile(newPath, path)) return path
-  if (await fs.exists(newPath)) throw new Error('That name is already used')
+  if (newPath === path) return path
+  if (await isTaken(fs, path, newPath)) throw new Error('That name is already used')
   await settleSaves(path)
   const files = await collectFilePaths(fs, path)
-  await renameFolder(fs, path, newPath)
+  await moveOnDisk(fs, path, newPath)
   retarget(path, newPath)
-  files.forEach((f) => removeSearchDocument(f))
+  await moveChat(fs, path, newPath)
+  // Reading the files again can take a while in a large folder.
+  void followFolder(
+    fs,
+    files.map((f) => [f, newPath + f.slice(path.length)] as const),
+  ).catch((err: unknown) => console.error('Indexing a renamed folder failed', err))
   announce()
   return newPath
+}
+
+/** Bring the index, then the links in other files, up to a renamed folder. */
+async function followFolder(
+  fs: FileSystemAdapter,
+  moves: (readonly [oldPath: string, newPath: string])[],
+): Promise<void> {
+  await removeSearchDocuments(moves.map(([from]) => from))
+  await reconcileVaultSearchIndex(fs)
+  announceIndexChanged()
+  await updateLinksAfterMoves(fs, moves)
 }

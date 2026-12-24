@@ -8,7 +8,12 @@ import { useVaultStore } from '@/stores/vault'
 export function isLoopback(url: string): boolean {
   try {
     const host = new URL(url).hostname
-    return host === 'localhost' || host === '[::1]' || host.startsWith('127.')
+    return (
+      ['localhost', '0.0.0.0', '[::]', '[::1]'].includes(host) ||
+      host.startsWith('127.') ||
+      // 127.x.x.x written as an IPv6 address
+      /^\[::ffff:7f[\da-f]{2}:/.test(host)
+    )
   } catch {
     return true
   }

@@ -16,6 +16,8 @@ import { useFileTreeStore } from '@/stores/file-tree'
 import { useVaultStore } from '@/stores/vault'
 import type { FileEntry } from '@/types/files'
 
+const RELOAD_DELAY_MS = 150
+
 /** Every file the index knows, read again when the index changes. */
 export function useIndexedFiles(): ManifestEntry[] {
   const { vaultFs } = useVaultSession()
@@ -32,11 +34,18 @@ export function useIndexedFiles(): ManifestEntry[] {
         })
         .catch(() => {})
     }
+    // Sync can change many files at once: read the list when they pause.
+    let timer = 0
+    const loadSoon = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(load, RELOAD_DELAY_MS)
+    }
     load()
-    INDEX_CHANGED_EVENTS.forEach((e) => window.addEventListener(e, load))
+    INDEX_CHANGED_EVENTS.forEach((e) => window.addEventListener(e, loadSoon))
     return () => {
       stopped = true
-      INDEX_CHANGED_EVENTS.forEach((e) => window.removeEventListener(e, load))
+      clearTimeout(timer)
+      INDEX_CHANGED_EVENTS.forEach((e) => window.removeEventListener(e, loadSoon))
     }
   }, [vaultFs])
   return files
@@ -109,6 +118,11 @@ export function useFolderEntries(dir: string): FileEntry[] | null {
   return useMemo(() => {
     if (!entries) return null
     const pages = pageFolders(config)
-    return entries.filter((e) => !isOutsideNotebooks(e.path, pages))
-  }, [entries, config])
+    return entries.filter(
+      (e) =>
+        !isOutsideNotebooks(e.path, pages) &&
+        // The root also collects what is not the vault's (`desktop.ini`). Files lists it all.
+        (dir !== '' || e.isDirectory || fileTypes.resolve(e.path)),
+    )
+  }, [entries, config, dir])
 }

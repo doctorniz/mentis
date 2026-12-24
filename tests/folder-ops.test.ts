@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import type { FileSystemAdapter } from '@/lib/fs/types'
 import type { FileEntry, FileStats } from '@/types/files'
 import { FileType } from '@/types/files'
-import { renameFolder, collectFilePaths } from '@/lib/notes/folder-ops'
+import { moveOnDisk, collectFilePaths } from '@/lib/notes/folder-ops'
 
 class InMemoryAdapter implements FileSystemAdapter {
   readonly type = 'opfs' as const
@@ -82,10 +82,11 @@ class InMemoryAdapter implements FileSystemAdapter {
   }
 
   async rename(oldPath: string, newPath: string): Promise<void> {
-    const data = this.files.get(oldPath)
-    if (!data) throw new Error(`Not found: ${oldPath}`)
-    this.files.delete(oldPath)
-    this.files.set(newPath, data)
+    if (!(await this.exists(oldPath))) throw new Error(`Not found: ${oldPath}`)
+    const moved = (p: string) =>
+      p === oldPath || p.startsWith(`${oldPath}/`) ? newPath + p.slice(oldPath.length) : p
+    this.files = new Map([...this.files].map(([p, data]) => [moved(p), data]))
+    this.dirs = new Set([...this.dirs].map(moved))
   }
 
   async copy(): Promise<void> {}
@@ -133,7 +134,7 @@ describe('collectFilePaths', () => {
   })
 })
 
-describe('renameFolder', () => {
+describe('moveOnDisk', () => {
   let fs: InMemoryAdapter
 
   beforeEach(() => {
@@ -144,7 +145,7 @@ describe('renameFolder', () => {
     await fs.mkdir('old')
     await fs.writeTextFile('old/note.md', '# Hello')
 
-    await renameFolder(fs, 'old', 'new')
+    await moveOnDisk(fs, 'old', 'new')
 
     expect(await fs.exists('new/note.md')).toBe(true)
     expect(await fs.readTextFile('new/note.md')).toBe('# Hello')
@@ -156,7 +157,7 @@ describe('renameFolder', () => {
     await fs.writeTextFile('a/x.md', 'x')
     await fs.writeTextFile('a/b/y.md', 'y')
 
-    await renameFolder(fs, 'a', 'c')
+    await moveOnDisk(fs, 'a', 'c')
 
     expect(await fs.exists('c/x.md')).toBe(true)
     expect(await fs.exists('c/b/y.md')).toBe(true)
@@ -168,8 +169,24 @@ describe('renameFolder', () => {
   it('no-ops when old and new paths are the same', async () => {
     await fs.mkdir('same')
     await fs.writeTextFile('same/f.md', 'content')
-    await renameFolder(fs, 'same', 'same')
+    await moveOnDisk(fs, 'same', 'same')
     expect(await fs.exists('same/f.md')).toBe(true)
+  })
+
+  it('changes only the case where case does not count', async () => {
+    // As on Windows, macOS and Android: a new name that differs only in case is "taken".
+    const names = new Map([['notes', 'notes']])
+    const disk = {
+      exists: async (p: string) => names.has(p.toLowerCase()),
+      rename: async (from: string, to: string) => {
+        if (names.has(to.toLowerCase())) throw new Error('taken')
+        names.delete(from.toLowerCase())
+        names.set(to.toLowerCase(), to)
+      },
+    } as unknown as FileSystemAdapter
+
+    await moveOnDisk(disk, 'notes', 'Notes')
+    expect([...names.values()]).toEqual(['Notes'])
   })
 
   it('preserves file content for binary data', async () => {
@@ -177,7 +194,7 @@ describe('renameFolder', () => {
     const data = new Uint8Array([0, 1, 2, 255])
     await fs.writeFile('bin/data.bin', data)
 
-    await renameFolder(fs, 'bin', 'moved')
+    await moveOnDisk(fs, 'bin', 'moved')
 
     const read = await fs.readFile('moved/data.bin')
     expect([...read]).toEqual([0, 1, 2, 255])

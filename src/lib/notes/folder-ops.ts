@@ -1,27 +1,28 @@
 import type { FileSystemAdapter } from '@/lib/fs'
+import { uniqueVaultPath } from '@/lib/fs/unique-path'
+import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
 
 /**
- * Recursively rename (move) a folder by copying all contents to
- * the new path and then removing the old directory.
+ * Rename a file, or a folder with everything in it, as one move on disk: dates
+ * are kept, and stars follow. Nothing may be at `newPath`.
  */
-export async function renameFolder(
+export async function moveOnDisk(
   fs: FileSystemAdapter,
   oldPath: string,
   newPath: string,
 ): Promise<void> {
   if (oldPath === newPath) return
-  await fs.mkdir(newPath)
-  const entries = await fs.readdir(oldPath)
-  for (const entry of entries) {
-    const dest = `${newPath}/${entry.name}`
-    if (entry.isDirectory) {
-      await renameFolder(fs, entry.path, dest)
-    } else {
-      const data = await fs.readFile(entry.path)
-      await fs.writeFile(dest, data)
-    }
+  if (!vaultPathsPointToSameFile(oldPath, newPath)) return fs.rename(oldPath, newPath)
+  // Only the case changes. Where case does not count, the new name looks taken
+  // by the file itself, so it goes by a free name first.
+  const step = await uniqueVaultPath(fs, `${newPath}~`)
+  await fs.rename(oldPath, step)
+  try {
+    await fs.rename(step, newPath)
+  } catch (err) {
+    await fs.rename(step, oldPath)
+    throw err
   }
-  await fs.removeDir(oldPath)
 }
 
 /**

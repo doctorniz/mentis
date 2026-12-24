@@ -151,16 +151,19 @@ function Recent({ notebooks }: { notebooks: NotebookFiles }) {
   )
 }
 
+/** A star is only a path: a folder holds notes, or at least has no file extension. */
+const isFolder = (path: string, { tally }: NotebookFiles) =>
+  tally.has(path) || !(fileTypes.resolve(path) || /\.\w{1,8}$/.test(path))
+
 function Starred({ notebooks }: { notebooks: NotebookFiles }) {
   const starred = useFileTreeStore((s) => s.starredPaths)
   return (
     <List label="Starred" empty={starred.length ? undefined : 'Nothing starred'}>
       {starred.map((path) =>
-        // A starred path that is no kind of file is a folder.
-        fileTypes.resolve(path) ? (
-          <FileCard key={path} path={path} edited={notebooks.edited.get(path) ?? 0} showFolder />
-        ) : (
+        isFolder(path, notebooks) ? (
           <FolderCard key={path} path={path} notebooks={notebooks} />
+        ) : (
+          <FileCard key={path} path={path} edited={notebooks.edited.get(path) ?? 0} showFolder />
         ),
       )}
     </List>

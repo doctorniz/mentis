@@ -1,5 +1,13 @@
 import type { Page } from '@playwright/test'
-import { test, expect, enableChat, phoneGoTo, phoneHome, writeVaultFile } from './fixtures'
+import {
+  test,
+  expect,
+  enableChat,
+  phoneGoTo,
+  phoneHome,
+  readVaultFile,
+  writeVaultFile,
+} from './fixtures'
 
 /**
  * Mobile-native flows, run ONLY by the `mobile` Playwright project
@@ -147,6 +155,44 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await expect(options('Stew')).toHaveCount(0)
   })
 
+  test('20.4b A renamed notebook keeps its stars, its notes and the links to them', async ({
+    vaultPage: page,
+  }) => {
+    await seed(page, {
+      'Recipes/Soup.md': '# Soup\n\nCardamom pods.\n',
+      'Travel/Lisbon.md': '# Lisbon\n\nSee [[Recipes/Soup]].\n',
+    })
+    const options = (name: string) => page.getByRole('button', { name: `Options for ${name}` })
+    await list(page, 'Notebooks')
+      .getByRole('button', { name: /^Recipes/ })
+      .tap()
+    await options('Soup').tap()
+    await sheet(page).getByRole('button', { name: 'Star', exact: true }).tap()
+
+    await page.getByRole('button', { name: 'Notebook options' }).tap()
+    await sheet(page).getByRole('button', { name: 'Rename' }).tap()
+    await sheet(page).getByRole('textbox').fill('Cooking')
+    await sheet(page).getByRole('textbox').press('Enter')
+    await expect(page.getByRole('heading', { name: 'Cooking' })).toBeVisible()
+    await expect(options('Soup')).toBeVisible()
+
+    await phoneHome(page)
+    await expect(
+      list(page, 'Notebooks').getByRole('button', { name: /^Cooking 1 note/ }),
+    ).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('tab', { name: 'Starred' }).tap()
+    await expect(list(page, 'Starred').getByRole('button', { name: /^Soup Cooking/ })).toBeVisible()
+    await expect
+      .poll(() => readVaultFile(page, 'Travel/Lisbon.md'), { timeout: 15_000 })
+      .toContain('[[Cooking/Soup]]')
+
+    // Folders with a page of their own are no place to move a note to.
+    await options('Soup').tap()
+    await sheet(page).getByRole('button', { name: 'Move', exact: true }).tap()
+    await expect(sheet(page).getByRole('button', { name: 'Travel', exact: true })).toBeVisible()
+    await expect(sheet(page).getByRole('button', { name: /^(Calendar|Thoughts)/ })).toHaveCount(0)
+  })
+
   test('20.5 Bookmark categories drawer works with touch', async ({ vaultPage: page }) => {
     await phoneGoTo(page, 'Bookmarks')
 
@@ -265,6 +311,12 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await page.reload()
     await expect(tile('Bookmarks')).toBeVisible({ timeout: 30_000 })
     await expect(tile('Tasks')).toHaveCount(0)
+
+    // What is not pinned is in the vault menu.
+    await page.getByRole('button', { name: 'Vault menu' }).tap()
+    await expect(sheet(page).getByRole('button', { name: 'Bookmarks' })).toHaveCount(0)
+    await sheet(page).getByRole('button', { name: 'Tasks', exact: true }).tap()
+    await expect(header(page)).toContainText('Tasks')
   })
 
   test('20.11 Search opens over Home, and a result opens the file', async ({ vaultPage: page }) => {

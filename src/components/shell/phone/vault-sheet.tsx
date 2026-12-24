@@ -1,19 +1,16 @@
 import { FilePlus2, LogOut, Settings } from 'lucide-react'
 import { useRegistryConfig, views } from '@/core/registries'
 import type { ViewId } from '@/core/registries/views'
+import { usePinnedTilesStore } from '@/stores/pinned-tiles'
 import { useUiStore } from '@/stores/ui'
 import { useVaultStore } from '@/stores/vault'
 import { Sheet, SheetRow } from './sheet'
+import { tileOptions } from './tiles'
 
-/** Pages reached from here rather than from a tile; Chat is absent while it is off. */
-const PAGES: { id: ViewId; label?: string }[] = [
-  { id: 'bookmarks' },
-  { id: 'vault-chat', label: 'Chat history' },
-  { id: 'graph' },
-  { id: 'files' },
-]
+/** Pages that cannot be pinned. */
+const MORE_PAGES: ViewId[] = ['graph', 'files']
 
-/** Behind the vault's initial on Home: the other pages, settings, and closing the vault. */
+/** Behind the vault's initial on Home: every page not pinned there, settings, and closing the vault. */
 export function VaultSheet({
   onClose,
   onNewFile,
@@ -27,6 +24,7 @@ export function VaultSheet({
 }) {
   useRegistryConfig()
   const name = useVaultStore((s) => s.config?.name)
+  const pinned = usePinnedTilesStore((s) => s.tiles)
   const then = (run: () => void) => () => {
     onClose()
     run()
@@ -34,14 +32,24 @@ export function VaultSheet({
   return (
     <Sheet title={name ?? 'Vault'} showTitle onClose={onClose}>
       <div className="min-h-0 overflow-y-auto">
-        {PAGES.map(({ id, label }) => {
+        {tileOptions()
+          .filter((o) => !pinned.includes(o.key))
+          .map(({ key, label, icon, run }) => (
+            <SheetRow
+              key={key}
+              icon={icon}
+              label={key === 'chat' ? 'Chat history' : label}
+              onClick={then(run)}
+            />
+          ))}
+        {MORE_PAGES.map((id) => {
           const def = views.get(id)
           return (
             def && (
               <SheetRow
                 key={id}
                 icon={def.icon}
-                label={label ?? def.label}
+                label={def.label}
                 onClick={then(() => useUiStore.getState().setActiveView(id))}
               />
             )

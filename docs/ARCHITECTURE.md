@@ -98,7 +98,9 @@ file from the tree or search shows it in the vault view, the editor with its
 tabs, from whichever view is up; the tree marks that file only while the vault
 view (or the phone's Home) is showing. The vault view, Files and Graph have no
 sidebar entry: the tree opens files, the palette reaches every view, and Graph
-is on the tree's heading. On a phone there is no sidebar or tree: Home (the `tree`
+is on the tree's heading. On a phone there is no sidebar or tree, and
+no button for the palette: a page is a pinned tile on Home or a row in its vault
+menu. Home (the `tree`
 view, `palette: false`) shows the vault's root folders as notebooks and the
 folders in them as sections (`lib/notes/notebooks.ts`). Folders with a page of
 their own (Calendar, Tasks, Thoughts, Journal, saved chats while chat is on),

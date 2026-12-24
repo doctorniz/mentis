@@ -86,12 +86,14 @@ describe('file tree row actions', () => {
   afterEach(cleanup)
 
   it('stay hidden until the file is selected', () => {
-    const rename = screen.getByRole('button', { name: 'Rename Welcome.md' })
-    expect(rename.className).toContain('opacity-0')
+    const shown = () =>
+      screen
+        .getByRole('button', { name: 'Rename Welcome.md' })
+        .className.split(' ')
+        .includes('opacity-100')
+    expect(shown()).toBe(false)
 
     act(() => useFileTreeStore.getState().setSelectedPath(NOTE))
-    expect(screen.getByRole('button', { name: 'Rename Welcome.md' }).className).toContain(
-      'opacity-100',
-    )
+    expect(shown()).toBe(true)
   })
 })

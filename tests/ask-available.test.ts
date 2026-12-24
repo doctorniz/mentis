@@ -33,7 +33,14 @@ describe('whether this device can ask', () => {
   })
 
   it('knows the addresses that mean this device', () => {
-    for (const url of ['http://localhost:11434', 'http://127.0.0.1:8080', 'http://[::1]:1', 'x'])
+    for (const url of [
+      'http://localhost:11434',
+      'http://127.0.0.1:8080',
+      'http://0.0.0.0:11434',
+      'http://[::1]:1',
+      'http://[::ffff:127.0.0.1]:1',
+      'x',
+    ])
       expect(isLoopback(url)).toBe(true)
     expect(isLoopback('http://192.168.1.20:11434')).toBe(false)
   })

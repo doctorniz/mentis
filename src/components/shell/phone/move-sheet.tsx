@@ -3,8 +3,9 @@ import { Folder, Inbox } from 'lucide-react'
 import { listVaultFolders, resetFolderList } from '@/components/settings/folder-list'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import { moveVaultFile, parentFolder } from '@/lib/notes/file-actions'
-import { UNFILED } from '@/lib/notes/notebooks'
+import { isOutsideNotebooks, pageFolders, UNFILED } from '@/lib/notes/notebooks'
 import { toast } from '@/stores/toast'
+import { useVaultStore } from '@/stores/vault'
 import { Sheet, SheetRow } from './sheet'
 
 /** Pick the notebook or section a file moves to. */
@@ -18,7 +19,12 @@ export function MoveSheet({ path, onClose }: { path: string; onClose: () => void
     resetFolderList()
     void listVaultFolders(vaultFs).then((all) => {
       if (stale) return
-      setFolders(all.map((f) => f.slice(1)).filter((f) => f && !/(^|\/)[_.]/.test(f)))
+      const pages = pageFolders(useVaultStore.getState().config)
+      setFolders(
+        all
+          .map((f) => f.slice(1))
+          .filter((f) => f && !/\/[_.]/.test(f) && !isOutsideNotebooks(f, pages)),
+      )
     })
     return () => {
       stale = true
