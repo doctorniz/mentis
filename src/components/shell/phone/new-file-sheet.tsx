@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { Camera, Mic, StickyNote, Upload } from 'lucide-react'
+import { Camera, Lightbulb, Mic, Upload } from 'lucide-react'
 import { useNewFileActions, type NewMenuItem } from '@/lib/notes/use-new-file-actions'
 import { useUiStore } from '@/stores/ui'
 import { Sheet, SheetRow } from './sheet'
@@ -26,7 +26,7 @@ export default function NewFileSheet({
     ...fileTypeMenuItems,
     {
       label: 'Thought',
-      icon: StickyNote,
+      icon: Lightbulb,
       accent: 'text-yellow-500',
       order: 20,
       action: () => void createThought(),
