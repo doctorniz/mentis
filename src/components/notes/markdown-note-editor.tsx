@@ -603,6 +603,7 @@ export const MarkdownNoteEditor = forwardRef<
           } else {
             return
           }
+          markDirty(tabId, false)
           syncPush(path)
           void reindexMarkdownPath(vaultFs, path)
         } catch (e) {

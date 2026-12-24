@@ -42,7 +42,7 @@ export function rewriteLinks(
         ? baseName(newPath)
         : titleForPath(newPath)
     let folder = base.slice(0, slash + 1)
-    if (folder && !newPath.toLowerCase().includes((folder + renamed).toLowerCase())) {
+    if (folder && !`/${newPath}`.toLowerCase().includes(`/${folder}${renamed}`.toLowerCase())) {
       folder = newPath.slice(0, newPath.lastIndexOf('/') + 1)
     }
     const rest = target.slice(target.indexOf(base) + base.length)

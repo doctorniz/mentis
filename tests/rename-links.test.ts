@@ -43,6 +43,12 @@ describe('rewriteLinks', () => {
     expect(rewriteLinks(text, 'Home/Shop.md', 'Old/Home/Shop.md', resolve)).toBe(text)
   })
 
+  it('does not take the end of a folder name for the folder', () => {
+    expect(rewriteLinks('[[Home/Shop]]', 'Home/Shop.md', 'Oldhome/Shop.md', resolve)).toBe(
+      '[[Oldhome/Shop]]',
+    )
+  })
+
   it('leaves links to other files alone', () => {
     const text = '[[Shop notes]] [[Plan]] [[Missing]] [[Home]]'
     expect(rewriteLinks(text, 'Home/Shop.md', 'Home/Groceries.md', resolve)).toBe(text)
