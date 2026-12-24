@@ -56,7 +56,7 @@ describe('the open note in the file tree', () => {
     expect(marked()).toEqual([true, true])
   })
 
-  it("stays marked in the phone's Notes tab, which is the tree itself", () => {
+  it("stays marked on the phone's Home", () => {
     show('tree')
     expect(marked()).toEqual([true, true])
   })
@@ -72,5 +72,28 @@ describe('the open note in the file tree', () => {
     show('vault')
     const renamed = await screen.findByRole('treeitem', { name: /Hello/ })
     expect(renamed.getAttribute('aria-selected')).toBe('true')
+  })
+})
+
+describe('file tree row actions', () => {
+  beforeEach(async () => {
+    onDisk = NOTE
+    useFileTreeStore.setState({ selectedPath: null })
+    useUiStore.setState({ activeView: 'vault' })
+    render(createElement(NotesFileTree, { vaultFs, starredPaths: [], pinnedViews: true }))
+    await screen.findByRole('treeitem', { name: /Welcome/ })
+  })
+  afterEach(cleanup)
+
+  it('stay hidden until the file is selected', () => {
+    const shown = () =>
+      screen
+        .getByRole('button', { name: 'Rename Welcome.md' })
+        .className.split(' ')
+        .includes('opacity-100')
+    expect(shown()).toBe(false)
+
+    act(() => useFileTreeStore.getState().setSelectedPath(NOTE))
+    expect(shown()).toBe(true)
   })
 })

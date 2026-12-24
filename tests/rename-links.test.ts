@@ -30,6 +30,25 @@ describe('rewriteLinks', () => {
     expect(rewriteLinks('[[Plan]]', 'Plan.list.md', 'Trip.list.md', resolve)).toBe('[[Trip]]')
   })
 
+  it('follows a file to another folder in links that name the folder', () => {
+    const text = '[[Home/Shop]] [[Home/Shop#Fruit|list]] [[Shop]] ![[Home/Shop.md]]'
+    expect(rewriteLinks(text, 'Home/Shop.md', 'Work/Errands/Shop.md', resolve)).toBe(
+      '[[Work/Errands/Shop]] [[Work/Errands/Shop#Fruit|list]] [[Shop]] ![[Work/Errands/Shop.md]]',
+    )
+    expect(rewriteLinks('[[Home/Shop]]', 'Home/Shop.md', 'Shop.md', resolve)).toBe('[[Shop]]')
+  })
+
+  it('keeps a folder in a link while the file is still found by it', () => {
+    const text = '[[Home/Shop]]'
+    expect(rewriteLinks(text, 'Home/Shop.md', 'Old/Home/Shop.md', resolve)).toBe(text)
+  })
+
+  it('does not take the end of a folder name for the folder', () => {
+    expect(rewriteLinks('[[Home/Shop]]', 'Home/Shop.md', 'Oldhome/Shop.md', resolve)).toBe(
+      '[[Oldhome/Shop]]',
+    )
+  })
+
   it('leaves links to other files alone', () => {
     const text = '[[Shop notes]] [[Plan]] [[Missing]] [[Home]]'
     expect(rewriteLinks(text, 'Home/Shop.md', 'Home/Groceries.md', resolve)).toBe(text)

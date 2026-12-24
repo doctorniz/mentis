@@ -46,13 +46,13 @@ async function seedVault(page: Page) {
   // tree may not exist yet, so a bare isVisible() check races the render.
   // Wait until either the vault landing (fresh state) or the app shell
   // (auto-restored vault) is actually on screen, then branch. On mobile
-  // viewports the nav sidebar is display:none — the masthead is the
-  // ready signal instead.
+  // viewports the nav sidebar is display:none — Home, or the header of
+  // another page, is the ready signal instead.
   // `:visible` matters: on mobile the desktop nav is display:none but
   // still in the DOM, and a bare comma-selector wait would latch onto
   // that first (hidden) match and hang.
   const SHELL_SELECTOR =
-    '[data-testid="main-sidebar"]:visible, nav:visible, [data-testid="mobile-masthead"]:visible'
+    '[data-testid="main-sidebar"]:visible, nav:visible, [data-testid="phone-home"]:visible, [data-testid="phone-header"]:visible'
   const landingForm = page.locator('form').filter({
     has: page.getByRole('button', { name: /create/i }),
   })
@@ -66,7 +66,7 @@ async function seedVault(page: Page) {
     await landingForm.getByRole('button', { name: /create/i }).click()
   }
 
-  // Wait for app shell to be ready (nav sidebar on desktop, masthead on mobile)
+  // Wait for app shell to be ready (nav sidebar on desktop, Home on mobile)
   await page.waitForSelector(SHELL_SELECTOR, { timeout: 30_000 })
 }
 
@@ -122,7 +122,7 @@ export async function navigateTo(page: Page, view: ViewName) {
       break
     case 'calendar':
       await page.keyboard.press('Control+3')
-      // The view's own tab; on a phone the tab bar's Calendar (after it) matches too.
+      // The view's own tab.
       await page
         .getByRole('main')
         .getByRole('button', { name: 'Calendar', exact: true })
@@ -157,6 +157,34 @@ export type ViewName =
   | 'graph'
   | 'files'
   | 'search'
+
+/** On a phone: back to Home's first page, from wherever the app is. */
+export async function phoneHome(page: Page) {
+  const bar = page.getByRole('toolbar', { name: 'Add' })
+  const newNotebook = bar.getByRole('button', { name: 'New notebook' })
+  const back = page.getByRole('button', { name: 'Back', exact: true })
+  for (let i = 0; i < 10; i++) {
+    await expect(newNotebook.or(back).first()).toBeVisible()
+    if (await newNotebook.isVisible()) return
+    await back.first().tap()
+    await page.waitForTimeout(150)
+  }
+  throw new Error('Back never reached Home')
+}
+
+/** On a phone: a page by its tile on Home or, failing that, its row in the vault menu. */
+export async function phoneGoTo(page: Page, label: string) {
+  await phoneHome(page)
+  const tile = page.getByRole('navigation', { name: 'Pinned' }).getByText(label, { exact: true })
+  if (await tile.isVisible()) {
+    await tile.tap()
+  } else {
+    await page.getByRole('button', { name: 'Vault menu' }).tap()
+    const menu = page.getByRole('dialog')
+    await menu.getByRole('button', { name: label, exact: true }).tap()
+    await expect(menu).toBeHidden()
+  }
+}
 
 /** Create a new markdown note via the sidebar's "Note" quick action. */
 export async function createMarkdownNote(page: Page, title?: string) {

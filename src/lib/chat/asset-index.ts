@@ -215,11 +215,13 @@ export async function movePdfChatAssetId(
 ): Promise<void> {
   if (oldPath === newPath) return
   const idx = await readIndex(vaultFs)
-  const entry = idx.entries[oldPath]
-  if (!entry) return
+  const moved = Object.entries(idx.entries).filter(
+    ([p]) => p === oldPath || p.startsWith(`${oldPath}/`),
+  )
+  if (moved.length === 0) return
   const nextEntries = { ...idx.entries }
-  delete nextEntries[oldPath]
-  nextEntries[newPath] = entry
+  for (const [p] of moved) delete nextEntries[p]
+  for (const [p, entry] of moved) nextEntries[newPath + p.slice(oldPath.length)] = entry
   await writeIndex(vaultFs, {
     schemaVersion: SCHEMA_VERSION,
     entries: nextEntries,

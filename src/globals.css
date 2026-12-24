@@ -137,6 +137,17 @@
   color-scheme: dark;
 }
 
+/* A phone's dark is black, with its cards a shade above it. */
+@media (max-width: 767px) {
+  .dark {
+    --ink-bg: #000000;
+    --ink-bg-secondary: #17171a;
+    --ink-bg-tertiary: #242427;
+    --ink-bg-hover: #2e2e33;
+    --ink-border: #2a2a2e;
+  }
+}
+
 /*
  * Phones draw the page under the status and navigation bars (viewport-fit=cover
  * in index.html); these keep content clear of them. Zero everywhere else.

@@ -30,6 +30,16 @@ async function listVaultDir(page: Page, relPath: string): Promise<string[] | nul
 
 const tree = (page: Page) => page.getByRole('tree', { name: 'Vault file tree' })
 
+/** Folder row actions stay hidden until the row is hovered. */
+async function clickFolderAction(page: Page, folder: string, action: string) {
+  const row = tree(page)
+    .getByRole('treeitem')
+    .filter({ has: page.getByRole('button', { name: new RegExp(`^(Expand|Collapse) ${folder}$`) }) })
+    .first()
+  await row.hover()
+  await page.getByRole('button', { name: action }).click()
+}
+
 test.describe('35 — Folders in the tree', () => {
   test('35.1 The pages are the first rows, once each, and the main nav lists none of them', async ({
     vaultPage: page,
@@ -105,7 +115,7 @@ test.describe('35 — Folders in the tree', () => {
     await page.keyboard.press('Enter')
     await expect(tree(page).getByRole('button', { name: 'Expand Work' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'New subfolder in Work' }).click()
+    await clickFolderAction(page, 'Work', 'New subfolder in Work')
     const box = tree(page).getByRole('textbox', { name: 'Folder name' })
     await box.fill('Reports')
     await box.press('Enter')
@@ -119,7 +129,7 @@ test.describe('35 — Folders in the tree', () => {
     await page.keyboard.press('Enter')
     await expect(tree(page).getByRole('button', { name: 'Expand Drafts' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Rename Drafts' }).click()
+    await clickFolderAction(page, 'Drafts', 'Rename Drafts')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     const box = tree(page).getByRole('textbox', { name: 'New folder name' })
     await expect(box).toHaveValue('Drafts')
@@ -142,7 +152,7 @@ test.describe('35 — Folders in the tree', () => {
       await expect(tree(page).getByRole('button', { name: `Expand ${name}` })).toBeVisible()
     }
 
-    await page.getByRole('button', { name: 'Rename Two' }).click()
+    await clickFolderAction(page, 'Two', 'Rename Two')
     const box = tree(page).getByRole('textbox', { name: 'New folder name' })
     await box.fill('One')
     await box.press('Enter')

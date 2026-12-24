@@ -1,5 +1,5 @@
 import { BookOpen, FilePlus } from 'lucide-react'
-import type { CaptureDestination, ParseResult } from '@/core/registries/capture'
+import type { CaptureContext, CaptureDestination, ParseResult } from '@/core/registries/capture'
 import { CaptureText, extractExplicitDate, extractTags } from '@/core/capture/parse'
 import { extractNaturalDate, preloadDates } from '@/core/capture/dates'
 import { HOME_VIEW } from '@/core/registries/views'
@@ -45,11 +45,15 @@ function openInVault(path: string) {
   useUiStore.getState().setActiveView(HOME_VIEW)
 }
 
-function parseNoteInput(input: string): ParseResult {
+function parseNoteInput(input: string, { scope }: Pick<CaptureContext, 'scope'>): ParseResult {
   const text = new CaptureText(input)
   const tags = extractTags(text)
   const [first = '', ...rest] = text.residual().split('\n')
-  const notebook = lastNotebook() ?? trimSlashes(config().defaultNewFileFolder ?? '')
+  // The notebook on screen, else the last one a note went to.
+  const notebook =
+    typeof scope.notebook === 'string'
+      ? scope.notebook
+      : (lastNotebook() ?? trimSlashes(config().defaultNewFileFolder ?? ''))
   return {
     values: { title: first.trim(), notebook, template: '', body: rest.join('\n').trim(), tags },
     matchedSpans: text.spans,
@@ -72,8 +76,9 @@ const note: CaptureDestination = {
   immediate: false,
   residualField: 'title',
   parseNow: parseNoteInput,
-  async parse(input, { vaultFs }) {
-    const parsed = parseNoteInput(input)
+  async parse(input, ctx) {
+    const { vaultFs } = ctx
+    const parsed = parseNoteInput(input, ctx)
     const { listTemplates } = await import('@/lib/notes/template-store')
     const templates = await listTemplates(vaultFs, config().templateFolder)
     parsed.values.templateOptions = [

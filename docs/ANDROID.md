@@ -105,15 +105,20 @@ the app comes back), and `src/modules/capture/share-host.tsx` acts on them:
 
 Narrow screens (the phone app and the web app on a phone) share one layout:
 
-- A bottom tab bar (`mobile-tab-bar.tsx`): Capture in the middle (the capture
-  bar in a sheet, over any view) and four tabs around it — Today, Calendar,
-  Notes and Tasks until Settings › Phone picks others (Thoughts, Bookmarks,
-  Search, and Chat once it is switched on). The choice is this device's (`localStorage`). Hidden
-  while the on-screen keyboard is up.
-- The masthead's menu button opens the menu sheet: Today, Notes, every view
-  in the sidebar's list, New, theme, Settings and Close vault.
-- Notes is the file tree full screen (the `tree` view); a file opened from it
-  shows in the editor, full width.
+- Home (`components/shell/phone/phone-home.tsx`, the `tree` view): search and
+  the vault menu (Bookmarks, Chat history, Graph, Files, New file, Settings,
+  Close vault), today's journal, up to three tiles — Calendar, Tasks and
+  Thoughts until Settings › Phone picks others, this device's choice
+  (`localStorage`) — and the vault's folders as notebooks, with Recent and
+  Starred beside them. A notebook lists its folders as sections, then its
+  files; root files are in Unfiled.
+- Home and notebooks have a bottom bar (`phone-bar.tsx`): photo, voice note,
+  new notebook (in a notebook, new note) and Mentis, a sheet that saves what is
+  typed or asks chat. Ask is greyed out where this device cannot reach a model
+  (`lib/chat/use-ask-available.ts`). Hidden while the on-screen keyboard is up.
+- Every other page has a header with a back arrow; a file's also has its
+  options (rename, move, star, delete). Back retraces the pages and files
+  visited and ends at Home (`lib/browser/view-history.ts`).
 - The page draws under the status and navigation bars (`viewport-fit=cover`);
   `safe-top` / `safe-bottom` / `safe-x` utilities in `globals.css` keep content
   clear of them.

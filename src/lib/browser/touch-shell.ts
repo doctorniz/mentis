@@ -1,12 +1,12 @@
 import { isTauri } from '@/lib/fs/platform'
-import { useUiStore } from '@/stores/ui'
+import { stepBack, trackViewHistory } from '@/lib/browser/view-history'
 
 /**
  * Touch-screen behaviour for the whole app, loaded only on touch screens:
  *
  * - Swiping down from the top of a dialog or sheet closes it.
  * - In the Android app, the back button closes what is open (a dialog, a
- *   sheet, a menu), then steps back through the views visited, then sends the
+ *   sheet, a menu), then steps back (see `view-history.ts`), then sends the
  *   app to the background rather than closing it.
  *
  * Returns a function that undoes it all.
@@ -82,31 +82,6 @@ function startSwipeToClose(): () => void {
     document.removeEventListener('touchend', onEnd)
     document.removeEventListener('touchcancel', onEnd)
   }
-}
-
-/** The views visited, most recent last, for the back button. */
-const visited: string[] = []
-let steppingBack = false
-
-function trackViewHistory(): () => void {
-  return useUiStore.subscribe((s, prev) => {
-    if (s.activeView === prev.activeView || steppingBack) return
-    visited.push(prev.activeView)
-    if (visited.length > 30) visited.shift()
-  })
-}
-
-/** Step back one view. False if there is nowhere to go back to. */
-export function stepBack(): boolean {
-  const previous = visited.pop()
-  if (!previous) return false
-  steppingBack = true
-  try {
-    useUiStore.getState().setActiveView(previous as never)
-  } finally {
-    steppingBack = false
-  }
-  return true
 }
 
 function startBackButton(): () => void {

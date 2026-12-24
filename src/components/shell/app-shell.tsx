@@ -85,18 +85,18 @@ async function refreshAfterCapture(vaultFs: FileSystemAdapter, destination?: str
 }
 
 // The phone app's way in from other apps (shares, shortcuts, a reminder's item).
-// A phone's masthead and tab bar: loaded only on a narrow screen.
-const MobileNavMasthead = lazy(() =>
-  import('@/components/shell/mobile-nav-masthead').then((m) => ({ default: m.MobileNavMasthead })),
+const ShareHost = lazy(() => import('@/modules/capture/share-host'))
+
+// A phone's header and sheets: loaded only on a narrow screen.
+const PhoneHeader = lazy(() =>
+  import('@/components/shell/phone/phone-shell').then((m) => ({ default: m.PhoneHeader })),
+)
+const PhoneSheets = lazy(() =>
+  import('@/components/shell/phone/phone-shell').then((m) => ({ default: m.PhoneSheets })),
 )
 const CaptureFab = lazy(() =>
   import('@/components/shell/capture-fab').then((m) => ({ default: m.CaptureFab })),
 )
-const MobileTabBar = lazy(() =>
-  import('@/components/shell/mobile-tab-bar').then((m) => ({ default: m.MobileTabBar })),
-)
-
-const ShareHost = lazy(() => import('@/modules/capture/share-host'))
 
 // Reminders start once the shell is up, so their code is not part of startup.
 const ReminderHost = lazy(() => import('@/components/reminders/reminder-host'))
@@ -137,7 +137,7 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
   const [remindersReady, setRemindersReady] = useState(false)
 
   // A vault just created with a Welcome note opens on it, when it opens on the editor. On a
-  // phone it opens on the tree, where Welcome is listed: queued, it would open over the first
+  // phone it opens on Home, where Welcome is listed: queued, it would open over the first
   // file tapped or made.
   useEffect(() => {
     if (!takeWelcomePending()) return
@@ -273,7 +273,7 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
       }
       if (e.key === 'f' || e.key === 'F') {
         e.preventDefault()
-        // Open the search panel (the sidebar's, or the vault view's on a phone)
+        // Open the search panel (the sidebar's, or Home's on a phone)
         useUiStore.getState().requestVaultSearch()
         return
       }
@@ -300,23 +300,23 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
           setSettingsOpen(true)
         }}
       />
-      <main className="bg-bg-secondary flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <main className="bg-bg md:bg-bg-secondary flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {isPhone && (
           <Suspense fallback={null}>
-            <MobileNavMasthead
-              onCloseVault={onCloseVault}
-              onOpenSettings={() => {
-                setSettingsInitialTab('vault')
-                setSettingsOpen(true)
-              }}
-            />
+            <PhoneHeader />
           </Suspense>
         )}
         <VaultSearchBootstrap />
         <ViewRouter />
         {isPhone ? (
           <Suspense fallback={null}>
-            <MobileTabBar />
+            <PhoneSheets
+              onCloseVault={onCloseVault}
+              onOpenSettings={() => {
+                setSettingsInitialTab('vault')
+                setSettingsOpen(true)
+              }}
+            />
           </Suspense>
         ) : (
           <Suspense fallback={null}>

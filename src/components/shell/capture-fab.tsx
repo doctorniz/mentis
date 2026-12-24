@@ -11,7 +11,7 @@ const HIDDEN_IN: ReadonlySet<string> = new Set(['board', 'vault-chat'])
 
 /**
  * Capture on a wide screen: a button in the bottom right of every view that
- * opens the capture bar over it. Phones have Capture in the tab bar instead.
+ * opens the capture bar over it. Phones have Mentis in the bottom bar instead.
  */
 export function CaptureFab() {
   const viewId = useUiStore((s) => views.resolve(s.activeView)?.def.id)

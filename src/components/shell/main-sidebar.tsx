@@ -364,7 +364,7 @@ export function MainSidebar({
       <div className="border-border flex min-h-0 flex-1 flex-col border-t">
         {showFiles && (
           <Suspense fallback={null}>
-            <SidebarFiles searchBar />
+            <SidebarFiles />
           </Suspense>
         )}
       </div>

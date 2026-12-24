@@ -207,6 +207,7 @@ test.describe('12 — Graph Visualization', () => {
       await expect(page.getByText(/3 links/)).toBeVisible({ timeout: 15_000 })
 
       await openVaultFile(page, 'note-beta.md')
+      await page.getByRole('button', { name: 'Expand panel' }).click()
       const backlinks = page.getByRole('region', { name: 'Backlinks' })
       await expect(backlinks).toBeVisible({ timeout: 10_000 })
       await backlinks.getByRole('button', { name: /backlinks/i }).click()
@@ -233,6 +234,7 @@ test.describe('12 — Graph Visualization', () => {
       await waitForAutoSave(page)
 
       await openVaultFile(page, 'note-beta.md')
+      await page.getByRole('button', { name: 'Expand panel' }).click()
       const backlinks = page.getByRole('region', { name: 'Backlinks' })
       await expect(backlinks).toBeVisible({ timeout: 10_000 })
       await backlinks.getByRole('button', { name: /backlinks/i }).click()

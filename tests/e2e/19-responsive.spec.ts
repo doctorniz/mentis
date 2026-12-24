@@ -61,13 +61,17 @@ test.describe('19 — Responsive layout consistency', () => {
     await expect(page.getByRole('dialog')).toBeHidden()
   })
 
-  test('19.5 Vault: the tree is the Notes tab on a phone', async ({ vaultPage: page }) => {
+  test('19.5 Vault: Home lists the files on a phone', async ({ vaultPage: page }) => {
     await page.setViewportSize(PHONE)
-    await page.getByTestId('mobile-tab-bar').getByRole('button', { name: 'Notes' }).click()
+    await page.getByTestId('phone-header').getByRole('button', { name: 'Back' }).click()
 
-    const tree = page.getByRole('tree', { name: 'Vault file tree' })
-    await expect(tree).toBeVisible()
-    await tree.getByRole('button', { name: 'Welcome', exact: true }).click()
+    const home = page.getByTestId('phone-home')
+    await expect(home).toBeVisible()
+    await home.getByRole('tab', { name: 'Recent' }).click()
+    await home
+      .getByRole('list', { name: 'Recent' })
+      .getByRole('button', { name: /^Welcome/ })
+      .click()
     await expect(page.locator('.tiptap').first()).toBeVisible({ timeout: 15_000 })
   })
 

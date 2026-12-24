@@ -68,6 +68,8 @@ export function OutlineSection({
   // explicitly told to fill the column.
   const growsToFill = !collapsed && maxExpandedHeightClass === 'flex-1'
 
+  if (headings.length === 0) return null
+
   return (
     <section
       className={cn(
@@ -92,39 +94,31 @@ export function OutlineSection({
         <span className="text-fg-secondary min-w-0 flex-1 truncate text-[11px] font-semibold tracking-wide uppercase">
           Outline
         </span>
-        {headings.length > 0 && (
-          <span className="bg-accent/10 text-accent shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums">
-            {headings.length}
-          </span>
-        )}
+        <span className="bg-accent/10 text-accent shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums">
+          {headings.length}
+        </span>
       </button>
 
       {!collapsed && (
         <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
-          {headings.length === 0 ? (
-            <p className="text-fg-muted px-2 py-3 text-center text-xs leading-relaxed">
-              No headings.
-            </p>
-          ) : (
-            <ul className="space-y-0.5">
-              {headings.map((h) => (
-                <li key={`${h.pos}-${h.text}`}>
-                  <button
-                    type="button"
-                    onClick={() => scrollToHeading(h)}
-                    style={{ paddingLeft: `${10 + (h.level - 1) * 12}px` }}
-                    className={cn(
-                      'hover:bg-bg-hover text-fg w-full truncate rounded-md py-1.5 pr-2.5 text-left text-sm transition-colors',
-                      'focus-visible:ring-accent focus-visible:ring-2 focus-visible:outline-none',
-                      h.level === 1 && 'font-medium',
-                    )}
-                  >
-                    {h.text || 'Untitled heading'}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ul className="space-y-0.5">
+            {headings.map((h) => (
+              <li key={`${h.pos}-${h.text}`}>
+                <button
+                  type="button"
+                  onClick={() => scrollToHeading(h)}
+                  style={{ paddingLeft: `${10 + (h.level - 1) * 12}px` }}
+                  className={cn(
+                    'hover:bg-bg-hover text-fg w-full truncate rounded-md py-1.5 pr-2.5 text-left text-sm transition-colors',
+                    'focus-visible:ring-accent focus-visible:ring-2 focus-visible:outline-none',
+                    h.level === 1 && 'font-medium',
+                  )}
+                >
+                  {h.text || 'Untitled heading'}
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </section>
