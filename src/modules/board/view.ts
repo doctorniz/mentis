@@ -1,4 +1,4 @@
-import { LayoutGrid } from 'lucide-react'
+import { Lightbulb } from 'lucide-react'
 import type { ViewComponent, ViewDefinition } from '@/core/registries/views'
 
 declare module '@/core/registries/views' {
@@ -10,7 +10,7 @@ declare module '@/core/registries/views' {
 const view: ViewDefinition = {
   id: 'board',
   label: 'Thoughts',
-  icon: LayoutGrid,
+  icon: Lightbulb,
   component: () =>
     import('@/components/views/board-view').then((m) => ({
       default: m.BoardView as ViewComponent,
