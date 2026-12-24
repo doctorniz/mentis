@@ -57,9 +57,12 @@ function AskField({ onAsk }: { onAsk: (question: string) => void }) {
  */
 export default function MentisSheet({
   folder,
+  initialDestination,
   onClose,
 }: {
   folder: string | null
+  /** Start with this destination picked, e.g. a task when opened from Tasks. */
+  initialDestination?: string
   onClose: () => void
 }) {
   const canAsk = useAskAvailable()
@@ -128,6 +131,7 @@ export default function MentisSheet({
           framed={false}
           focusSignal={1}
           destinations={DESTINATIONS}
+          initialDestination={initialDestination}
           scope={folder === null ? undefined : { notebook: folder }}
           placeholder="What's on your mind?"
           onSaved={(result, { destination, stay }) => {
