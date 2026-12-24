@@ -115,4 +115,30 @@ test.describe('41 — Files written elsewhere', () => {
     expect(await readVaultFile(page, 'Shop.list.md')).toBe('- [ ] Bread\n')
     expect(await readVaultFile(page, 'Plan.kan.md')).toBe(board('Varnish'))
   })
+
+  test('41.6 An open image follows sync, but not over unsaved adjustments', async ({
+    vaultPage: page,
+  }) => {
+    const pixel =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=='
+    await writeVaultFile(page, 'Pic.png', pixel, { base64: true })
+    await openVaultFile(page, 'Pic.png')
+    const tools = page.getByRole('toolbar', { name: 'Image edit tools' })
+    const undo = tools.getByRole('button', { name: 'Reset adjustments' })
+    await expect(undo).toBeDisabled()
+
+    const marked = () => tools.evaluate((el) => el.hasAttribute('data-seen'))
+    await tools.evaluate((el) => el.setAttribute('data-seen', ''))
+    await tools.getByRole('button', { name: 'Rotate 90° clockwise' }).click()
+    await expect(undo).toBeEnabled()
+    await announce(page, 'Pic.png', '')
+    await page.waitForTimeout(500)
+    await expect(undo).toBeEnabled()
+    expect(await marked()).toBe(true)
+
+    await undo.click()
+    await expect(undo).toBeDisabled()
+    await announce(page, 'Pic.png', '')
+    await expect.poll(marked).toBe(false)
+  })
 })

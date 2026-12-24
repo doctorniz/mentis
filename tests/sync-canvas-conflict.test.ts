@@ -296,6 +296,116 @@ describe('conflicting drawings', () => {
     }
   })
 
+  it('open with unsaved strokes: a change to one layer only is kept as a copy too', async () => {
+    for (const run of ['pull', 'fullSync'] as const) {
+      const { local, remote } = await syncedDrawing()
+      cursor = 'cursor-1'
+      remote.set(png('l1'), enc('l1 remote'))
+      const mgr = new SyncManager(fakeDropbox(remote, [png('l1')]), memoryFs(local), 'v')
+      mgr.onCheckUnsaved((path) => path === 'Art/Drawing.canvas')
+
+      await mgr[run]()
+
+      expect(dec(copyOf(local)!.layer('l1')!), run).toBe('l1 remote')
+    }
+  })
+
+  it('open with saved and unsaved strokes: the copy is the remote drawing', async () => {
+    for (const run of ['pull', 'fullSync'] as const) {
+      const { local, remote } = await syncedDrawing()
+      cursor = 'cursor-1'
+      local.set(png('l1'), enc('l1 local'))
+      remote.set(png('l1'), enc('l1 remote'))
+      const mgr = new SyncManager(fakeDropbox(remote, [png('l1')]), memoryFs(local), 'v')
+      mgr.onCheckUnsaved((path) => path === 'Art/Drawing.canvas')
+
+      await mgr[run]()
+
+      // The editor holds every local stroke and is about to write them all.
+      expect(dec(copyOf(local)!.layer('l1')!), run).toBe('l1 remote')
+    }
+  })
+
+  it('a new layer pulled into a drawing with unsaved strokes makes one copy', async () => {
+    const { local, remote } = await syncedDrawing()
+    cursor = 'cursor-1'
+    const json = JSON.parse(canvasJson(0))
+    json.layers.push({ id: 'l3' })
+    remote.set('Art/Drawing.canvas', enc(JSON.stringify(json)))
+    remote.set(png('l3'), enc('l3 remote'))
+    const changes = ['Art/Drawing.canvas', png('l3')]
+    const mgr = new SyncManager(fakeDropbox(remote, changes), memoryFs(local), 'v')
+    mgr.onCheckUnsaved((path) => path === 'Art/Drawing.canvas')
+
+    await mgr.pull()
+
+    expect([...local.keys()].filter((p) => p.includes('(conflict'))).toHaveLength(1)
+    expect(dec(copyOf(local)!.layer('l3')!)).toBe('l3 remote')
+  })
+
+  it('drawn on during the pull: what was pulled is kept as a copy', async () => {
+    for (const how of ['unsaved', 'saved'] as const) {
+      const { local, remote } = await syncedDrawing()
+      cursor = 'cursor-1'
+      remote.set(png('l1'), enc('l1 remote'))
+      const provider = fakeDropbox(remote, [png('l1')])
+      const fs = memoryFs(local)
+      const write = fs.writeFile
+      let drawn = false
+      fs.writeFile = async (path, data) => {
+        await write(path, data)
+        if (path !== png('l1') || drawn) return
+        drawn = true
+        // The canvas saved its own layers, and sent them, right after.
+        if (how === 'saved') {
+          local.set(path, enc('l1 local'))
+          remote.set(path, enc('l1 local'))
+        }
+      }
+      const mgr = new SyncManager(provider, fs, 'v')
+      mgr.onCheckUnsaved((path) => how === 'unsaved' && drawn && path === 'Art/Drawing.canvas')
+
+      await mgr.pull()
+
+      expect(dec(copyOf(local)!.layer('l1')!), how).toBe('l1 remote')
+    }
+  })
+
+  it('a pull that fails part way still tells of the drawing files it wrote', async () => {
+    const { local, remote } = await syncedDrawing()
+    cursor = 'cursor-1'
+    remote.set(png('l1'), enc('l1 remote'))
+    remote.set(png('l2'), enc('l2 remote'))
+    const provider = fakeDropbox(remote, [png('l1'), png('l2')])
+    const download = provider.download.bind(provider)
+    provider.download = async (path) => {
+      if (path === png('l2')) throw new Error('offline')
+      return download(path)
+    }
+    const mgr = new SyncManager(provider, memoryFs(local), 'v')
+    const pulled = vi.fn()
+    mgr.onPulled((path) => pulled(path))
+
+    await expect(mgr.pull()).rejects.toThrow('offline')
+
+    expect(pulled.mock.calls).toEqual([[png('l1')]])
+    expect(copyOf(local)).toBe(null)
+  })
+
+  it('an older canvas with unsaved strokes keeps the pulled file as a copy', async () => {
+    const { local, remote } = await syncedDrawing()
+    cursor = 'cursor-1'
+    remote.set('Art/Drawing.canvas', enc(canvasJson(20, undefined, 4)))
+    const mgr = new SyncManager(fakeDropbox(remote, ['Art/Drawing.canvas']), memoryFs(local), 'v')
+    mgr.onCheckUnsaved((path) => path === 'Art/Drawing.canvas')
+
+    await mgr.pull()
+
+    const copies = [...local.keys()].filter((p) => p.includes('(conflict'))
+    expect(copies).toHaveLength(1)
+    expect(JSON.parse(dec(local.get(copies[0])!)).viewport.x).toBe(20)
+  })
+
   it('an older canvas without an asset id keeps the per-file copy', async () => {
     const { local, remote } = await syncedDrawing()
     const old = canvasJson(0, undefined, 4)

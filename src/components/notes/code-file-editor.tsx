@@ -47,11 +47,12 @@ export function CodeFileEditor({
   const handleSave = useCallback(async () => {
     const view = viewRef.current
     if (!view) return
-    const text = view.state.doc.toString()
+    const { doc } = view.state
     try {
       const encoder = new TextEncoder()
-      await vaultFs.writeFile(pathRef.current, encoder.encode(text))
-      markDirty(tabId, false)
+      await vaultFs.writeFile(pathRef.current, encoder.encode(doc.toString()))
+      // Typed meanwhile: still unsaved.
+      if (view.state.doc === doc) markDirty(tabId, false)
       void reindexFilePath(vaultFs, pathRef.current)
       window.dispatchEvent(new CustomEvent('ink:vault-changed'))
     } catch (e) {

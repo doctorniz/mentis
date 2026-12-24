@@ -3,9 +3,12 @@ import { useCanvasStore } from '@/stores/canvas'
 import { useEditorStore } from '@/stores/editor'
 import { usePdfStore } from '@/stores/pdf'
 
+/** Paths of open images with adjustments that have not been saved. */
+export const adjustedImages = new Set<string>()
+
 /** Whether an open editor holds edits to the file at `path` that it has not written yet. */
 export function hasUnsavedEdits(path: string): boolean {
-  if (pendingMarkdownSaves.has(path)) return true
+  if (pendingMarkdownSaves.has(path) || adjustedImages.has(path)) return true
   const { tabs, activeTabId } = useEditorStore.getState()
   if (tabs.some((t) => t.path === path && t.isDirty)) return true
   const pdf = usePdfStore.getState()

@@ -15,12 +15,12 @@ device (IndexedDB), never in the vault. Code: `src/lib/sync/`.
    `files.metadata.read`, `files.metadata.write`.
 3. **Redirect URIs** — register every one you use:
 
-   | Where you sign in   | Redirect URI                                               |
-   | ------------------- | ---------------------------------------------------------- |
-   | Web, local dev      | `http://localhost:3000/auth/dropbox` (match your dev port) |
-   | Web, deployed       | `https://your-domain.example/auth/dropbox`                 |
-   | Desktop             | `http://127.0.0.1:53682/auth/dropbox`                      |
-   | Android             | `https://mentis.ink/auth/dropbox`                          |
+   | Where you sign in | Redirect URI                                               |
+   | ----------------- | ---------------------------------------------------------- |
+   | Web, local dev    | `http://localhost:3000/auth/dropbox` (match your dev port) |
+   | Web, deployed     | `https://your-domain.example/auth/dropbox`                 |
+   | Desktop           | `http://127.0.0.1:53682/auth/dropbox`                      |
+   | Android           | `https://mentis.ink/auth/dropbox`                          |
 
 4. Put the app key in `.env.local` (read at **build** time, so restart
    `pnpm dev` or rebuild):
@@ -111,7 +111,10 @@ A drawing is its `.canvas` file plus one PNG per layer under
 sides changed any of a drawing's files, the losing side is saved whole before
 any of them is transferred: `Drawing (conflict <date>).canvas` with a new
 asset id, and every layer PNG copied under that id. One toast per drawing; no
-per-layer copies, which the orphan reaper would delete. Older canvases (pixels
+per-layer copies, which the orphan reaper would delete. An open drawing writes
+all its layers back when it saves, so one with unsaved strokes, or drawn on
+while its files are being brought in, counts as changed whichever of its files
+Dropbox changed, and the copy is Dropbox's version. Older canvases (pixels
 beside the file, no asset id) get the ordinary per-file copy
 (`lib/sync/canvas-conflict.ts`, `tests/sync-canvas-conflict.test.ts`).
 
