@@ -21,7 +21,13 @@ export const TUTORIALS: ReadonlyMap<string, string> = new Map(
   ]),
 )
 
-/** Whether `text` is the tutorial at `path` exactly as a new vault wrote it. */
+/** The editor stamps a note each time it closes, edited or not. */
+const EDITOR_STAMP = /^---\nmodified: [^\n]*\n---\n/
+
+/**
+ * Whether `text` is still the tutorial a new vault wrote at `path`. It must be this
+ * version's text: after a tutorial is reworded, older vaults' copies count as edited.
+ */
 export function isUntouchedTutorial(path: string, text: string): boolean {
-  return TUTORIALS.get(path) === text
+  return TUTORIALS.get(path) === text.replace(EDITOR_STAMP, '')
 }

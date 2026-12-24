@@ -221,10 +221,6 @@ export class SyncManager {
       }
       await this.keepLosingDrawings(drawingConflicts, [...remoteMap.keys(), ...locallyChanged])
 
-      // A new vault joining one that is already in the cloud: its Tutorials are not
-      // sent there, where they were deleted or never were.
-      const joining = manifestMap.size === 0 && remoteMap.size > 0
-
       // Push local creates and modifications
       const settled = new Set<string>()
       for (const path of [...localChanges.created, ...localChanges.modified]) {
@@ -245,15 +241,10 @@ export class SyncManager {
             await this.pullFile(path, remote)
             continue
           }
-        } else if (joining && (await this.isUntouchedTutorial(path))) {
-          await moveToLocalTrash(this.fs, path)
+        } else if (!manifestMap.has(path) && (await this.isUntouchedTutorial(path))) {
           continue
         }
         await this.pushFileInternal(path)
-      }
-      if (joining && (await this.fs.exists(TUTORIALS_DIR))) {
-        const left = await this.fs.readdir(TUTORIALS_DIR)
-        if (!left.length) await this.fs.removeDir(TUTORIALS_DIR)
       }
 
       // Pull remote files that are new or newer
@@ -323,6 +314,7 @@ export class SyncManager {
 
   async pushFile(path: string): Promise<void> {
     if (this.isExcluded(path)) return
+    if ((await this.isUntouchedTutorial(path)) && !(await this.state.getEntry(path))) return
     this.setStatus('syncing', `Pushing ${path}…`)
     try {
       await this.pushFileInternal(path)
@@ -543,7 +535,11 @@ export class SyncManager {
     await this.pushFileInternal(path)
   }
 
-  /** Whether the local file is one of a new vault's Tutorials, never edited. */
+  /**
+   * Whether the local file is one of a new vault's Tutorials, never edited. Every new
+   * vault has its own, so one stays on its device until it is edited: sent, it would
+   * come back to a cloud vault whose owner deleted it.
+   */
   private async isUntouchedTutorial(path: string): Promise<boolean> {
     if (!path.startsWith(`${TUTORIALS_DIR}/`)) return false
     const { isUntouchedTutorial } = await import('@/lib/vault/tutorials')

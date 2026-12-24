@@ -306,7 +306,7 @@
         {
           id: 'sync-tutorials',
           title: 'No conflict for a new vault’s Tutorials',
-          how: 'Connect a brand-new vault to a cloud folder with notes but no Tutorials: they are not sent there. With Tutorials: no “(conflict …)” copy.',
+          how: 'Connect a brand-new vault to a cloud folder: Tutorials you have not edited stay on this device, and there is no “(conflict …)” copy.',
           on: NOT_IOS,
         },
         {

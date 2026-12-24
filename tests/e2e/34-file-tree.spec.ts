@@ -1,4 +1,5 @@
-import { test, expect, writeVaultFile } from './fixtures'
+import { readdirSync, readFileSync } from 'node:fs'
+import { test, expect, openVaultFile, readVaultFile, writeVaultFile } from './fixtures'
 
 /**
  * The file tree on opening a vault that has files in it. Reading a folder can
@@ -66,5 +67,29 @@ test.describe('34 — File tree', () => {
     const tree = page.getByRole('tree', { name: 'Vault file tree' })
     await expect(tree.getByRole('treeitem', { name: 'Calendar' })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText('No files yet.')).toBeHidden()
+  })
+
+  // Sync keeps an unedited tutorial on its device, so reading one must not count as editing.
+  test('34.3 Every tutorial, opened and closed, keeps its text', async ({ vaultPage: page }) => {
+    test.setTimeout(120_000)
+    const dir = 'src/lib/vault/tutorials'
+    const [first, ...rest] = readdirSync(dir).sort()
+    for (const name of [...rest, first!]) {
+      await openVaultFile(page, `Tutorials/${name}`)
+      await expect(page.locator('input[aria-label="Note title"]')).toHaveValue(
+        name.replace(/\.md$/, ''),
+      )
+      await expect(page.locator('.tiptap').first()).toContainText(/\w/)
+    }
+    await page.keyboard.press('Control+5')
+
+    for (const name of [first!, ...rest]) {
+      const text = readFileSync(`${dir}/${name}`, 'utf8').replace(/\r\n/g, '\n')
+      await expect
+        .poll(() => readVaultFile(page, `Tutorials/${name}`))
+        .toMatch(/^---\nmodified: [^\n]*\n---\n/)
+      const saved = await readVaultFile(page, `Tutorials/${name}`)
+      expect(saved.replace(/^---\nmodified: [^\n]*\n---\n/, ''), name).toBe(text)
+    }
   })
 })

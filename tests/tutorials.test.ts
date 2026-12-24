@@ -166,34 +166,52 @@ describe('a new vault', () => {
 })
 
 describe('syncing a new vault', () => {
-  it('sends the notebook to an empty cloud folder', async () => {
-    const { fs } = memoryFs(Object.fromEntries(TUTORIALS))
-    const { provider, files } = cloud()
-    await new SyncManager(provider, fs, 'v').fullSync()
-    expect(tutorialsIn(files)).toHaveLength(TUTORIALS.size)
-  })
+  const edited = `${TUTORIALS_DIR}/06 Tasks.md`
+  const stamp = (text: string) => `---\nmodified: '2026-12-25T00:00:00.000Z'\n---\n${text}`
 
-  it('does not send it to a vault without it, but keeps a note that was edited', async () => {
-    const edited = `${TUTORIALS_DIR}/06 Tasks.md`
-    const local = memoryFs({ ...Object.fromEntries(TUTORIALS), [edited]: 'My own notes\n' })
+  it('keeps unedited tutorials on the device, opened or not, and sends an edited one', async () => {
+    const local = memoryFs({
+      ...Object.fromEntries(TUTORIALS),
+      [FIRST_NOTE]: stamp(TUTORIALS.get(FIRST_NOTE)!),
+      [edited]: 'My own notes\n',
+    })
     const remote = cloud({ 'Plan.md': '# Plan\n' })
-    await new SyncManager(remote.provider, local.fs, 'v').fullSync()
+    const mgr = new SyncManager(remote.provider, local.fs, 'v')
+    await mgr.fullSync()
+    await mgr.fullSync()
     expect(tutorialsIn(remote.files)).toEqual([edited])
-    expect(tutorialsIn(local.files)).toEqual([edited])
+    expect(tutorialsIn(local.files)).toHaveLength(TUTORIALS.size)
     expect(dec(local.files.get('Plan.md'))).toBe('# Plan\n')
   })
 
-  it('leaves no empty notebook behind', async () => {
-    const local = memoryFs(Object.fromEntries(TUTORIALS))
-    await local.fs.mkdir(TUTORIALS_DIR)
-    const remote = cloud({ 'Plan.md': '# Plan\n' })
-    await new SyncManager(remote.provider, local.fs, 'v').fullSync()
-    expect(await local.fs.exists(TUTORIALS_DIR)).toBe(false)
+  it('does not send one that was only opened and closed', async () => {
+    const local = memoryFs({ [FIRST_NOTE]: stamp(TUTORIALS.get(FIRST_NOTE)!) })
+    const remote = cloud()
+    const mgr = new SyncManager(remote.provider, local.fs, 'v')
+    await mgr.pushFile(FIRST_NOTE)
+    expect([...remote.files.keys()]).toEqual([])
+
+    await local.fs.writeTextFile(FIRST_NOTE, stamp('Edited\n'))
+    await mgr.pushFile(FIRST_NOTE)
+    expect([...remote.files.keys()]).toEqual([FIRST_NOTE])
+  })
+
+  it('sends an edited one put back as it was', async () => {
+    const local = memoryFs({ [edited]: 'My own notes\n' })
+    const remote = cloud()
+    const mgr = new SyncManager(remote.provider, local.fs, 'v')
+    await mgr.pushFile(edited)
+    await local.fs.writeTextFile(edited, TUTORIALS.get(edited)!)
+    await mgr.pushFile(edited)
+    expect(dec(remote.files.get(edited))).toBe(TUTORIALS.get(edited))
   })
 
   it('takes the cloud’s edited tutorial, with no conflict copy', async () => {
-    const local = memoryFs(Object.fromEntries(TUTORIALS))
-    const remote = cloud({ ...Object.fromEntries(TUTORIALS), [FIRST_NOTE]: 'Edited elsewhere\n' })
+    const local = memoryFs({
+      ...Object.fromEntries(TUTORIALS),
+      [FIRST_NOTE]: stamp(TUTORIALS.get(FIRST_NOTE)!),
+    })
+    const remote = cloud({ [FIRST_NOTE]: 'Edited elsewhere\n' })
     const mgr = new SyncManager(remote.provider, local.fs, 'v')
     const heard = vi.fn()
     mgr.onConflict(heard)

@@ -121,8 +121,8 @@ shown is remembered per vault), Calendar, Tasks or Chat (Notes while chat is off
 A vault created in an empty folder gets a Tutorials notebook
 (`src/lib/vault/tutorials/`) and opens on its first note only when it opens on the
 editor; on a phone's Home the notebook is just listed. The notes are the same in
-every vault, so sync takes the cloud's version of an unedited one without a
-conflict copy, and a new vault joining one in the cloud does not send them.
+every vault, so sync leaves an unedited one on its device, and takes the cloud's
+version of it, if there is one, without a conflict copy.
 
 **Requests to a view.** Asking for a view in a particular state — search, a
 focused capture bar, a new event, a voice recording — sets a flag in the UI
