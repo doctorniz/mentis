@@ -12,7 +12,7 @@ import { useVaultStore } from '@/stores/vault'
 /**
  * Photos and voice notes from the phone's bottom bar. Each is a note: in the
  * notebook on screen (`folder`, '' for the vault's root), or without one
- * (null) a thought. Both say where it went, and throw if it was not saved.
+ * (null), or if it is gone by then, a thought. Both say where it went, and throw if it was not saved.
  */
 
 const attachments = () => attachmentsDir(useVaultStore.getState().config)
@@ -23,6 +23,11 @@ const pad = (n: number) => String(n).padStart(2, '0')
 export function mediaNoteTitle(kind: string, now = new Date()): string {
   const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
   return `${kind} ${day} ${pad(now.getHours())}.${pad(now.getMinutes())}`
+}
+
+/** The notebook may have been renamed or deleted while the camera or recorder was open. */
+async function stillThere(fs: FileSystemAdapter, folder: string | null): Promise<string | null> {
+  return folder && !(await fs.exists(folder)) ? null : folder
 }
 
 async function writeNote(
@@ -65,6 +70,7 @@ export async function savePhoto(
   folder: string | null,
   file: File,
 ): Promise<void> {
+  const notebook = await stillThere(fs, folder)
   const image = await saveAsset(
     fs,
     file.name,
@@ -73,11 +79,11 @@ export async function savePhoto(
   )
   const title = mediaNoteTitle('Photo')
   const body = `![${title}](${image})`
-  if (folder === null) {
+  if (notebook === null) {
     const item = await useBoardStore.getState().captureThought(fs, `# ${title}\n\n${body}`)
     return announceThought('Photo', item.path)
   }
-  const path = await writeNote(fs, folder, title, {}, `${body}\n`)
+  const path = await writeNote(fs, notebook, title, {}, `${body}\n`)
   announce('Photo saved', () => void openVaultFile(fs, path))
 }
 
@@ -88,7 +94,8 @@ export async function saveVoiceNote(
   durationMs: number,
   mimeType: string,
 ): Promise<void> {
-  if (folder === null) {
+  const notebook = await stillThere(fs, folder)
+  if (notebook === null) {
     const item = await useBoardStore
       .getState()
       .addAudioThought(fs, bytes, durationMs, undefined, mimeType)
@@ -97,7 +104,7 @@ export async function saveVoiceNote(
   const audioPath = await saveRecording(fs, bytes, mimeType, attachments())
   const path = await writeNote(
     fs,
-    folder,
+    notebook,
     mediaNoteTitle('Voice note'),
     { type: 'audio', audioPath, audioDuration: Math.round(durationMs / 1000) },
     '',

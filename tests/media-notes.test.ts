@@ -20,7 +20,7 @@ const texts = new Map<string, string>()
 const blobs = new Map<string, Uint8Array>()
 const fs = {
   type: 'opfs',
-  exists: async (p: string) => texts.has(p) || blobs.has(p),
+  exists: async (p: string) => p === 'Garden/Beds' || texts.has(p) || blobs.has(p),
   mkdir: async () => {},
   writeTextFile: async (p: string, s: string) => void texts.set(p, s),
   writeFile: async (p: string, b: Uint8Array) => void blobs.set(p, b),
@@ -80,6 +80,14 @@ describe('photos and voice notes from the bottom bar', () => {
     expect(items).toHaveLength(2)
     expect(items.every((i) => i.path.startsWith('Thoughts/'))).toBe(true)
     expect(useBoardStore.getState().activeItemPath).toBeNull()
+  })
+
+  it('goes to Thoughts when its notebook is gone by the time it is taken', async () => {
+    await savePhoto(fs, 'Renamed', photo())
+    await saveVoiceNote(fs, 'Renamed', new Uint8Array([9]), 1000, 'audio/mp4')
+    const paths = [...texts.keys()]
+    expect(paths).toHaveLength(2)
+    expect(paths.every((p) => p.startsWith('Thoughts/'))).toBe(true)
   })
 
   it('on Thoughts itself the new one is pointed out', async () => {

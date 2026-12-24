@@ -412,4 +412,14 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await back(page)
     await expect(list(page, 'Notes').getByRole('listitem')).toHaveCount(3)
   })
+
+  test('20.14 New › Recording records in the sheet, with Thoughts not open before', async ({
+    vaultPage: page,
+  }) => {
+    await page.getByRole('button', { name: 'Vault menu' }).tap()
+    await sheet(page).getByRole('button', { name: 'New file' }).tap()
+    await sheet(page).getByRole('button', { name: 'Recording', exact: true }).tap()
+    await expect(page.getByRole('dialog', { name: 'Voice note' })).toBeVisible({ timeout: 15_000 })
+    await expect(header(page)).toContainText('Thoughts')
+  })
 })
