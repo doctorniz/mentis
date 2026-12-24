@@ -101,7 +101,7 @@ export function ListEditor({ path, tabId, onPersisted }: ListEditorProps) {
     try {
       await vaultFs.writeTextFile(pathRef.current, serializeList(d))
       await reindexFilePath(vaultFs, pathRef.current)
-      if (tabId) updateTab(tabId, { isDirty: false })
+      if (tabId && !saveTimer.current) updateTab(tabId, { isDirty: false })
       onPersisted?.()
     } catch (err) {
       console.error('Failed to save list', err)

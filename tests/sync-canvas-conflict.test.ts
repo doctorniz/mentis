@@ -271,6 +271,31 @@ describe('conflicting drawings', () => {
     expect(strayCopies(local)).toEqual([])
   })
 
+  it('open with unsaved strokes: the pulled drawing is kept whole as a copy', async () => {
+    for (const run of ['pull', 'fullSync'] as const) {
+      const { local, remote } = await syncedDrawing()
+      cursor = 'cursor-1'
+      const canvas = [...remote.keys()].find((p) => p.endsWith('.canvas'))!
+      remote.set(canvas, enc(dec(remote.get(canvas)!) + '\n'))
+      remote.set(png('l1'), enc('l1 remote'))
+      const mgr = new SyncManager(fakeDropbox(remote, [canvas, png('l1')]), memoryFs(local), 'v')
+      mgr.onCheckUnsaved((path) => path === canvas)
+      const pulled = vi.fn()
+      // Told only once every file of the drawing is here.
+      mgr.onPulled((path) => pulled(path, dec(local.get(png('l1'))!)))
+
+      await mgr[run]()
+
+      expect(dec(copyOf(local)!.layer('l1')!), run).toBe('l1 remote')
+      expect(pulled.mock.calls.sort(), run).toEqual(
+        [
+          [canvas, 'l1 remote'],
+          [png('l1'), 'l1 remote'],
+        ].sort(),
+      )
+    }
+  })
+
   it('an older canvas without an asset id keeps the per-file copy', async () => {
     const { local, remote } = await syncedDrawing()
     const old = canvasJson(0, undefined, 4)

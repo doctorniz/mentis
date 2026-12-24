@@ -32,7 +32,7 @@ import type { NoteFrontmatter } from '@/types/editor'
 import { useEditorStore } from '@/stores/editor'
 import { useFileTreeStore } from '@/stores/file-tree'
 import { useVaultStore } from '@/stores/vault'
-import { NOTE_WRITTEN_EVENT } from '@/lib/notes/note-written'
+import { NOTE_WRITTEN_EVENT, type NoteWritten } from '@/lib/notes/note-written'
 import { toast } from '@/stores/toast'
 import { cn } from '@/utils/cn'
 import { Mic } from 'lucide-react'
@@ -191,6 +191,8 @@ export const MarkdownNoteEditor = forwardRef<
   const titleInputRef = useRef<HTMLInputElement>(null)
 
   const [rawText, setRawText] = useState('')
+  /** Bumped when the source changes from outside: the source editor starts again from it. */
+  const [rawVersion, setRawVersion] = useState(0)
   const [wordCount, setWordCount] = useState(0)
   const [findOpen, setFindOpen] = useState(false)
   const [findInitialTerm, setFindInitialTerm] = useState('')
@@ -257,6 +259,10 @@ export const MarkdownNoteEditor = forwardRef<
   // attempts while the user keeps typing would otherwise re-toast every
   // 750ms. Cleared as soon as a save succeeds.
   const saveFailureToastShownRef = useRef(false)
+  /** Edits made and edits saved. They differ while the file is behind the editor;
+   *  only then may the editor write, or it would undo what sync brought in. */
+  const editsRef = useRef(0)
+  const savedEditsRef = useRef(0)
 
   pathRef.current = path
   tabIdRef.current = tabId
@@ -266,9 +272,11 @@ export const MarkdownNoteEditor = forwardRef<
   const scheduleSaveRef = useRef<() => void>(() => {})
 
   scheduleSaveRef.current = () => {
+    editsRef.current += 1
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => {
       saveTimerRef.current = null
+      const edits = editsRef.current
       void (async () => {
         try {
           if (showRawRef.current) {
@@ -280,8 +288,9 @@ export const MarkdownNoteEditor = forwardRef<
             const raw = serializeNote(frontmatterRef.current, body)
             await vaultFs.writeTextFile(pathRef.current, raw)
           }
+          savedEditsRef.current = edits
           syncPush(pathRef.current)
-          markDirty(tabIdRef.current, false)
+          if (editsRef.current === edits) markDirty(tabIdRef.current, false)
           onPersistedRef.current?.()
           void reindexMarkdownPath(vaultFs, pathRef.current)
           saveFailureToastShownRef.current = false
@@ -522,6 +531,7 @@ export const MarkdownNoteEditor = forwardRef<
         const fileRaw = await vaultFs.readTextFile(path)
         if (cancelled) return
         const doc = parseNote(path, fileRaw)
+        savedEditsRef.current = editsRef.current
         // If chat minted an id while we were loading, merge it in now
         // and schedule a save so the id lands on disk.
         if (pendingChatAssetIdRef.current && !doc.frontmatter.chatAssetId) {
@@ -557,7 +567,7 @@ export const MarkdownNoteEditor = forwardRef<
           setWordCount(countWords(editor.getText()))
         }
         setInlineTitle(title)
-        updateTab(tabId, { title, isDirty: false })
+        updateTab(tabId, { title, isDirty: editsRef.current !== savedEditsRef.current })
       } catch (e) {
         console.error(e)
         toast.error('Failed to load note')
@@ -583,6 +593,9 @@ export const MarkdownNoteEditor = forwardRef<
         saveTimerRef.current = null
       }
       if (pathRef.current !== path) return
+      // Nothing unsaved: writing would only put back an older version.
+      const edits = editsRef.current
+      if (edits === savedEditsRef.current) return
 
       // Snapshot everything the flush needs now — refs may be reused or
       // reset by the time this async work actually runs.
@@ -603,6 +616,7 @@ export const MarkdownNoteEditor = forwardRef<
           } else {
             return
           }
+          savedEditsRef.current = edits
           markDirty(tabId, false)
           syncPush(path)
           void reindexMarkdownPath(vaultFs, path)
@@ -625,22 +639,33 @@ export const MarkdownNoteEditor = forwardRef<
     }
   }, [editor, path, vaultFs, tabId, updateTab, markDirty, syncPush])
 
-  // A task in this note was ticked or changed elsewhere (a reminder's Done):
-  // show the note as it is now, unless there are edits here still to save.
+  // This note was written elsewhere (sync, a task ticked, a reminder's Done):
+  // show it as it is now, unless there are edits here still to save.
   useEffect(() => {
     if (!editor) return
     const onWritten = (e: Event) => {
-      if ((e as CustomEvent<{ path: string }>).detail?.path !== pathRef.current) return
-      const tab = useEditorStore.getState().tabs.find((t) => t.id === tabIdRef.current)
-      if (tab?.isDirty || showRawRef.current || loadingRef.current) return
-      void vaultFs
-        .readTextFile(pathRef.current)
-        .then((raw) => {
-          const doc = parseNote(pathRef.current, raw)
-          frontmatterRef.current = doc.frontmatter
+      const { path: written, text } = (e as CustomEvent<NoteWritten>).detail
+      if (written !== pathRef.current) return
+      const show = (raw: string) => {
+        if (written !== pathRef.current || loadingRef.current) return
+        if (editsRef.current !== savedEditsRef.current) return
+        const doc = parseNote(written, raw)
+        frontmatterRef.current = doc.frontmatter
+        if (showRawRef.current) {
+          setRawText(raw)
+          setRawVersion((v) => v + 1)
+        } else {
           editor.commands.setContent(markdownToTiptapJSON(doc.content), false)
-        })
-        .catch(() => {})
+        }
+        setWordCount(countWords(doc.content))
+      }
+      // Given the text, show it at once: nothing can be typed in between.
+      if (text !== undefined) show(text)
+      else
+        void vaultFs
+          .readTextFile(written)
+          .then(show)
+          .catch(() => {})
     }
     window.addEventListener(NOTE_WRITTEN_EVENT, onWritten)
     return () => window.removeEventListener(NOTE_WRITTEN_EVENT, onWritten)
@@ -716,7 +741,8 @@ export const MarkdownNoteEditor = forwardRef<
     const body = tiptapJSONToMarkdown(ed.getJSON())
     setRawText(serializeNote(frontmatterRef.current, body))
     updateTab(tabId, { showRawSource: true })
-    markDirty(tabId, false)
+    // The save cancelled above still has to happen.
+    if (editsRef.current !== savedEditsRef.current) scheduleSaveRef.current()
   }
 
   function handleShowVisual() {
@@ -730,7 +756,12 @@ export const MarkdownNoteEditor = forwardRef<
     void (async () => {
       try {
         const latest = rawTextRef.current
-        await vaultFs.writeTextFile(pathRef.current, latest)
+        const edits = editsRef.current
+        if (edits !== savedEditsRef.current) {
+          await vaultFs.writeTextFile(pathRef.current, latest)
+          savedEditsRef.current = edits
+          syncPush(pathRef.current)
+        }
         const doc = parseNote(pathRef.current, latest)
         frontmatterRef.current = doc.frontmatter
         setVoiceAttach(voiceAttachmentFromFrontmatter(doc.frontmatter))
@@ -869,6 +900,7 @@ export const MarkdownNoteEditor = forwardRef<
         raw = serializeNote(frontmatterRef.current, tiptapJSONToMarkdown(ed.getJSON()))
       }
       await vaultFs.writeTextFile(oldPath, raw)
+      savedEditsRef.current = editsRef.current
       await vaultFs.rename(oldPath, listPath)
       // Leaving this editor must not write the note back under its old name.
       pathRef.current = listPath
@@ -1034,6 +1066,7 @@ export const MarkdownNoteEditor = forwardRef<
           )}
           {showRawSource ? (
             <MarkdownSourceEditor
+              key={rawVersion}
               initialValue={rawText}
               onChange={handleRawChange}
               className="px-10 pt-2 pb-6"

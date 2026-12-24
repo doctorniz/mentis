@@ -11,6 +11,9 @@ import { EditorRightColumn } from '@/components/notes/editor-right-column'
 import { BacklinksSection } from '@/components/notes/backlinks-section'
 import { OutlineSection } from '@/components/notes/outline-section'
 import { ensureChatAssetIdForPath, movePdfChatAssetId } from '@/lib/chat/asset-index'
+import { NOTE_WRITTEN_EVENT, type NoteWritten } from '@/lib/notes/note-written'
+import { hasUnsavedEdits } from '@/lib/notes/unsaved-edits'
+import { CANVAS_DRAWINGS_DIR } from '@/lib/canvas/constants'
 import { fileTypes, titleForPath } from '@/core/registries'
 import type { FileEditorHandle } from '@/core/registries/file-types'
 import { lazyEditorFor, preloadEditor } from '@/core/registries/lazy-editor'
@@ -71,6 +74,23 @@ function NotesViewInner() {
       if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idle)
       else window.clearTimeout(idle)
     }
+  }, [])
+
+  // The open file was written elsewhere (sync): open it again, unless it has unsaved
+  // edits. Notes reload themselves, keeping the cursor's place in the tab.
+  const [reloads, setReloads] = useState(0)
+  useEffect(() => {
+    const onWritten = (e: Event) => {
+      const { path } = (e as CustomEvent<NoteWritten>).detail
+      const { tabs, activeTabId } = useEditorStore.getState()
+      const tab = tabs.find((t) => t.id === activeTabId)
+      if (!tab || tab.type === 'markdown') return
+      const ofTab =
+        path === tab.path || (tab.type === 'canvas' && path.startsWith(`${CANVAS_DRAWINGS_DIR}/`))
+      if (ofTab && !hasUnsavedEdits(tab.path)) setReloads((n) => n + 1)
+    }
+    window.addEventListener(NOTE_WRITTEN_EVENT, onWritten)
+    return () => window.removeEventListener(NOTE_WRITTEN_EVENT, onWritten)
   }, [])
 
   async function handleRenameVaultFile(
@@ -329,7 +349,7 @@ function NotesViewInner() {
       // so a fast load shows nothing at all.
       <Suspense fallback={<div className="min-h-0 flex-1" />}>
         <ActiveEditor
-          key={activeTab.id}
+          key={activeTab.type === 'markdown' ? activeTab.id : `${activeTab.id}:${reloads}`}
           tabId={activeTab.id}
           path={activeTab.path}
           isNew={activeTab.isNew}
