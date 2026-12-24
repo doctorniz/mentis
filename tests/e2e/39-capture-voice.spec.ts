@@ -74,7 +74,7 @@ test.describe('39 — Voice from the capture bar', () => {
   }) => {
     await page.setViewportSize({ width: 393, height: 851 })
     await page.getByTestId('phone-header').getByRole('button', { name: 'Back' }).click()
-    await page.getByRole('list', { name: 'Notebooks' }).getByText('Unfiled').click()
+    await page.getByRole('list', { name: 'Notebooks' }).getByText('Tutorials').click()
     await page.getByTestId('phone-bar').getByRole('button', { name: 'Voice note' }).click()
     await page.waitForTimeout(1200)
     await done(page).click()
@@ -82,7 +82,7 @@ test.describe('39 — Voice from the capture bar', () => {
     const note = page.getByRole('list', { name: 'Notes' }).getByText(/^Voice note \d{4}/)
     await expect(note).toBeVisible({ timeout: 10_000 })
     await page.getByRole('button', { name: 'Open', exact: true }).click()
-    await expect(page.getByTestId('phone-header')).toContainText('Unfiled')
+    await expect(page.getByTestId('phone-header')).toContainText('Tutorials')
     await expect(page.getByText('Recording', { exact: true })).toBeVisible({ timeout: 15_000 })
   })
 })

@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import {
   test,
   expect,
+  FIRST_NOTE,
   navigateTo,
   createMarkdownNote,
   enableChat,
@@ -234,14 +235,14 @@ test.describe('13 — AI Chat', () => {
     test('14.2.0 Off, opening a note does not write to it and shows no chat', async ({
       vaultPage: page,
     }) => {
-      const before = await readVaultFile(page, 'Welcome.md')
+      const before = await readVaultFile(page, FIRST_NOTE)
       expect(before).not.toBe('')
-      await openVaultFile(page, 'Welcome.md')
+      await openVaultFile(page, FIRST_NOTE)
       await expect(page.locator('.tiptap').first()).toBeVisible({ timeout: 15_000 })
       await page.waitForTimeout(3000)
 
-      expect(await readVaultFile(page, 'Welcome.md')).toBe(before)
-      expect(await readVaultFile(page, 'Welcome.md')).not.toContain('chatAssetId')
+      expect(await readVaultFile(page, FIRST_NOTE)).toBe(before)
+      expect(await readVaultFile(page, FIRST_NOTE)).not.toContain('chatAssetId')
       await expect(
         page.locator('button[aria-label="Expand chat"], button[aria-label="Open chat"]'),
       ).toHaveCount(0)
@@ -287,7 +288,7 @@ test.describe('13 — AI Chat', () => {
 
     test('14.2.10 Switching chat off takes the panel away again', async ({ vaultPage: page }) => {
       await enableChat(page)
-      await openVaultFile(page, 'Welcome.md')
+      await openVaultFile(page, FIRST_NOTE)
       const expand = page
         .locator('button[aria-label="Expand chat"], button[aria-label="Open chat"]')
         .first()
@@ -438,7 +439,7 @@ data: [DONE]
         })
       })
       await setUpLocalChat(page)
-      const before = await readVaultFile(page, 'Welcome.md')
+      const before = await readVaultFile(page, FIRST_NOTE)
       expect(before).not.toBe('')
 
       await navigateTo(page, 'chat')
@@ -464,7 +465,7 @@ data: [DONE]
       // The note's text is untouched. (It is open from the start, so its
       // chat id and `modified` stamp may be written while the test runs.)
       const unstamped = (s: string) => s.replace(/^(modified|chatAssetId): .*\n/gm, '')
-      expect(unstamped(await readVaultFile(page, 'Welcome.md'))).toBe(unstamped(before))
+      expect(unstamped(await readVaultFile(page, FIRST_NOTE))).toBe(unstamped(before))
 
       // It opens as a chat, not as a note named "Welcome.chat".
       await navigateTo(page, 'vault')

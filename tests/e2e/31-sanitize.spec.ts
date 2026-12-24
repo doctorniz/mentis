@@ -1,4 +1,12 @@
-import { test, expect, navigateTo, enableChat, openVaultFile, readVaultFile } from './fixtures'
+import {
+  test,
+  expect,
+  FIRST_NOTE,
+  navigateTo,
+  enableChat,
+  openVaultFile,
+  readVaultFile,
+} from './fixtures'
 import type { Page } from '@playwright/test'
 
 /**
@@ -195,15 +203,14 @@ test.describe('31 — Sanitised HTML', () => {
   test('31.5 a document chat answer loads nothing from outside', async ({ vaultPage: page }) => {
     const hits = await watchEvil(page)
     await enableChat(page)
-    await openVaultFile(page, 'Welcome.md')
+    await openVaultFile(page, FIRST_NOTE)
     let id = ''
     await expect
       .poll(
         async () => {
           id =
-            (await readVaultFile(page, 'Welcome.md')).match(
-              /chatAssetId:\s*([0-9a-f-]{36})/,
-            )?.[1] ?? ''
+            (await readVaultFile(page, FIRST_NOTE)).match(/chatAssetId:\s*([0-9a-f-]{36})/)?.[1] ??
+            ''
           return id
         },
         { timeout: 15_000 },
@@ -219,7 +226,7 @@ test.describe('31 — Sanitised HTML', () => {
         schemaVersion: 1,
         id: tid,
         documentAssetId: id,
-        documentPath: 'Welcome.md',
+        documentPath: FIRST_NOTE,
         title: 'Leaky doc answer',
         createdAt: now,
         modifiedAt: now,
@@ -233,7 +240,7 @@ test.describe('31 — Sanitised HTML', () => {
     await page.waitForSelector('[data-testid="main-sidebar"]:visible, nav:visible', {
       timeout: 30_000,
     })
-    await openVaultFile(page, 'Welcome.md')
+    await openVaultFile(page, FIRST_NOTE)
     const open = page.locator('button[aria-label="Expand chat"], button[aria-label="Open chat"]')
     await open.first().click()
     const answer = page.locator('.chat-assistant-prose', { hasText: 'leak-check' })

@@ -10,7 +10,8 @@ import { useVaultSession } from '@/contexts/vault-fs-context'
 import { isDesktopApp } from '@/lib/fs/platform'
 import type { FileSystemAdapter } from '@/lib/fs/types'
 import { useEditorStore } from '@/stores/editor'
-import { takeWelcomePending, WELCOME_NOTE } from '@/lib/vault'
+import { useFileTreeStore } from '@/stores/file-tree'
+import { FIRST_NOTE, takeFirstNotePending, TUTORIALS_DIR } from '@/lib/vault'
 import { usePdfStore } from '@/stores/pdf'
 import { useCanvasStore } from '@/stores/canvas'
 import { HOME_VIEW, views } from '@/core/registries'
@@ -136,13 +137,14 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
 
   const [remindersReady, setRemindersReady] = useState(false)
 
-  // A vault just created with a Welcome note opens on it, when it opens on the editor. On a
-  // phone it opens on Home, where Welcome is listed: queued, it would open over the first
-  // file tapped or made.
+  // A vault just created with the Tutorials opens on the first, when it opens on the editor.
+  // On a phone it opens on Home, where the notebook is listed: queued, the note would open
+  // over the first file tapped or made.
   useEffect(() => {
-    if (!takeWelcomePending()) return
+    if (!takeFirstNotePending()) return
     if (useUiStore.getState().activeView === HOME_VIEW) {
-      useEditorStore.getState().setPendingVaultOpenPath(WELCOME_NOTE)
+      useEditorStore.getState().setPendingVaultOpenPath(FIRST_NOTE)
+      useFileTreeStore.getState().setExpanded(TUTORIALS_DIR, true)
     }
   }, [])
 

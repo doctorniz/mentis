@@ -126,7 +126,7 @@ test.describe('2.1 — View Switching', () => {
     await page.waitForTimeout(800)
 
     const tree = page.getByRole('tree', { name: 'Vault file tree' })
-    const boardBtn = tree.getByRole('button', { name: 'Thoughts' })
+    const boardBtn = tree.getByRole('button', { name: 'Thoughts', exact: true })
     await expect(boardBtn).toBeVisible({ timeout: 5000 })
     expect((await boardBtn.getAttribute('class')) ?? '').toContain('accent')
 
@@ -134,7 +134,7 @@ test.describe('2.1 — View Switching', () => {
     await page.keyboard.press('Control+6')
     await page.waitForTimeout(800)
 
-    const bookmarksBtn = tree.getByRole('button', { name: 'Bookmarks' })
+    const bookmarksBtn = tree.getByRole('button', { name: 'Bookmarks', exact: true })
     expect((await bookmarksBtn.getAttribute('class')) ?? '').toContain('accent')
     expect((await boardBtn.getAttribute('class')) ?? '').not.toContain('accent')
   })

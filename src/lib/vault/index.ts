@@ -22,107 +22,32 @@ export async function createVault(fs: FileSystemAdapter, name: string): Promise<
 
   await fs.writeTextFile(CONFIG_FILE, JSON.stringify(config, null, 2))
 
-  // Only seed Welcome.md when the folder is truly empty (no existing user files).
-  const hasExistingFiles = await (async () => {
-    try {
-      const entries = await fs.readdir('/')
-      return entries.some(
-        (e) => !e.isDirectory && !e.name.startsWith('_') && !e.name.startsWith('.'),
-      )
-    } catch {
-      return false
-    }
-  })()
-
-  if (!hasExistingFiles) {
-    await fs.writeTextFile(WELCOME_NOTE, welcomeNote(name))
-    welcomePending = true
+  // Only an empty folder gets the Tutorials: they do not belong among someone's own files.
+  const isEmpty = await fs.readdir('').then(
+    (entries) => entries.every((e) => /^[_.]/.test(e.name)),
+    () => false,
+  )
+  if (isEmpty) {
+    const { TUTORIALS } = await import('@/lib/vault/tutorials')
+    await fs.mkdir(TUTORIALS_DIR)
+    for (const [path, text] of TUTORIALS) await fs.writeTextFile(path, text)
+    firstNotePending = true
   }
 
   return config
 }
 
-/** The note a new, empty vault starts with, and opens on. */
-export const WELCOME_NOTE = 'Welcome.md'
+/** The notebook a new, empty vault starts with, and the note in it that it opens on. */
+export const TUTORIALS_DIR = 'Tutorials'
+export const FIRST_NOTE = `${TUTORIALS_DIR}/01 Start here.md`
 
-let welcomePending = false
+let firstNotePending = false
 
-/** True once after a vault was created with a Welcome note, so the shell opens it. */
-export function takeWelcomePending(): boolean {
-  const pending = welcomePending
-  welcomePending = false
+/** True once after a vault was created with the Tutorials, so the shell opens the first. */
+export function takeFirstNotePending(): boolean {
+  const pending = firstNotePending
+  firstNotePending = false
   return pending
-}
-
-/** The seed without what differs per vault: its creation time, name and day. */
-function seedShape(text: string): string {
-  return text
-    .replace(/^created: .*$/m, '')
-    .replace(/This is your \*\*.*\*\* vault/, '')
-    .replace(/>\d{4}-\d{2}-\d{2}/, '')
-    .replace(/\r\n/g, '\n')
-}
-
-/** Whether `text` is the Welcome note exactly as a new vault wrote it. */
-export function isUntouchedWelcome(text: string): boolean {
-  return seedShape(text) === seedShape(welcomeNote(''))
-}
-
-function localDay(): string {
-  const d = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-
-function welcomeNote(name: string): string {
-  return [
-    '---',
-    'title: Welcome',
-    `created: ${new Date().toISOString()}`,
-    '---',
-    '',
-    '# Welcome to Mentis',
-    '',
-    `This is your **${name}** vault. Everything in it is an ordinary file in this folder:`,
-    'notes are Markdown, and you can open, copy or back them up with any other app.',
-    '',
-    '## Capture',
-    '',
-    'Type into the capture bar and press Enter: it goes to **Thoughts**. Start with `/` to',
-    'send it somewhere else:',
-    '',
-    '- `/task Call the bank tomorrow 9am` adds a task with a due time',
-    '- `/cal Lunch with Sam Friday 1pm` adds an event',
-    '- `/journal`, `/list`, `/bookmark` and `/note` do what they say',
-    '',
-    '## Notes',
-    '',
-    'Every folder at the top of the vault is a notebook, and its subfolders are sections.',
-    'Link notes with `[[Note name]]`; backlinks show which notes point here.',
-    '',
-    '## Tasks',
-    '',
-    'A task is a checkbox line in any note, with a due day and time, a priority',
-    'and tags if you like:',
-    '',
-    '```',
-    `- [ ] Renew passport >${localDay()} 09:00 !2 #errands`,
-    '```',
-    '',
-    'The Tasks page gathers them from every note.',
-    '',
-    '## Everything else',
-    '',
-    '- **Calendar**: each event is a note in `Calendar/`',
-    '- **Journal**: one note a day in `Journal/`',
-    '- **PDFs**: open, highlight, annotate and sign them',
-    '- **Canvas**, mind maps, boards and slides: create them from **New**',
-    '- **Search** finds words in every note and PDF',
-    '- **Voice notes** are recorded and transcribed on this device',
-    '',
-    'Edits save as you type. Delete this note whenever you like.',
-    '',
-  ].join('\n')
 }
 
 export async function loadVaultConfig(fs: FileSystemAdapter): Promise<VaultConfig> {

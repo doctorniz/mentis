@@ -118,8 +118,11 @@ vault (`lib/vault/start-view.ts`, kept in `localStorage` as `mentis.startView`;
 Settings › Vault › Open to): Notes (the default: Home on a phone, the editor
 beside the sidebar elsewhere), Today, New note, Last file opened (the last file
 shown is remembered per vault), Calendar, Tasks or Chat (Notes while chat is off).
-A new vault opens on its Welcome note only when it opens on the editor; on a
-phone's Home the note is just listed.
+A vault created in an empty folder gets a Tutorials notebook
+(`src/lib/vault/tutorials/`) and opens on its first note only when it opens on the
+editor; on a phone's Home the notebook is just listed. The notes are the same in
+every vault, so sync leaves an unedited one on its device, and takes the cloud's
+version of it, if there is one, without a conflict copy.
 
 **Requests to a view.** Asking for a view in a particular state — search, a
 focused capture bar, a new event, a voice recording — sets a flag in the UI

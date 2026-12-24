@@ -71,7 +71,7 @@
         {
           id: 'vault-new',
           title: 'Create a new vault',
-          how: 'It opens with Welcome.md, and Calendar, Tasks, Thoughts and Bookmarks at the top of the tree.',
+          how: 'It opens with a Tutorials folder of numbered notes, and Calendar, Tasks, Thoughts and Bookmarks at the top of the tree.',
           on: ALL,
         },
         {
@@ -83,7 +83,7 @@
         {
           id: 'vault-space',
           title: 'A folder with a space keeps its name',
-          how: 'The vault menu and Welcome.md show “Test Vault”, not primary%3A…',
+          how: 'The vault menu shows “Test Vault”, not primary%3A…',
           on: ['android'],
         },
         {
@@ -304,9 +304,9 @@
           on: NOT_IOS,
         },
         {
-          id: 'sync-welcome',
-          title: 'No conflict for a new vault’s Welcome.md',
-          how: 'Connect a brand-new vault to a folder that already has Welcome.md: no “(conflict …)” copy.',
+          id: 'sync-tutorials',
+          title: 'No conflict for a new vault’s Tutorials',
+          how: 'Connect a brand-new vault to a cloud folder: Tutorials you have not edited stay on this device, and there is no “(conflict …)” copy.',
           on: NOT_IOS,
         },
         {

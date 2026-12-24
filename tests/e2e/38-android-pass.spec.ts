@@ -1,4 +1,4 @@
-import { test, expect, navigateTo, runCommand } from './fixtures'
+import { test, expect, navigateTo, runCommand, writeVaultFile } from './fixtures'
 
 type Page = import('@playwright/test').Page
 
@@ -82,7 +82,8 @@ test.describe('38 — File tree', () => {
       Math.round((await row.locator('svg').first().boundingBox())!.x)
     const folder = tree.getByRole('button', { name: 'Calendar', exact: true }).first()
     await expect(folder).toBeVisible()
-    const note = tree.getByRole('button', { name: 'Welcome', exact: true })
+    await writeVaultFile(page, 'Loose.md', '# Loose\n')
+    const note = tree.getByRole('button', { name: 'Loose', exact: true })
     await expect(note).toBeVisible({ timeout: 10_000 })
     expect(await iconX(note)).toBe(await iconX(folder))
   })
