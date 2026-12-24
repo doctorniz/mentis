@@ -93,6 +93,7 @@ export function CaptureOverlay() {
         <VaultFsProvider value={vault}>
           <CaptureBar
             placement="bottom"
+            framed={false}
             focusSignal={shown}
             onEscapeEmpty={hide}
             onConfirmingChange={setConfirming}

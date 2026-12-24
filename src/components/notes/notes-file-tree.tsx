@@ -52,6 +52,10 @@ import { cn } from '@/utils/cn'
 
 const DND_TYPE = 'application/x-ink-tree-path'
 
+/** Row actions stay out of the way until hover, focus, or a selected file. */
+const ROW_ACTION =
+  'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'
+
 /** Folders shown in the tree as a way to a page, not as a folder of files. */
 const FOLDER_VIEWS = {
   calendar: { view: 'calendar', icon: CalendarDays },
@@ -999,8 +1003,10 @@ function TreeNode({
             <button
               type="button"
               className={cn(
-                'shrink-0 rounded p-1 transition-opacity md:opacity-0 md:group-hover:opacity-100',
-                starred ? 'text-accent opacity-100' : 'text-fg-muted hover:text-fg opacity-100',
+                'shrink-0 rounded p-1 transition-opacity',
+                starred
+                  ? 'text-accent opacity-100'
+                  : cn('text-fg-muted hover:text-fg', ROW_ACTION, selected && 'pointer-events-auto opacity-100'),
               )}
               aria-label={starred ? 'Remove star' : 'Star note'}
               onClick={(e) => {
@@ -1012,7 +1018,11 @@ function TreeNode({
             </button>
             <button
               type="button"
-              className="text-fg-muted hover:text-fg shrink-0 rounded p-1 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
+              className={cn(
+                'text-fg-muted hover:text-fg shrink-0 rounded p-1 transition-opacity',
+                ROW_ACTION,
+                selected && 'pointer-events-auto opacity-100',
+              )}
               aria-label={`Rename ${entry.name}`}
               onClick={(e) => {
                 e.stopPropagation()
@@ -1023,7 +1033,11 @@ function TreeNode({
             </button>
             <button
               type="button"
-              className="text-fg-muted shrink-0 rounded p-1 opacity-100 transition-opacity hover:text-red-500 md:opacity-0 md:group-hover:opacity-100"
+              className={cn(
+                'text-fg-muted shrink-0 rounded p-1 transition-opacity hover:text-red-500',
+                ROW_ACTION,
+                selected && 'pointer-events-auto opacity-100',
+              )}
               aria-label={`Delete ${entry.name}`}
               onClick={(e) => {
                 e.stopPropagation()
@@ -1135,7 +1149,10 @@ function TreeNode({
         <>
           <button
             type="button"
-            className="text-fg-muted hover:text-fg shrink-0 rounded p-1 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
+            className={cn(
+              'text-fg-muted hover:text-fg shrink-0 rounded p-1 transition-opacity',
+              ROW_ACTION,
+            )}
             aria-label={`New subfolder in ${entry.name}`}
             title="New subfolder"
             onClick={(e) => {
@@ -1147,7 +1164,10 @@ function TreeNode({
           </button>
           <button
             type="button"
-            className="text-fg-muted hover:text-fg shrink-0 rounded p-1 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100"
+            className={cn(
+              'text-fg-muted hover:text-fg shrink-0 rounded p-1 transition-opacity',
+              ROW_ACTION,
+            )}
             aria-label={`Rename ${entry.name}`}
             title="Rename folder"
             onClick={(e) => {
@@ -1159,7 +1179,10 @@ function TreeNode({
           </button>
           <button
             type="button"
-            className="text-fg-muted shrink-0 rounded p-1 opacity-100 transition-opacity hover:text-red-500 md:opacity-0 md:group-hover:opacity-100"
+            className={cn(
+              'text-fg-muted shrink-0 rounded p-1 transition-opacity hover:text-red-500',
+              ROW_ACTION,
+            )}
             aria-label={`Delete ${entry.name}`}
             title="Delete folder"
             onClick={(e) => {

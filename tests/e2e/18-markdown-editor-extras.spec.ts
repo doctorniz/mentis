@@ -107,6 +107,7 @@ test.describe('Markdown Editor Extras', () => {
       }
       await page.keyboard.type('## Deep Section')
 
+      await page.getByRole('button', { name: 'Expand panel' }).click()
       const outline = page.locator('section[aria-label="Outline"]')
       await expect(outline).toBeVisible()
       await expect(outline).toContainText('2') // count badge

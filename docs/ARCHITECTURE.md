@@ -89,7 +89,11 @@ arrow lists the saved chats. Bookmarks has no visible folder, so it is a plain
 row. The `nav` flag on a
 view no longer puts it in a list: it names the view the tree row highlights.
 Folders are named in the tree itself — a text box in the new or renamed
-folder's own row (`FolderNameInput`), no dialog. Opening a
+folder's own row (`FolderNameInput`), no dialog. Star, rename and delete on a
+tree row stay hidden until the row is hovered, focused, or (for a file) selected;
+a starred file keeps its star visible. The note editor's right column starts
+collapsed; the rail's Chat button opens the column with the chat panel
+expanded. Outline is left out when the note has no headings. Opening a
 file from the tree or search shows it in the vault view, the editor with its
 tabs, from whichever view is up; the tree marks that file only while the vault
 view (or the phone's Notes tab) is showing. The vault view, Files and Graph have no

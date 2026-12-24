@@ -42,6 +42,8 @@ export interface EditorRightColumnProps {
   columnCollapsed?: boolean
   /** Called when the column collapse state should change. */
   onColumnCollapsedChange?: (collapsed: boolean) => void
+  /** Called when the rail's Chat button should open the chat panel. */
+  onOpenChat?: () => void
 }
 
 export function EditorRightColumn({
@@ -55,15 +57,24 @@ export function EditorRightColumn({
   autoCollapseBelow = 700,
   columnCollapsed = false,
   onColumnCollapsedChange,
+  onOpenChat,
 }: EditorRightColumnProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   /** Track whether the user manually toggled — suppress auto-restore in that case. */
   const userToggledRef = useRef(false)
+  /** True only after a narrow width auto-collapsed the column, so widening can restore it. */
+  const autoCollapsedRef = useRef(false)
 
   const toggleColumn = useCallback(() => {
     userToggledRef.current = true
     onColumnCollapsedChange?.(!columnCollapsed)
   }, [columnCollapsed, onColumnCollapsedChange])
+
+  const openChatFromRail = useCallback(() => {
+    userToggledRef.current = true
+    if (columnCollapsed) onColumnCollapsedChange?.(false)
+    onOpenChat?.()
+  }, [columnCollapsed, onColumnCollapsedChange, onOpenChat])
 
   // Auto-collapse / auto-restore based on container width.
   useLayoutEffect(() => {
@@ -73,8 +84,15 @@ export function EditorRightColumn({
       const width = entries[0]?.contentRect.width ?? el.clientWidth
       if (width > 0 && width < autoCollapseBelow && !columnCollapsed) {
         userToggledRef.current = false
+        autoCollapsedRef.current = true
         onColumnCollapsedChange?.(true)
-      } else if (width >= autoCollapseBelow && columnCollapsed && !userToggledRef.current) {
+      } else if (
+        width >= autoCollapseBelow &&
+        columnCollapsed &&
+        autoCollapsedRef.current &&
+        !userToggledRef.current
+      ) {
+        autoCollapsedRef.current = false
         onColumnCollapsedChange?.(false)
       }
     })
@@ -132,7 +150,7 @@ export function EditorRightColumn({
           {chat != null && (
             <button
               type="button"
-              onClick={toggleColumn}
+              onClick={openChatFromRail}
               title="Chat"
               aria-label="Open chat"
               className="text-fg-muted hover:text-fg hover:bg-bg-hover flex size-8 items-center justify-center rounded-md transition-colors"

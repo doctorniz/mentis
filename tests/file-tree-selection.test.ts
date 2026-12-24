@@ -74,3 +74,24 @@ describe('the open note in the file tree', () => {
     expect(renamed.getAttribute('aria-selected')).toBe('true')
   })
 })
+
+describe('file tree row actions', () => {
+  beforeEach(async () => {
+    onDisk = NOTE
+    useFileTreeStore.setState({ selectedPath: null })
+    useUiStore.setState({ activeView: 'vault' })
+    render(createElement(NotesFileTree, { vaultFs, starredPaths: [], pinnedViews: true }))
+    await screen.findByRole('treeitem', { name: /Welcome/ })
+  })
+  afterEach(cleanup)
+
+  it('stay hidden until the file is selected', () => {
+    const rename = screen.getByRole('button', { name: 'Rename Welcome.md' })
+    expect(rename.className).toContain('opacity-0')
+
+    act(() => useFileTreeStore.getState().setSelectedPath(NOTE))
+    expect(screen.getByRole('button', { name: 'Rename Welcome.md' }).className).toContain(
+      'opacity-100',
+    )
+  })
+})

@@ -201,11 +201,12 @@ function NotesViewInner() {
   }, [chatCollapsed])
 
   // Right column collapsed state — collapsed = thin rail with icons.
-  const COLUMN_COLLAPSED_KEY = 'mentis:right-column-collapsed'
-  const [columnCollapsed, setColumnCollapsed] = useState(false)
+  const COLUMN_COLLAPSED_KEY = 'mentis:right-column-collapsed-v2'
+  const [columnCollapsed, setColumnCollapsed] = useState(true)
   useLayoutEffect(() => {
     try {
       const raw = localStorage.getItem(COLUMN_COLLAPSED_KEY)
+      if (raw === '0') setColumnCollapsed(false)
       if (raw === '1') setColumnCollapsed(true)
     } catch {
       /* localStorage unavailable */
@@ -363,6 +364,7 @@ function NotesViewInner() {
                 maxRightRatio={0.6}
                 columnCollapsed={columnCollapsed}
                 onColumnCollapsedChange={setColumnCollapsed}
+                onOpenChat={() => setChatCollapsed(false)}
                 chat={
                   chatOn && chatAssetIdByPath[activeTab.path] ? (
                     <ChatPanel

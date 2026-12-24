@@ -35,6 +35,8 @@ export interface CaptureBarProps {
   placeholder?: string
   /** Docked at the top of a view (picker opens below) or the bottom (opens above). */
   placement?: 'top' | 'bottom'
+  /** Draw the bar's own edge. Off when a sheet or overlay already frames it. */
+  framed?: boolean
   /**
    * Show the mic: it records in place of the bar, then saves a voice thought
    * and opens Thoughts with it highlighted.
@@ -76,6 +78,7 @@ export function CaptureBar({
   immediate = false,
   placeholder,
   placement = 'top',
+  framed = true,
   recordable = false,
   focusSignal,
   onSaved,
@@ -298,8 +301,9 @@ export function CaptureBar({
   const showMic = recordable && !text && destination.id === DEFAULT_CAPTURE_DESTINATION
 
   const frame = cn(
-    'border-border relative px-3 py-2.5 sm:px-4',
-    placement === 'top' ? 'border-b' : 'border-t',
+    'relative px-3 py-2.5 sm:px-4',
+    framed && 'border-border',
+    framed && (placement === 'top' ? 'border-b' : 'border-t'),
   )
 
   if (recording) {

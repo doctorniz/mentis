@@ -29,6 +29,7 @@ export default function CaptureSheet({ onClose }: { onClose: () => void }) {
           <Dialog.Title className="sr-only">Capture</Dialog.Title>
           <CaptureBar
             placement="bottom"
+            framed={false}
             focusSignal={1}
             initialDestination={initial}
             onSaved={(result, { stay }) => {
