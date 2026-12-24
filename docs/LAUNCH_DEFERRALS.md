@@ -65,7 +65,7 @@ _Last reviewed 2026-10-13._
 - [ ] **Android test pass fixes (0.1.4)** — run on the phone 2026-11-21. What failed was fixed for 0.1.5 and is checked again under _Android test pass 2_; an unticked item with no note was not reported.
   - [ ] Voice note: asked for the microphone once, then it records. _Failed: the capture bar's mic only opened Thoughts, and recording needed another press._
   - [x] Settings › Sync › Connect Dropbox: Allow in the browser comes back to Mentis (or **Open Mentis** does) and sync starts. _Sync worked, but the Dropbox folder was named `primary%3ATest%20Vaults`._
-  - [ ] Open a folder named with a space: the vault menu and Welcome.md show its name, not `primary%3A…`.
+  - [ ] Open a folder named with a space: the vault menu shows its name, not `primary%3A…`.
   - [ ] Leave the app and come back: the Notes list shows a spinner, then the files, without tapping Notes again. _Partly: the spinner showed, then "No file open" instead of the tree._
   - [x] Bold a line, Enter, type: the new line is plain.
   - [x] New thought: the cursor is in it, keyboard up.

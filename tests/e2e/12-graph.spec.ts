@@ -177,9 +177,10 @@ test.describe('12 — Graph Visualization', () => {
       await seedGraphNotes(page)
       await navigateTo(page, 'graph')
 
-      // Welcome and the five seeded notes. alpha→beta, alpha→gamma, beta→alpha; the broken link adds none.
-      await expect(page.getByText(/6 notes/)).toBeVisible({ timeout: 15_000 })
-      await expect(page.getByText(/3 links/)).toBeVisible()
+      // The 15 Tutorials, with 28 links, and the five seeded notes: alpha→beta, alpha→gamma,
+      // beta→alpha; the broken link adds none.
+      await expect(page.getByText(/20 notes/)).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByText(/31 links/)).toBeVisible()
     })
 
     test('12.3.2 A PDF added while the graph is open appears, with the link to it', async ({
@@ -187,7 +188,7 @@ test.describe('12 — Graph Visualization', () => {
     }) => {
       await seedGraphNotes(page)
       await navigateTo(page, 'graph')
-      await expect(page.getByText(/6 notes/)).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByText(/20 notes/)).toBeVisible({ timeout: 15_000 })
 
       const pdf =
         'JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZy9QYWdlcyAyIDAgUj4+ZW5kb2JqCjIgMCBvYmo8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PmVuZG9iagozIDAgb2JqPDwvVHlwZS9QYWdlL1BhcmVudCAyIDAgUi9NZWRpYUJveFswIDAgMjAwIDIwMF0+PmVuZG9iagp0cmFpbGVyPDwvUm9vdCAxIDAgUj4+CiUlRU9G'
@@ -195,8 +196,8 @@ test.describe('12 — Graph Visualization', () => {
       await writeVaultFile(page, 'note-delta.md', '# Delta\n\nSee [[Quarterly Report]].')
 
       await expect(page.getByText(/1 PDF/)).toBeVisible({ timeout: 15_000 })
-      await expect(page.getByText(/7 notes/)).toBeVisible()
-      await expect(page.getByText(/4 links/)).toBeVisible()
+      await expect(page.getByText(/21 notes/)).toBeVisible()
+      await expect(page.getByText(/32 links/)).toBeVisible()
     })
 
     test('12.3.3 A note lists the notes that link to it as backlinks', async ({
@@ -204,7 +205,7 @@ test.describe('12 — Graph Visualization', () => {
     }) => {
       await seedGraphNotes(page)
       await navigateTo(page, 'graph')
-      await expect(page.getByText(/3 links/)).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByText(/31 links/)).toBeVisible({ timeout: 15_000 })
 
       await openVaultFile(page, 'note-beta.md')
       await page.getByRole('button', { name: 'Expand panel' }).click()

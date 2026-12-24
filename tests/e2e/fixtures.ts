@@ -9,6 +9,9 @@ import { test as base, expect, type Page } from '@playwright/test'
 
 const TEST_VAULT_NAME = 'E2E Test Vault'
 
+/** The note a new vault opens on. */
+export const FIRST_NOTE = 'Tutorials/01 Start here.md'
+
 export const test = base.extend<{
   vaultPage: Page
   cspViolations: void
@@ -228,9 +231,19 @@ export async function openVaultFile(page: Page, filename: string) {
   await navigateTo(page, 'vault')
   // The tree shows titles without the type's suffix. Compound suffixes
   // (mirroring the registered .kan.md / .map.md / .slides.md / .list.md / .chat.md) go whole.
-  const stem = filename.replace(/\.(kan|map|slides|list|chat)\.md$/i, '').replace(/\.[^/.]+$/, '')
+  const stem = filename
+    .split('/')
+    .pop()!
+    .replace(/\.(kan|map|slides|list|chat)\.md$/i, '')
+    .replace(/\.[^/.]+$/, '')
   const tree = page.getByRole('tree', { name: 'Vault file tree' })
-  await tree.getByRole('button', { name: stem, exact: true }).first().click()
+  const row = tree.getByRole('button', { name: stem, exact: true }).first()
+  for (const folder of filename.split('/').slice(0, -1)) {
+    const expand = tree.getByRole('button', { name: `Expand ${folder}`, exact: true }).first()
+    await expect(expand.or(row).first()).toBeVisible()
+    if (await expand.isVisible()) await expand.click()
+  }
+  await row.click()
   await page.waitForTimeout(1000)
 }
 

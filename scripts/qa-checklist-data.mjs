@@ -395,7 +395,7 @@ export const checklist = {
             'Relaunch: the app opens on the Notes tree',
             'Settings › Vault › Open to: Today, New note, Last file opened, Calendar, Tasks, Chat — each is where a relaunch lands',
             'The desktop sharing the vault keeps its own choice',
-            'A new vault: tap a file in the tree, that file opens (not Welcome.md)',
+            'A new vault: tap a file in the tree, that file opens (not the first tutorial)',
           ],
         },
         {

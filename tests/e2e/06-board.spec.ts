@@ -288,12 +288,12 @@ test.describe('6.4 Move to Vault', () => {
   test('6.4.1 A thought with no heading moves with the text just typed', async ({
     vaultPage: page,
   }) => {
-    const welcome = page.getByRole('treeitem', { name: /Welcome/ })
-    await welcome.getByRole('button', { name: 'Welcome', exact: true }).click()
-    await expect(welcome).toHaveAttribute('aria-selected', 'true')
+    const note = page.getByRole('treeitem', { name: /01 Start here/ })
+    await note.getByRole('button', { name: '01 Start here', exact: true }).click()
+    await expect(note).toHaveAttribute('aria-selected', 'true')
 
     await openBoard(page)
-    await expect(welcome).toHaveAttribute('aria-selected', 'false')
+    await expect(note).toHaveAttribute('aria-selected', 'false')
 
     await createThought(page)
     await boardEditor(page).pressSequentially('Call the bank')

@@ -70,7 +70,7 @@ test.describe('19 — Responsive layout consistency', () => {
     await home.getByRole('tab', { name: 'Recent' }).click()
     await home
       .getByRole('list', { name: 'Recent' })
-      .getByRole('button', { name: /^Welcome/ })
+      .getByRole('button', { name: /^01 Start here/ })
       .click()
     await expect(page.locator('.tiptap').first()).toBeVisible({ timeout: 15_000 })
   })

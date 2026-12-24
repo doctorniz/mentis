@@ -22,8 +22,8 @@ import {
 } from './canvas-conflict'
 import { uniqueVaultPath } from '@/lib/fs/unique-path'
 import { fileTypes } from '@/core/registries'
-import { isUntouchedWelcome, WELCOME_NOTE } from '@/lib/vault'
 import { putFileHashes, validFileHashes } from '@/lib/search/index'
+import { TUTORIALS_DIR } from '@/lib/vault'
 
 /** File hashes remembered in the vault index, so unchanged files are not re-read. */
 const indexHashCache: HashCache = { valid: validFileHashes, put: putFileHashes }
@@ -221,6 +221,10 @@ export class SyncManager {
       }
       await this.keepLosingDrawings(drawingConflicts, [...remoteMap.keys(), ...locallyChanged])
 
+      // A new vault joining one that is already in the cloud: its Tutorials are not
+      // sent there, where they were deleted or never were.
+      const joining = manifestMap.size === 0 && remoteMap.size > 0
+
       // Push local creates and modifications
       const settled = new Set<string>()
       for (const path of [...localChanges.created, ...localChanges.modified]) {
@@ -241,8 +245,15 @@ export class SyncManager {
             await this.pullFile(path, remote)
             continue
           }
+        } else if (joining && (await this.isUntouchedTutorial(path))) {
+          await moveToLocalTrash(this.fs, path)
+          continue
         }
         await this.pushFileInternal(path)
+      }
+      if (joining && (await this.fs.exists(TUTORIALS_DIR))) {
+        const left = await this.fs.readdir(TUTORIALS_DIR)
+        if (!left.length) await this.fs.removeDir(TUTORIALS_DIR)
       }
 
       // Pull remote files that are new or newer
@@ -523,16 +534,20 @@ export class SyncManager {
       })
       return
     }
-    // A new vault's own Welcome note is never worth a conflict copy.
-    if (
-      path === WELCOME_NOTE &&
-      isUntouchedWelcome(new TextDecoder().decode(await this.fs.readFile(path)))
-    ) {
+    // A tutorial as the app wrote it is never worth a conflict copy.
+    if (await this.isUntouchedTutorial(path)) {
       await this.pullFile(path, remote)
       return
     }
     await this.keepLosingSide(path, 'local')
     await this.pushFileInternal(path)
+  }
+
+  /** Whether the local file is one of a new vault's Tutorials, never edited. */
+  private async isUntouchedTutorial(path: string): Promise<boolean> {
+    if (!path.startsWith(`${TUTORIALS_DIR}/`)) return false
+    const { isUntouchedTutorial } = await import('@/lib/vault/tutorials')
+    return isUntouchedTutorial(path, new TextDecoder().decode(await this.fs.readFile(path)))
   }
 
   /** Whether the local file's bytes differ from `remote` (assumed so when the

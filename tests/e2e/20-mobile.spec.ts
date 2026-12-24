@@ -120,6 +120,7 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await seed(page, {
       'Recipes/Soup.md': '# Soup\n\nLentils.\n',
       'Recipes/Baking/Focaccia.md': '# Focaccia\n',
+      'Loose.md': '# Loose\n',
     })
     const notebooks = list(page, 'Notebooks')
     await expect(notebooks.getByRole('button', { name: /^Recipes 2 notes/ })).toBeVisible()
@@ -135,9 +136,9 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await phoneHome(page)
     await notebooks.getByRole('button', { name: /^Unfiled/ }).tap()
     await list(page, 'Notes')
-      .getByRole('button', { name: /^Welcome/ })
+      .getByRole('button', { name: /^Loose/ })
       .tap()
-    await expect(noteTitle(page)).toHaveValue(/Welcome/, { timeout: 15_000 })
+    await expect(noteTitle(page)).toHaveValue(/Loose/, { timeout: 15_000 })
   })
 
   test('20.4 Rename, star, move and delete from a note’s options', async ({ vaultPage: page }) => {
@@ -421,5 +422,19 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await sheet(page).getByRole('button', { name: 'Recording', exact: true }).tap()
     await expect(page.getByRole('dialog', { name: 'Voice note' })).toBeVisible({ timeout: 15_000 })
     await expect(header(page)).toContainText('Thoughts')
+  })
+
+  test('20.15 A new vault has the Tutorials notebook, in order, and its links open', async ({
+    vaultPage: page,
+  }) => {
+    await list(page, 'Notebooks').getByText('Tutorials').tap()
+    const notes = list(page, 'Notes').getByRole('listitem')
+    await expect(notes).toHaveCount(15)
+    await expect(notes.first()).toContainText('01 Start here')
+    await expect(notes.last()).toContainText('15 Sync')
+
+    await notes.first().getByText('01 Start here').tap()
+    await page.locator('.tiptap').getByText('02 Capture').tap()
+    await expect(noteTitle(page)).toHaveValue('02 Capture')
   })
 })

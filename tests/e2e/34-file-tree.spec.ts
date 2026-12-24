@@ -48,7 +48,7 @@ test.describe('34 — File tree', () => {
   test('34.2 An empty vault shows the pinned pages, not "No files yet."', async ({
     vaultPage: page,
   }) => {
-    // A new vault holds only the welcome note; remove it (the app's own folder stays).
+    // A new vault holds only the Tutorials; remove them (the app's own folder stays).
     await page.evaluate(async () => {
       const root = await navigator.storage.getDirectory()
       const vaults = await root.getDirectoryHandle('vaults')
