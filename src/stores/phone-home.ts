@@ -7,7 +7,10 @@ export type HomeTab = (typeof HOME_TABS)[number]
 export type PhoneSheet =
   | { kind: 'vault' }
   | { kind: 'mentis' }
-  | { kind: 'voice' }
+  /** A voice note for the notebook `folder`, or for Thoughts. */
+  | { kind: 'voice'; folder: string | null }
+  /** A photo for Thoughts: take one or choose one. */
+  | { kind: 'photo' }
   | { kind: 'new-notebook' }
   | { kind: 'notebook'; folder: string }
   | { kind: 'note'; path: string }

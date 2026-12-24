@@ -144,23 +144,9 @@ export const useBoardStore = create<BoardState>()(
     },
 
     addAudioThought: async (fs, audioBytes, durationMs, color, mimeType) => {
-      // Derive file extension from MIME type (fallback to mp3)
-      const ext = mimeType?.includes('mp4')
-        ? 'mp4'
-        : mimeType?.includes('ogg')
-          ? 'ogg'
-          : mimeType?.includes('webm')
-            ? 'webm'
-            : 'mp3'
-
       // Loaded here, not up front: the board store is in the initial bundle.
-      const { saveAsset } = await import('@/lib/notes/assets')
-      const audioPath = await saveAsset(
-        fs,
-        `recording.${ext}`,
-        audioBytes,
-        thoughtsDir(currentConfig()),
-      )
+      const { saveRecording } = await import('@/lib/notes/assets')
+      const audioPath = await saveRecording(fs, audioBytes, mimeType, thoughtsDir(currentConfig()))
 
       const path = await newThoughtPath(fs, 'Voice note')
       const now = new Date().toISOString()

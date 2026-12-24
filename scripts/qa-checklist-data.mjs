@@ -360,6 +360,7 @@ export const checklist = {
             "The capture bar's mic, and New › Recording, open Thoughts already recording",
             'The microphone is asked for once, on the first recording',
             'The recording is in Thoughts/ beside its note; deleting the thought deletes it',
+            'On a phone, in a notebook: the voice note is a note there, its recording in Attachments/',
           ],
         },
         {
@@ -465,6 +466,8 @@ export const checklist = {
             'Home: tiles open Calendar, Tasks and Thoughts; the vault menu has the rest',
             'Settings › Phone swaps the three tiles',
             'The Mentis button opens a sheet that saves; Ask is greyed out with no AI provider',
+            'In a notebook, a photo and a voice note are notes there; ⋯ makes a canvas, kanban, mindmap…',
+            'On Thoughts the bar has Photo, Voice note, New thought and Mentis; all save to Thoughts',
             'Folders show as notebooks; a file opens in the editor, and back returns to its notebook',
             "Task lists / bookmark categories / chat threads open as drawers with the section's own icon",
             'Escape / scrim tap closes; focus stays trapped while open',

@@ -1,5 +1,11 @@
 import { Camera, Paperclip } from 'lucide-react'
-import type { CaptureContext, CaptureDestination, ParseResult, WriteResult } from '@/core/registries/capture'
+import type {
+  CaptureContext,
+  CaptureDestination,
+  ParseResult,
+  WriteResult,
+} from '@/core/registries/capture'
+import { pickFiles } from '@/lib/browser/pick-files'
 
 const none = (input: string): ParseResult => ({ values: {}, matchedSpans: [], residual: input })
 
@@ -7,37 +13,15 @@ const none = (input: string): ParseResult => ({ values: {}, matchedSpans: [], re
 const inMainWindow = () =>
   typeof location === 'undefined' || !location.pathname.endsWith('/capture.html')
 
-/**
- * Asks for files with a file input, straight from the user's click or key
- * (a picker needs one), then copies them into the vault and opens a lone one.
- */
-function pickFiles(
+/** Copies the files picked into the vault and opens a lone one. */
+async function importPicked(
   { vaultFs }: CaptureContext,
-  input: { accept?: string; capture?: string; multiple?: boolean },
+  input: Parameters<typeof pickFiles>[0],
 ): Promise<WriteResult | null> {
-  const el = document.createElement('input')
-  el.type = 'file'
-  if (input.accept) el.accept = input.accept
-  if (input.capture) el.setAttribute('capture', input.capture)
-  el.multiple = input.multiple ?? false
-  el.style.display = 'none'
-  document.body.appendChild(el)
-  return new Promise<WriteResult | null>((resolve, reject) => {
-    const done = () => el.remove()
-    el.addEventListener('cancel', () => {
-      done()
-      resolve(null)
-    })
-    el.addEventListener('change', () => {
-      const files = el.files ? Array.from(el.files) : []
-      done()
-      if (!files.length) return resolve(null)
-      import('@/lib/notes/new-files')
-        .then(({ importFilesIntoVault }) => importFilesIntoVault(vaultFs, files))
-        .then((count) => resolve(count ? {} : null), reject)
-    })
-    el.click()
-  })
+  const files = await pickFiles(input)
+  if (!files.length) return null
+  const { importFilesIntoVault } = await import('@/lib/notes/new-files')
+  return (await importFilesIntoVault(vaultFs, files)) ? {} : null
 }
 
 const file: CaptureDestination = {
@@ -51,7 +35,7 @@ const file: CaptureDestination = {
   parseNow: none,
   parse: async (input) => none(input),
   write: async () => null,
-  pick: (ctx) => pickFiles(ctx, { multiple: true }),
+  pick: (ctx) => importPicked(ctx, { multiple: true }),
   enabled: inMainWindow,
 }
 
@@ -66,7 +50,7 @@ const photo: CaptureDestination = {
   parseNow: none,
   parse: async (input) => none(input),
   write: async () => null,
-  pick: (ctx) => pickFiles(ctx, { accept: 'image/*', capture: 'environment' }),
+  pick: (ctx) => importPicked(ctx, { accept: 'image/*', capture: 'environment' }),
   enabled: inMainWindow,
 }
 

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import {
   test,
   expect,
@@ -30,6 +30,21 @@ async function seed(page: Page, files: Record<string, string>) {
   for (const [path, content] of Object.entries(files)) await writeVaultFile(page, path, content)
   await page.reload()
   await expect(home(page)).toBeVisible({ timeout: 30_000 })
+}
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+)
+
+/** Tap what asks for a photo, and give it one. Resolves to whether it asked for the camera. */
+async function givePhoto(page: Page, button: Locator): Promise<boolean> {
+  const chooser = page.waitForEvent('filechooser')
+  await button.tap()
+  const picker = await chooser
+  const camera = (await picker.element().getAttribute('capture')) !== null
+  await picker.setFiles({ name: 'image.png', mimeType: 'image/png', buffer: PNG })
+  return camera
 }
 
 async function openPhoneSettings(page: Page) {
@@ -69,9 +84,10 @@ test.describe('20 — Mobile (Pixel 5)', () => {
       await phoneGoTo(page, label)
       await probe()
       await expect(header(page)).toContainText(label)
-      await expect(bar(page)).toHaveCount(0)
+      // Thoughts has a bar of its own (20.12).
+      await expect(bar(page)).toHaveCount(label === 'Thoughts' ? 1 : 0)
       await back(page)
-      await expect(bar(page)).toBeVisible()
+      await expect(bar(page).getByRole('button', { name: 'New notebook' })).toBeVisible()
     }
 
     await page.getByRole('button', { name: "Today's journal" }).tap()
@@ -333,5 +349,67 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await expect(page.locator('.tiptap').first()).toContainText('Cardamom', { timeout: 15_000 })
     await back(page)
     await expect(bar(page)).toBeVisible()
+  })
+
+  test('20.12 The bar on Thoughts adds only thoughts', async ({ vaultPage: page }) => {
+    await phoneGoTo(page, 'Thoughts')
+    await expect(bar(page).getByRole('button')).toHaveCount(4)
+    await expect(page.getByRole('button', { name: 'Add image to board' })).toHaveCount(0)
+
+    await bar(page).getByRole('button', { name: 'Photo' }).tap()
+    expect(await givePhoto(page, sheet(page).getByRole('button', { name: 'Choose a photo' }))).toBe(
+      false,
+    )
+    await expect(page.locator('[data-highlighted] img')).toBeVisible({ timeout: 10_000 })
+    await bar(page).getByRole('button', { name: 'Photo' }).tap()
+    await expect(sheet(page).getByRole('button', { name: 'Take a photo' })).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    await bar(page).getByRole('button', { name: 'New thought' }).tap()
+    await expect(page.locator('.board-editor')).toBeFocused()
+    await page.keyboard.type('Repot the fern')
+    await header(page).tap()
+    await expect(page.getByText('Repot the fern').first()).toBeVisible()
+
+    await bar(page).getByRole('button', { name: 'Voice note' }).tap()
+    await expect(page.getByRole('dialog', { name: 'Voice note' })).toBeVisible()
+  })
+
+  test('20.13 In a notebook: a photo is a note there, and ⋯ makes every other kind', async ({
+    vaultPage: page,
+  }) => {
+    await seed(page, { 'Recipes/Soup.md': '# Soup\n' })
+    await list(page, 'Notebooks')
+      .getByRole('button', { name: /^Recipes/ })
+      .tap()
+
+    // Five buttons, all on screen on the narrowest phone.
+    await page.setViewportSize({ width: 320, height: 640 })
+    const buttons = bar(page).getByRole('button')
+    await expect(buttons).toHaveCount(5)
+    for (const button of await buttons.all()) {
+      const box = (await button.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(320)
+      expect(box.width).toBeGreaterThanOrEqual(44)
+    }
+
+    expect(await givePhoto(page, bar(page).getByRole('button', { name: 'Photo' }))).toBe(true)
+    const note = list(page, 'Notes').getByRole('button', { name: /^Photo \d{4}/ })
+    await expect(note).toBeVisible({ timeout: 10_000 })
+    await note.tap()
+    await expect(page.locator('.tiptap img')).toBeVisible({ timeout: 15_000 })
+    await expect(header(page)).toContainText('Recipes')
+    await back(page)
+
+    await bar(page).getByRole('button', { name: 'New file' }).tap()
+    // Photos and recordings have buttons on the bar; thoughts are not kept in notebooks.
+    await expect(
+      sheet(page).getByRole('button', { name: /^(Thought|Recording|Photo)$/ }),
+    ).toHaveCount(0)
+    await sheet(page).getByRole('button', { name: 'Mindmap', exact: true }).tap()
+    await expect(header(page)).toContainText('Recipes', { timeout: 15_000 })
+    await back(page)
+    await expect(list(page, 'Notes').getByRole('listitem')).toHaveCount(3)
   })
 })
