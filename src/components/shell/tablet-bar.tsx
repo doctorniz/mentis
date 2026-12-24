@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense } from 'react'
 import { Brain, Camera, Mic, NotebookPen, PenTool } from 'lucide-react'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import { useKeyboardOpen } from '@/lib/browser/use-keyboard-open'
@@ -13,16 +13,25 @@ import { destinationForView } from './view-destination'
 const MentisSheet = lazy(() => import('./phone/mentis-sheet'))
 const VoiceSheet = lazy(() => import('./phone/voice-sheet'))
 
+export type TabletSheet = 'mentis' | 'voice'
+
 /**
  * The phone's bottom bar on a tablet, in the corner where a wide screen has
  * Capture, with a pen for a new canvas. Files go to the default folder; photos
  * and voice notes are thoughts.
  */
-export default function TabletBar({ hidden }: { hidden: boolean }) {
+export default function TabletBar({
+  hidden,
+  sheet,
+  onSheet,
+}: {
+  hidden: boolean
+  sheet: string | null
+  onSheet: (sheet: TabletSheet | null) => void
+}) {
   const { vaultFs } = useVaultSession()
   const keyboardOpen = useKeyboardOpen()
-  const [sheet, setSheet] = useState<'mentis' | 'voice' | null>(null)
-  const close = () => setSheet(null)
+  const close = () => onSheet(null)
 
   const addNote = () => {
     createNoteIn(vaultFs, newFileFolder()).catch((err: unknown) => {
@@ -46,7 +55,7 @@ export default function TabletBar({ hidden }: { hidden: boolean }) {
             label="Photo"
             onClick={() => void addPhoto(vaultFs, null)}
           />
-          <BarButton small icon={Mic} label="Voice note" onClick={() => setSheet('voice')} />
+          <BarButton small icon={Mic} label="Voice note" onClick={() => onSheet('voice')} />
           <BarButton small icon={NotebookPen} label="New note" onClick={addNote} />
           <BarButton
             small
@@ -54,7 +63,7 @@ export default function TabletBar({ hidden }: { hidden: boolean }) {
             label="New canvas"
             onClick={() => void newDrawing(vaultFs, null)}
           />
-          <BarButton small icon={Brain} label="Mentis" accent onClick={() => setSheet('mentis')} />
+          <BarButton small icon={Brain} label="Mentis" accent onClick={() => onSheet('mentis')} />
         </div>
       )}
       <Suspense fallback={null}>

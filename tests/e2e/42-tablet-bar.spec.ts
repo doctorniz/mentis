@@ -36,6 +36,66 @@ test.describe('42 — Tablet bar', () => {
     await navigateTo(page, 'board')
     await expect(bar(page)).toHaveCount(0)
   })
+
+  test('42.5 Steps aside for the on-screen keyboard', async ({ vaultPage: page }) => {
+    await expect(bar(page)).toBeVisible()
+    const keyboard = (height: number) =>
+      page.evaluate((h) => {
+        const vv = window.visualViewport!
+        Object.defineProperty(vv, 'height', { value: window.innerHeight - h, configurable: true })
+        vv.dispatchEvent(new Event('resize'))
+      }, height)
+    await keyboard(350)
+    await expect(bar(page)).toHaveCount(0)
+    await keyboard(0)
+    await expect(bar(page)).toBeVisible()
+  })
+})
+
+test.describe('42 — Tablet held upright', () => {
+  test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true })
+
+  test('42.6 Leaves the buttons for selected files clear', async ({ vaultPage: page }) => {
+    await navigateTo(page, 'files')
+    await page.locator('[data-fb-item]').first().tap()
+    const clear = page.getByRole('button', { name: 'Clear selection' })
+    await expect(clear).toBeVisible()
+    await expect(bar(page)).toBeVisible()
+    const selection = (await clear.locator('..').boundingBox())!
+    expect(selection.y + selection.height).toBeLessThan((await bar(page).boundingBox())!.y)
+    await clear.tap()
+    await expect(clear).toHaveCount(0)
+  })
+})
+
+test.describe('42 — Phone on its side', () => {
+  const PHONE = { width: 851, height: 393 }
+  const UNFOLDED = { width: 884, height: 820 }
+  test.use({ viewport: PHONE, hasTouch: true, isMobile: true })
+
+  test('42.7 Has the +; unfolded to a tablet’s size it has the bar', async ({
+    vaultPage: page,
+  }) => {
+    const plus = page.getByRole('button', { name: 'Capture', exact: true })
+    await expect(plus).toBeVisible()
+    await expect(bar(page)).toHaveCount(0)
+    await page.setViewportSize(UNFOLDED)
+    await expect(bar(page)).toBeVisible()
+    await expect(plus).toHaveCount(0)
+
+    // Folded again half way through a sentence: the sheet and its text stay.
+    await button(page, 'Mentis').tap()
+    const field = page
+      .getByRole('dialog', { name: 'Mentis' })
+      .getByRole('textbox', { name: 'Capture' })
+    await field.fill('Water the')
+    await page.setViewportSize(PHONE)
+    await expect.poll(() => page.evaluate(() => window.screen.height)).toBe(PHONE.height)
+    await expect(field).toHaveValue('Water the')
+    await page.keyboard.press('Escape')
+    await expect(plus).toBeVisible()
+    await expect(bar(page)).toHaveCount(0)
+  })
 })
 
 test.describe('42 — Small tablet held upright', () => {

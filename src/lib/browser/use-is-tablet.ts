@@ -1,7 +1,10 @@
 import { useMediaQuery } from './use-media-query'
 
-/** The short side of the smallest tablets; phones are narrower. */
-const TABLET_MIN_SIDE = 600
+/**
+ * Touch, and a screen (not a window) at least 600px on its short side, which
+ * phones are not. A query, so a foldable opening or closing is noticed.
+ */
+const TABLET = '(pointer: coarse) and (min-device-width: 600px) and (min-device-height: 600px)'
 
 /**
  * Whether this is a tablet: worked by touch, on a screen larger than a phone's.
@@ -9,6 +12,5 @@ const TABLET_MIN_SIDE = 600
  * (`breakpoints.ts`): a small tablet held upright has the phone's.
  */
 export function useIsTablet(): boolean {
-  const touch = useMediaQuery('(pointer: coarse)')
-  return touch && Math.min(window.screen.width, window.screen.height) >= TABLET_MIN_SIDE
+  return useMediaQuery(TABLET)
 }

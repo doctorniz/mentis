@@ -4,6 +4,7 @@ import { views } from '@/core/registries'
 import { useIsTablet } from '@/lib/browser/use-is-tablet'
 import { useEditorStore } from '@/stores/editor'
 import { useUiStore } from '@/stores/ui'
+import type { TabletSheet } from './tablet-bar'
 
 const CaptureSheet = lazy(() => import('./capture-sheet'))
 const TabletBar = lazy(() => import('./tablet-bar'))
@@ -23,14 +24,15 @@ export function CaptureFab() {
     (s) => s.tabs.find((t) => t.id === s.activeTabId)?.type === 'canvas',
   )
   const isTablet = useIsTablet()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState<'capture' | TabletSheet | null>(null)
 
   const hidden = (viewId !== undefined && HIDDEN_IN.has(viewId)) || (onCanvas && viewId === 'vault')
 
-  if (isTablet) {
+  // What is open stays open, with its text, when a keyboard is attached or taken off.
+  if (open ? open !== 'capture' : isTablet) {
     return (
       <Suspense fallback={null}>
-        <TabletBar hidden={hidden} />
+        <TabletBar hidden={hidden} sheet={open} onSheet={setOpen} />
       </Suspense>
     )
   }
@@ -40,7 +42,7 @@ export function CaptureFab() {
       {!hidden && !open && (
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={() => setOpen('capture')}
           aria-label="Capture"
           title="Capture"
           className="bg-accent text-accent-fg hover:bg-accent/90 fixed right-6 bottom-6 z-40 flex size-12 items-center justify-center rounded-full shadow-lg transition-colors"
@@ -50,7 +52,7 @@ export function CaptureFab() {
       )}
       {open && (
         <Suspense fallback={null}>
-          <CaptureSheet onClose={() => setOpen(false)} />
+          <CaptureSheet onClose={() => setOpen(null)} />
         </Suspense>
       )}
     </>
