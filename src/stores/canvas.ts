@@ -18,6 +18,8 @@ interface CanvasState {
 
   /* File state */
   hasUnsavedChanges: boolean
+  /** Counts edits, so a save can tell whether one was made while it was writing. */
+  edits: number
 
   /* Undo */
   canUndo: boolean
@@ -54,6 +56,7 @@ export const useCanvasStore = create<CanvasState>()(
     viewport: { ...DEFAULT_VIEWPORT },
 
     hasUnsavedChanges: false,
+    edits: 0,
 
     canUndo: false,
     canRedo: false,
@@ -111,6 +114,7 @@ export const useCanvasStore = create<CanvasState>()(
     markDirty: () =>
       set((s) => {
         s.hasUnsavedChanges = true
+        s.edits++
       }),
 
     markSaved: () =>

@@ -160,3 +160,86 @@ describe('sync keeps the losing side of a conflict', () => {
     expect(dec(local.get('note.md')!)).toBe('local edit')
   })
 })
+
+describe('a file open in an editor when sync pulls it', () => {
+  const newer = '2026-10-02T00:00:00.000Z'
+
+  beforeEach(async () => {
+    manifest.clear()
+    manifest.set('note.md', {
+      path: 'note.md',
+      localHash: await hashBytes(enc('base')),
+      remoteHash: 'r-base',
+      lastSyncedAt: '2026-10-01T00:00:00.000Z',
+    })
+  })
+
+  function setup() {
+    const local = new Map([['note.md', enc('base')]])
+    const remote = new Map([['note.md', enc('remote edit')]])
+    const provider = fakeDropbox(remote, remoteEntry('note.md', 'r-new', newer))
+    const fs = memoryFs(local)
+    const mgr = new SyncManager(provider, fs, 'v')
+    const conflict = vi.fn()
+    const pulled = vi.fn()
+    mgr.onConflict(conflict)
+    mgr.onPulled((path, data) => pulled(path, dec(data)))
+    return { local, remote, provider, fs, mgr, conflict, pulled }
+  }
+
+  it('tells the editor what was pulled', async () => {
+    const { local, mgr, conflict, pulled } = setup()
+    await mgr.pull()
+    expect(dec(local.get('note.md')!)).toBe('remote edit')
+    expect(pulled.mock.calls).toEqual([['note.md', 'remote edit']])
+    expect(conflict).not.toHaveBeenCalled()
+  })
+
+  it('unsaved edits: the pulled version goes to a conflict copy, the file waits for them', async () => {
+    const { local, mgr, conflict, pulled } = setup()
+    mgr.onCheckUnsaved((path) => path === 'note.md')
+    await mgr.pull()
+    const copy = conflict.mock.calls[0][0].copyPath as string
+    expect(dec(local.get('note.md')!)).toBe('base')
+    expect(dec(local.get(copy)!)).toBe('remote edit')
+    expect(pulled).not.toHaveBeenCalled()
+    // Still to send, even if the editor never writes.
+    expect(manifest.get('note.md')!.localHash).toBe('')
+  })
+
+  it('an edit begun while the pulled file is written keeps both', async () => {
+    const { local, mgr, conflict, pulled } = setup()
+    let checks = 0
+    mgr.onCheckUnsaved(() => ++checks > 1)
+    await mgr.pull()
+    const copy = conflict.mock.calls[0][0].copyPath as string
+    expect(dec(local.get(copy)!)).toBe('remote edit')
+    expect(pulled).not.toHaveBeenCalled()
+  })
+
+  it('an edit saved over the pulled file as it is written keeps both', async () => {
+    const { local, fs, mgr, conflict, pulled } = setup()
+    const write = fs.writeFile
+    fs.writeFile = async (p, d) => {
+      await write(p, d)
+      if (p === 'note.md') local.set(p, enc('typed meanwhile'))
+    }
+    await mgr.pull()
+    const copy = conflict.mock.calls[0][0].copyPath as string
+    expect(dec(local.get('note.md')!)).toBe('typed meanwhile')
+    expect(dec(local.get(copy)!)).toBe('remote edit')
+    expect(pulled).not.toHaveBeenCalled()
+  })
+
+  it('an edit saved during the download goes to a conflict copy', async () => {
+    const { local, remote, provider, mgr, conflict } = setup()
+    provider.download = async (p) => {
+      local.set('note.md', enc('typed meanwhile'))
+      return remote.get(p)!
+    }
+    await mgr.pull()
+    const copy = conflict.mock.calls[0][0].copyPath as string
+    expect(dec(local.get('note.md')!)).toBe('remote edit')
+    expect(dec(local.get(copy)!)).toBe('typed meanwhile')
+  })
+})

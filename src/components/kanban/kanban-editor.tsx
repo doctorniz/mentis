@@ -66,13 +66,15 @@ export function KanbanEditor({
 
   // Auto-save
   const save = useCallback(async () => {
+    // Saved: leaving must not write this board again over what sync brought in.
+    saveTimerRef.current = null
     const b = boardRef.current
     if (!b) return
     try {
       const raw = serializeKanban(b, frontmatterRef.current)
       await vaultFs.writeTextFile(pathRef.current, raw)
       await reindexFilePath(vaultFs, pathRef.current)
-      updateTab(tabId, { isDirty: false })
+      if (!saveTimerRef.current) updateTab(tabId, { isDirty: false })
       onPersisted()
     } catch (e) {
       console.error('Failed to save kanban', e)

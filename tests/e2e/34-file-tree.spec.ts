@@ -70,7 +70,9 @@ test.describe('34 — File tree', () => {
   })
 
   // Sync keeps an unedited tutorial on its device, so reading one must not count as editing.
-  test('34.3 Every tutorial, opened and closed, keeps its text', async ({ vaultPage: page }) => {
+  test('34.3 Every tutorial keeps its text when read, and when saved', async ({
+    vaultPage: page,
+  }) => {
     test.setTimeout(120_000)
     const dir = 'src/lib/vault/tutorials'
     const [first, ...rest] = readdirSync(dir).sort()
@@ -82,9 +84,27 @@ test.describe('34 — File tree', () => {
       await expect(page.locator('.tiptap').first()).toContainText(/\w/)
     }
     await page.keyboard.press('Control+5')
+    await page.waitForTimeout(500)
+    const source = (name: string) => readFileSync(`${dir}/${name}`, 'utf8').replace(/\r\n/g, '\n')
+    for (const name of [first!, ...rest]) {
+      expect(await readVaultFile(page, `Tutorials/${name}`), name).toBe(source(name))
+    }
+
+    // A letter typed and deleted has the editor write the note.
+    for (const name of [first!, ...rest]) {
+      await openVaultFile(page, `Tutorials/${name}`)
+      await expect(page.locator('input[aria-label="Note title"]')).toHaveValue(
+        name.replace(/\.md$/, ''),
+      )
+      await expect(page.locator('.tiptap').first()).toContainText(/\w/)
+      await page.locator('.tiptap').first().focus()
+      await page.keyboard.type('x')
+      await page.keyboard.press('Backspace')
+    }
+    await page.keyboard.press('Control+5')
 
     for (const name of [first!, ...rest]) {
-      const text = readFileSync(`${dir}/${name}`, 'utf8').replace(/\r\n/g, '\n')
+      const text = source(name)
       await expect
         .poll(() => readVaultFile(page, `Tutorials/${name}`))
         .toMatch(/^---\nmodified: [^\n]*\n---\n/)

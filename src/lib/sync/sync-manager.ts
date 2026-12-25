@@ -52,12 +52,21 @@ interface DrawingConflict {
  */
 export type DeleteConfirmer = (counts: { deletes: number; tracked: number }) => Promise<boolean>
 
+/** Told of each file sync wrote here, so an open editor can show it. */
+export type PulledListener = (path: string, data: Uint8Array) => void
+
 export class SyncManager {
   private state: SyncState
   private pollTimer: ReturnType<typeof setInterval> | null = null
   private listeners = new Set<SyncStatusListener>()
   private conflictListeners = new Set<SyncConflictListener>()
   private confirmDeletes: DeleteConfirmer | null = null
+  private pulledListener: PulledListener | null = null
+  private hasUnsavedEdits: (path: string) => boolean = () => false
+  /** Drawing files pulled in this run: told together at its end, when the drawing is whole. */
+  private pulledDrawings = new Map<string, Uint8Array>()
+  /** Drawings whose remote version was copied in this run, by path and by asset id. */
+  private remoteDrawingsKept = new Set<string>()
   /** The full sync or pull in progress; a poll tick during it is skipped. */
   private inFlight: Promise<void> | null = null
   /** The remote trash is emptied of old days once per manager (per launch). */
@@ -104,6 +113,60 @@ export class SyncManager {
     this.confirmDeletes = confirmer
   }
 
+  onPulled(listener: PulledListener): void {
+    this.pulledListener = listener
+  }
+
+  /** How to tell whether an open editor holds edits it has not written yet. */
+  onCheckUnsaved(check: (path: string) => boolean): void {
+    this.hasUnsavedEdits = check
+  }
+
+  /**
+   * Which of these drawings an open editor holds unsaved strokes for, by path and by
+   * asset id. It writes every layer back, so all of the drawing's files count.
+   */
+  private async unsavedDrawings(paths: Iterable<string>): Promise<(path: string) => boolean> {
+    const unsaved = new Set<string>()
+    for (const path of paths) {
+      if (!isCanvasPath(path) || !this.hasUnsavedEdits(path)) continue
+      unsaved.add(path)
+      const refs = canvasRefs(await this.fs.readFile(path).catch(() => new Uint8Array()))
+      if (refs) unsaved.add(refs.assetId)
+    }
+    return (path) => unsaved.has(drawingAssetOf(path) ?? path)
+  }
+
+  /**
+   * The end of a run, also one that failed: announce the drawings it pulled. One drawn on
+   * meanwhile is about to be written back over them, so what was pulled is copied first.
+   */
+  private async finishDrawings(): Promise<void> {
+    const pulled = new Map(this.pulledDrawings)
+    this.pulledDrawings.clear()
+    if (pulled.size === 0) return
+    try {
+      const tracked = (await this.state.getAllEntries()).map((e) => e.path)
+      const all = new Set([...tracked, ...pulled.keys()])
+      const isUnsaved = await this.unsavedDrawings(all)
+      const drawnOn: DrawingConflict[] = []
+      for (const [path, data] of pulled) {
+        if (this.remoteDrawingsKept.has(drawingAssetOf(path) ?? path)) continue
+        if (isUnsaved(path) || (await this.currentLocalHash(path)) !== (await hashBytes(data))) {
+          drawnOn.push({ path, winner: 'local' })
+        }
+      }
+      await this.keepLosingDrawings(drawnOn, all, pulled)
+      for (const { path } of drawnOn) {
+        // An older format, all in its one file.
+        if (!isCanvasPath(path) || this.announcedConflicts.has(path)) continue
+        await this.keepCopy(path, pulled.get(path)!, 'local')
+      }
+    } finally {
+      for (const [path, data] of pulled) this.pulledListener?.(path, data)
+    }
+  }
+
   private setStatus(status: SyncStatus, message?: string) {
     this._status = status
     for (const fn of this.listeners) fn(status, message)
@@ -134,6 +197,7 @@ export class SyncManager {
   private async runFullSync(): Promise<void> {
     this.setStatus('syncing', 'Starting full sync…')
     this.announcedConflicts.clear()
+    this.remoteDrawingsKept.clear()
     try {
       await this.provider.prepareRemoteRoot?.()
 
@@ -200,6 +264,7 @@ export class SyncManager {
       this.setStatus('syncing', 'Syncing…')
 
       // Conflicting drawings are copied whole before any of their files moves.
+      const isUnsaved = await this.unsavedDrawings(remoteMap.keys())
       const drawingConflicts: DrawingConflict[] = []
       for (const path of locallyChanged) {
         const remote = remoteMap.get(path)
@@ -217,7 +282,14 @@ export class SyncManager {
           remoteModifiedAt: remote.modifiedAt,
           manifestEntry,
         })
-        if (decision.isTrueConflict) drawingConflicts.push({ path, winner: decision.winner })
+        if (decision.isTrueConflict) {
+          drawingConflicts.push({ path, winner: isUnsaved(path) ? 'local' : decision.winner })
+        }
+      }
+      for (const [path, remote] of remoteMap) {
+        const entry = manifestMap.get(path)
+        if (!entry || entry.remoteHash === remote.hash || locallyChanged.has(path)) continue
+        if (isUnsaved(path)) drawingConflicts.push({ path, winner: 'local' })
       }
       await this.keepLosingDrawings(drawingConflicts, [...remoteMap.keys(), ...locallyChanged])
 
@@ -293,6 +365,7 @@ export class SyncManager {
       }
 
       for (const path of forget) await this.state.removeEntry(path)
+      await this.finishDrawings()
 
       if (result.cursor) {
         await this.state.setCursor(result.cursor)
@@ -305,6 +378,7 @@ export class SyncManager {
       }
       this.setStatus('idle')
     } catch (err) {
+      await this.finishDrawings().catch(() => {})
       this.setStatus('error', err instanceof Error ? err.message : String(err))
       throw err
     }
@@ -381,6 +455,7 @@ export class SyncManager {
   private async runPull(): Promise<void> {
     this.setStatus('syncing', 'Pulling remote changes…')
     this.announcedConflicts.clear()
+    this.remoteDrawingsKept.clear()
     try {
       const cursor = await this.state.getCursor()
 
@@ -396,6 +471,7 @@ export class SyncManager {
           page = await this.provider.listChanges(page.cursor)
         }
         await this.applyRemoteChanges(changes)
+        await this.finishDrawings()
         await this.state.setCursor(page.cursor)
       } else {
         // Fallback: full listing comparison (no delta cursor yet)
@@ -406,6 +482,7 @@ export class SyncManager {
       await this.state.setLastSyncTimestamp(new Date().toISOString())
       this.setStatus('idle')
     } catch (err) {
+      await this.finishDrawings().catch(() => {})
       this.setStatus('error', err instanceof Error ? err.message : String(err))
       throw err
     }
@@ -439,6 +516,7 @@ export class SyncManager {
     this.setStatus('syncing', 'Pulling remote changes…')
 
     // Conflicting drawings are copied whole before any of their files moves.
+    const isUnsaved = await this.unsavedDrawings(tracked.map((e) => e.path))
     const drawingConflicts: DrawingConflict[] = []
     for (const remote of updates) {
       if (!isDrawingPath(remote.path)) continue
@@ -459,8 +537,10 @@ export class SyncManager {
       if (decision.isTrueConflict) {
         drawingConflicts.push({
           path: remote.path,
-          winner: decision.action === 'pull' ? 'remote' : 'local',
+          winner: decision.action === 'pull' && !isUnsaved(remote.path) ? 'remote' : 'local',
         })
+      } else if (decision.action === 'pull' && isUnsaved(remote.path)) {
+        drawingConflicts.push({ path: remote.path, winner: 'local' })
       }
     }
     await this.keepLosingDrawings(drawingConflicts, [
@@ -572,6 +652,14 @@ export class SyncManager {
     if (this.announcedConflicts.has(path)) return
     const loser =
       winner === 'remote' ? await this.fs.readFile(path) : await this.provider.download(path)
+    await this.keepCopy(path, loser, winner)
+  }
+
+  private async keepCopy(
+    path: string,
+    loser: Uint8Array,
+    winner: 'local' | 'remote',
+  ): Promise<void> {
     const copyPath = await uniqueVaultPath(
       this.fs,
       conflictCopyPath(path, new Date(), fileTypes.matchedSuffix(path)),
@@ -590,11 +678,12 @@ export class SyncManager {
    * A layer file's drawing is found among `canvases` by its asset id. Paths
    * handled here are marked announced, so no per-file copy is made of them;
    * a drawing that cannot be copied this way (an older format) is left to the
-   * per-file copies.
+   * per-file copies. `pulled` holds remote files already downloaded.
    */
   private async keepLosingDrawings(
     conflicts: DrawingConflict[],
     canvases: Iterable<string>,
+    pulled?: Map<string, Uint8Array>,
   ): Promise<void> {
     if (conflicts.length === 0) return
     const readLocal = async (path: string) => {
@@ -606,7 +695,7 @@ export class SyncManager {
     }
     const readRemote = async (path: string) => {
       try {
-        return await this.provider.download(path)
+        return pulled?.get(path) ?? (await this.provider.download(path))
       } catch {
         return null
       }
@@ -651,9 +740,15 @@ export class SyncManager {
       for (const [path, data] of files) {
         await this.ensureLocalDirs(path)
         await this.fs.writeFile(path, data)
-        await this.pushFileInternal(path)
       }
+      // Sent once it is whole here, so losing the connection cannot leave part of it.
+      for (const path of files.keys()) await this.pushFileInternal(path)
       for (const path of [canvasPath, ...paths]) this.announcedConflicts.add(path)
+      if (winner === 'local') {
+        this.remoteDrawingsKept.add(canvasPath)
+        const refs = canvasRefs((await readLocal(canvasPath)) ?? new Uint8Array())
+        if (refs) this.remoteDrawingsKept.add(refs.assetId)
+      }
       for (const fn of this.conflictListeners) fn({ path: canvasPath, winner, copyPath })
     }
   }
@@ -669,17 +764,43 @@ export class SyncManager {
   }
 
   private async pullFile(path: string, remote: RemoteFileEntry): Promise<void> {
+    const before = await this.currentLocalHash(path)
     const data = await this.provider.download(path)
     const localHash = await hashBytes(data)
+    const drawing = isDrawingPath(path)
+
+    if (!drawing && this.hasUnsavedEdits(path)) {
+      // Its editor is about to write: that version stays, this one goes beside it. No
+      // hash matches '', so the file counts as changed here until it has been sent.
+      await this.keepCopy(path, data, 'local')
+      await this.state.setEntry({
+        path,
+        localHash: '',
+        remoteHash: remote.hash,
+        lastSyncedAt: new Date().toISOString(),
+      })
+      return
+    }
+    // Saved here during the download, after the caller decided to pull.
+    const now = await this.currentLocalHash(path)
+    if (!drawing && now !== null && now !== before && now !== localHash) {
+      await this.keepCopy(path, await this.fs.readFile(path), 'remote')
+    }
 
     await this.ensureLocalDirs(path)
     await this.fs.writeFile(path, data)
+    // Typed while it was being written: the editor has written over it, or will.
+    const written = drawing ? localHash : await this.currentLocalHash(path)
+    const typed = !drawing && (written !== localHash || this.hasUnsavedEdits(path))
+    if (drawing) this.pulledDrawings.set(path, data)
+    else if (!typed) this.pulledListener?.(path, data)
     await this.state.setEntry({
       path,
       localHash,
       remoteHash: remote.hash,
       lastSyncedAt: new Date().toISOString(),
     })
+    if (typed) await this.keepCopy(path, data, 'local')
   }
 
   // --------------- Conflict resolution ---------------

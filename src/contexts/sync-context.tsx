@@ -15,6 +15,8 @@ import type { FileSystemAdapter } from '@/lib/fs/types'
 import type { VaultSyncConfig } from '@/types/vault'
 import { toast } from '@/stores/toast'
 import { SYNC_SIGNED_IN_EVENT } from '@/lib/sync/oauth-session'
+import { announceNoteWritten } from '@/lib/notes/note-written'
+import { hasUnsavedEdits } from '@/lib/notes/unsaved-edits'
 import { readableRemotePath } from '@/lib/sync/remote-path'
 
 const ConfirmDialog = lazy(() =>
@@ -117,6 +119,15 @@ export function SyncProvider({
           const name = path.split('/').pop() ?? path
           const copy = copyPath.split('/').pop() ?? copyPath
           toast.info(`Sync conflict: ${name}. The other version is in ${copy}.`)
+        })
+
+        mgr.onCheckUnsaved(hasUnsavedEdits)
+        mgr.onPulled((path, data) => {
+          if (cancelled) return
+          announceNoteWritten(
+            path,
+            path.endsWith('.md') ? new TextDecoder().decode(data) : undefined,
+          )
         })
 
         mgr.onConfirmDeletes(

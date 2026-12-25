@@ -8,10 +8,7 @@ import { useAutoSave } from '@/hooks/use-auto-save'
 import { CanvasEngine } from '@/lib/canvas/engine'
 import { pendingCanvasSaves } from '@/lib/canvas/pending-saves'
 import { hasSelectionClipboard, computePasteRect } from '@/lib/canvas/selection'
-import {
-  captureSelectionMoveStart,
-  commitSelectionMove,
-} from '@/components/canvas/selection-ops'
+import { captureSelectionMoveStart, commitSelectionMove } from '@/components/canvas/selection-ops'
 import { readCanvasFile, writeCanvasFile } from '@/lib/canvas/canvas-file-io'
 import { toast } from '@/stores/toast'
 import { CanvasViewport } from '@/components/canvas/canvas-viewport'
@@ -346,9 +343,11 @@ export function CanvasEditor({ tabId, path, onRename, onPersisted }: CanvasEdito
     // skip this tick — the canvas stays dirty, so the next interval (or
     // the unmount flush, which cancels the move first) picks it up.
     if (engine.selectionTool.isMoving) return
+    const { edits } = useCanvasStore.getState()
     try {
       await writeCanvasFile(engine, vaultFs, pathRef.current)
-      useCanvasStore.getState().markSaved()
+      // Drawn on meanwhile: still unsaved.
+      if (useCanvasStore.getState().edits === edits) useCanvasStore.getState().markSaved()
       useEditorStore.getState().updateTab(tabId, { isDirty: false })
       onPersisted?.()
     } catch (err) {

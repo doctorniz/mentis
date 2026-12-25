@@ -89,9 +89,11 @@ export default function SlidesFileEditor({
   const handleSave = useCallback(async () => {
     const view = viewRef.current
     if (!view) return
+    const { doc } = view.state
     try {
-      await vaultFs.writeTextFile(pathRef.current, view.state.doc.toString())
-      markDirty(tabId, false)
+      await vaultFs.writeTextFile(pathRef.current, doc.toString())
+      // Typed meanwhile: still unsaved.
+      if (view.state.doc === doc) markDirty(tabId, false)
       void reindexFilePath(vaultFs, pathRef.current)
       notifySaved()
     } catch (e) {

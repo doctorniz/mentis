@@ -208,14 +208,17 @@ function MindmapEditorInner({ path, tabId, initialFile, onRename, onPersisted }:
   const viewportRef = useRef<MindmapFile['viewport']>(initialFile.viewport)
   const pathRef = useRef(path)
   pathRef.current = path
+  const editsRef = useRef(0)
 
   function markDirty() {
+    editsRef.current++
     setIsDirty(true)
     useEditorStore.getState().markDirty(tabId, true)
   }
 
   const saveToVault = useCallback(async () => {
     if (!isDirty) return
+    const edits = editsRef.current
     try {
       const file: MindmapFile = {
         version: 1,
@@ -224,8 +227,11 @@ function MindmapEditorInner({ path, tabId, initialFile, onRename, onPersisted }:
         viewport: viewportRef.current,
       }
       await vaultFs.writeTextFile(pathRef.current, serializeMindmap(file))
-      setIsDirty(false)
-      useEditorStore.getState().markDirty(tabId, false)
+      // Edited meanwhile: still unsaved.
+      if (editsRef.current === edits) {
+        setIsDirty(false)
+        useEditorStore.getState().markDirty(tabId, false)
+      }
       onPersisted?.()
     } catch (e) {
       console.error('Mindmap save failed', e)

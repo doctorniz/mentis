@@ -15,12 +15,12 @@ device (IndexedDB), never in the vault. Code: `src/lib/sync/`.
    `files.metadata.read`, `files.metadata.write`.
 3. **Redirect URIs** — register every one you use:
 
-   | Where you sign in   | Redirect URI                                               |
-   | ------------------- | ---------------------------------------------------------- |
-   | Web, local dev      | `http://localhost:3000/auth/dropbox` (match your dev port) |
-   | Web, deployed       | `https://your-domain.example/auth/dropbox`                 |
-   | Desktop             | `http://127.0.0.1:53682/auth/dropbox`                      |
-   | Android             | `https://mentis.ink/auth/dropbox`                          |
+   | Where you sign in | Redirect URI                                               |
+   | ----------------- | ---------------------------------------------------------- |
+   | Web, local dev    | `http://localhost:3000/auth/dropbox` (match your dev port) |
+   | Web, deployed     | `https://your-domain.example/auth/dropbox`                 |
+   | Desktop           | `http://127.0.0.1:53682/auth/dropbox`                      |
+   | Android           | `https://mentis.ink/auth/dropbox`                          |
 
 4. Put the app key in `.env.local` (read at **build** time, so restart
    `pnpm dev` or rebuild):
@@ -94,6 +94,16 @@ no record of — after Disconnect, or a second device using the same folder —
 is compared by content: the same, it is just recorded; different, this
 device's version stays and Dropbox's is kept as a conflict copy.
 
+## A file that is open here
+
+A file Dropbox changed is shown in its open editor as soon as it is written
+here, and an editor writes its file only when it holds edits of its own, so
+closing one never puts an older version back. If the editor has edits it has
+not saved yet, or saves while the file is being brought in, both versions stay:
+one in the file, the other in a conflict copy (`SyncManager.pullFile`,
+`lib/notes/unsaved-edits.ts`, `tests/sync-conflict-copies.test.ts`,
+`tests/e2e/41-written-elsewhere.spec.ts`).
+
 ## Conflicting drawings
 
 A drawing is its `.canvas` file plus one PNG per layer under
@@ -101,12 +111,18 @@ A drawing is its `.canvas` file plus one PNG per layer under
 sides changed any of a drawing's files, the losing side is saved whole before
 any of them is transferred: `Drawing (conflict <date>).canvas` with a new
 asset id, and every layer PNG copied under that id. One toast per drawing; no
-per-layer copies, which the orphan reaper would delete. Older canvases (pixels
+per-layer copies, which the orphan reaper would delete. An open drawing writes
+all its layers back when it saves, so one with unsaved strokes, or drawn on
+while its files are being brought in, counts as changed whichever of its files
+Dropbox changed, and the copy is Dropbox's version. Older canvases (pixels
 beside the file, no asset id) get the ordinary per-file copy
 (`lib/sync/canvas-conflict.ts`, `tests/sync-canvas-conflict.test.ts`).
 
 ## Known gaps
 
+- An edit saved here replaces Dropbox's file without looking at it first, so
+  one saved on another device since the last check (every 30 seconds) is lost
+  without a conflict copy. Dropbox keeps it in the file's version history.
 - Nothing lists past conflicts; look for `(conflict …)` files
   (`LAUNCH_DEFERRALS.md`, S7).
 - Dropbox only; Marrow Sync (end-to-end encrypted) is on the roadmap.

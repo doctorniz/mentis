@@ -13,6 +13,7 @@ import {
 } from '@/lib/browser/image-edit-pipeline'
 import { VaultImageView } from '@/components/notes/vault-image-view'
 import { evictImageThumbnail } from '@/lib/file-browser/image-thumbnail'
+import { adjustedImages } from '@/lib/notes/unsaved-edits'
 import { cn } from '@/utils/cn'
 import { toast } from '@/stores/toast'
 
@@ -234,6 +235,13 @@ export function ImageEditorView({
     setOpts(defaultImageEditOpts())
   }, [])
 
+  const dirty = hasImageEdits(opts)
+  useEffect(() => {
+    if (!dirty) return
+    adjustedImages.add(path)
+    return () => void adjustedImages.delete(path)
+  }, [dirty, path])
+
   if (!isRasterImagePath(path)) {
     return (
       <VaultImageView
@@ -256,8 +264,6 @@ export function ImageEditorView({
       </div>
     )
   }
-
-  const dirty = hasImageEdits(opts)
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
