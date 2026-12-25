@@ -67,6 +67,15 @@ export class SyncManager {
   private pulledDrawings = new Map<string, Uint8Array>()
   /** Drawings whose remote version was copied in this run, by path and by asset id. */
   private remoteDrawingsKept = new Set<string>()
+  /** Which side stays for the files of each drawing copied in this run: the same for all. */
+  private drawingWinners = new Map<string, 'local' | 'remote'>()
+  /**
+   * Files Dropbox would not take, because another device had changed them since this one
+   * last saw them. The next run settles them.
+   */
+  private refused = new Set<string>()
+  /** The last send of each file still under way: one at a time, each onto the one before. */
+  private sending = new Map<string, Promise<boolean>>()
   /** The full sync or pull in progress; a poll tick during it is skipped. */
   private inFlight: Promise<void> | null = null
   /** The remote trash is emptied of old days once per manager (per launch). */
@@ -198,6 +207,8 @@ export class SyncManager {
     this.setStatus('syncing', 'Starting full sync…')
     this.announcedConflicts.clear()
     this.remoteDrawingsKept.clear()
+    this.drawingWinners.clear()
+    const refused = this.takeRefused()
     try {
       await this.provider.prepareRemoteRoot?.()
 
@@ -308,6 +319,7 @@ export class SyncManager {
             localChanges,
             remote,
             manifestMap.get(path),
+            refused,
           )
           if (winner === 'remote') {
             await this.pullFile(path, remote)
@@ -316,7 +328,7 @@ export class SyncManager {
         } else if (!manifestMap.has(path) && (await this.isUntouchedTutorial(path))) {
           continue
         }
-        await this.pushFileInternal(path)
+        await this.pushFileInternal(path, remote ?? null)
       }
 
       // Pull remote files that are new or newer
@@ -330,7 +342,13 @@ export class SyncManager {
         } else if (manifestEntry.remoteHash !== remote.hash) {
           // Remote changed since last sync
           if (locallyChanged.has(path)) {
-            const winner = await this.resolveConflict(path, localChanges, remote, manifestEntry)
+            const winner = await this.resolveConflict(
+              path,
+              localChanges,
+              remote,
+              manifestEntry,
+              refused,
+            )
             if (winner === 'remote') {
               await this.pullFile(path, remote)
             }
@@ -357,7 +375,7 @@ export class SyncManager {
       // Deleted remotely: trash the local file, or (kept) upload it again.
       for (const path of trashLocal) {
         if (keep) {
-          await this.pushFileInternal(path)
+          await this.pushFileInternal(path, null)
         } else {
           await moveToLocalTrash(this.fs, path)
           await this.state.removeEntry(path)
@@ -378,6 +396,7 @@ export class SyncManager {
       }
       this.setStatus('idle')
     } catch (err) {
+      for (const path of refused) this.refused.add(path)
       await this.finishDrawings().catch(() => {})
       this.setStatus('error', err instanceof Error ? err.message : String(err))
       throw err
@@ -391,27 +410,82 @@ export class SyncManager {
     if ((await this.isUntouchedTutorial(path)) && !(await this.state.getEntry(path))) return
     this.setStatus('syncing', `Pushing ${path}…`)
     try {
-      await this.pushFileInternal(path)
-      this.setStatus('idle')
+      if (await this.pushFileInternal(path)) {
+        this.setStatus('idle')
+        return
+      }
     } catch (err) {
       this.setStatus('error', err instanceof Error ? err.message : String(err))
       throw err
     }
+    // Changed by another device: bring that in now. A run already under way may have
+    // looked at Dropbox before the change.
+    await this.inFlight?.catch(() => {})
+    if (this.refused.has(path)) await this.pull()
   }
 
-  private async pushFileInternal(path: string): Promise<void> {
+  /**
+   * Send a file in place of the remote version `onto` (null: there is none), or of the
+   * one last synced when not given. False when the remote has moved on from that: it is
+   * left as it is, and the file waits in `refused`.
+   */
+  private async pushFileInternal(path: string, onto?: RemoteFileEntry | null): Promise<boolean> {
+    const before = this.sending.get(path)
+    const sent = (async () => {
+      await before?.catch(() => {})
+      return this.send(path, onto)
+    })()
+    this.sending.set(path, sent)
+    try {
+      return await sent
+    } finally {
+      if (this.sending.get(path) === sent) this.sending.delete(path)
+    }
+  }
+
+  private async send(path: string, onto?: RemoteFileEntry | null): Promise<boolean> {
+    // The version before the contents: read after them, it could be one brought in meanwhile,
+    // which these contents know nothing of and would replace.
+    const rev = onto === undefined ? await this.lastSyncedRev(path) : (onto?.rev ?? null)
     const data = await this.fs.readFile(path)
     const localHash = await hashBytes(data)
 
     await this.ensureRemoteDirs(path)
 
-    const remote = await this.provider.upload(path, data)
+    const remote = rev === undefined ? null : await this.provider.upload(path, data, rev)
+    if (!remote) {
+      this.refused.add(path)
+      return false
+    }
     await this.state.setEntry({
       path,
       localHash,
       remoteHash: remote.hash,
+      remoteRev: remote.rev,
       lastSyncedAt: new Date().toISOString(),
     })
+    return true
+  }
+
+  /** The remote version last synced: null when there is none, undefined when it is gone. */
+  private async lastSyncedRev(path: string): Promise<string | null | undefined> {
+    // Dropbox ignores case in names, so a file renamed from `todo` to `Todo` is one it has.
+    const name = path.toLowerCase()
+    const entry =
+      (await this.state.getEntry(path)) ??
+      (await this.state.getAllEntries()).find((e) => e.path.toLowerCase() === name)
+    if (!entry) return null
+    if (entry.remoteRev) return entry.remoteRev
+    const remote = await this.provider.stat(path)
+    if (!remote) return null
+    return remote.hash === entry.remoteHash ? remote.rev : undefined
+  }
+
+  /** The refused files, for a run about to look at the remote; it puts them back if it fails. */
+  private takeRefused(): Set<string> {
+    const refused = this.refused
+    this.refused = new Set()
+    return refused
   }
 
   /** Create the remote parent folders of `path`. */
@@ -456,10 +530,13 @@ export class SyncManager {
     this.setStatus('syncing', 'Pulling remote changes…')
     this.announcedConflicts.clear()
     this.remoteDrawingsKept.clear()
+    this.drawingWinners.clear()
+    let refused = new Set<string>()
     try {
       const cursor = await this.state.getCursor()
 
       if (cursor && this.provider.type === 'dropbox') {
+        refused = this.takeRefused()
         // Collect every page first, so deletes can be counted before any
         // is applied. A later page's event for a path replaces an earlier one.
         const changes = new Map<string, RemoteFileEntry | null>()
@@ -470,7 +547,12 @@ export class SyncManager {
           if (!page.hasMore) break
           page = await this.provider.listChanges(page.cursor)
         }
-        await this.applyRemoteChanges(changes)
+        for (const path of refused) {
+          if (changes.has(path)) continue
+          const remote = await this.provider.stat(path)
+          changes.set(path, remote && { ...remote, path })
+        }
+        await this.applyRemoteChanges(changes, refused)
         await this.finishDrawings()
         await this.state.setCursor(page.cursor)
       } else {
@@ -482,6 +564,7 @@ export class SyncManager {
       await this.state.setLastSyncTimestamp(new Date().toISOString())
       this.setStatus('idle')
     } catch (err) {
+      for (const path of refused) this.refused.add(path)
       await this.finishDrawings().catch(() => {})
       this.setStatus('error', err instanceof Error ? err.message : String(err))
       throw err
@@ -489,7 +572,10 @@ export class SyncManager {
   }
 
   /** `changes` maps each path to its new remote entry, or null when deleted. */
-  private async applyRemoteChanges(changes: Map<string, RemoteFileEntry | null>): Promise<void> {
+  private async applyRemoteChanges(
+    changes: Map<string, RemoteFileEntry | null>,
+    refused: Set<string>,
+  ): Promise<void> {
     const updates: RemoteFileEntry[] = []
     const deletes = new Map<string, RemoteDeleteAction>()
     for (const [path, remote] of changes) {
@@ -564,16 +650,23 @@ export class SyncManager {
         remoteModifiedAt: remote.modifiedAt,
       })
 
+      let action = decision.action
       if (decision.isTrueConflict) {
-        await this.keepLosingSide(remote.path, decision.action === 'pull' ? 'remote' : 'local')
+        const winner = this.drawingWinners.get(remote.path)
+        if (winner) action = winner === 'remote' ? 'pull' : 'push-local'
+        else if (this.savedHereLast(remote.path, refused)) action = 'push-local'
+        await this.keepLosingSide(remote.path, action === 'pull' ? 'remote' : 'local')
+      } else if (action === 'none' && refused.has(remote.path)) {
+        // Saved again there with the same contents: only the version it replaces was out of date.
+        if (localHash !== null && localHash !== manifestEntry?.localHash) action = 'push-local'
       }
 
-      if (decision.action === 'pull') {
+      if (action === 'pull') {
         await this.pullFile(remote.path, remote)
-      } else if (decision.action === 'push-local') {
+      } else if (action === 'push-local') {
         // Unpushed local edit wins — re-assert it instead of clobbering.
         // The upload also realigns the manifest.
-        await this.pushFileInternal(remote.path)
+        await this.pushFileInternal(remote.path, remote)
       }
     }
 
@@ -581,7 +674,7 @@ export class SyncManager {
       if (action === 'push-local' || (action === 'delete-local' && keep)) {
         // Local edit wins over remote delete (full sync's re-upload rule),
         // or the user chose to keep the files.
-        await this.pushFileInternal(path)
+        await this.pushFileInternal(path, null)
         continue
       }
       if (action === 'keep-local') continue
@@ -602,6 +695,7 @@ export class SyncManager {
         path,
         localHash: await hashBytes(await this.fs.readFile(path)),
         remoteHash: remote.hash,
+        remoteRev: remote.rev,
         lastSyncedAt: new Date().toISOString(),
       })
       return
@@ -612,7 +706,7 @@ export class SyncManager {
       return
     }
     await this.keepLosingSide(path, 'local')
-    await this.pushFileInternal(path)
+    await this.pushFileInternal(path, remote)
   }
 
   /**
@@ -666,7 +760,7 @@ export class SyncManager {
       fileTypes.matchedSuffix(path),
     )
     await this.fs.writeFile(copyPath, loser)
-    await this.pushFileInternal(copyPath)
+    await this.pushFileInternal(copyPath, null)
     this.announcedConflicts.add(path)
     for (const fn of this.conflictListeners) fn({ path, winner, copyPath })
   }
@@ -678,7 +772,8 @@ export class SyncManager {
    * A layer file's drawing is found among `canvases` by its asset id. Paths
    * handled here are marked announced, so no per-file copy is made of them;
    * a drawing that cannot be copied this way (an older format) is left to the
-   * per-file copies. `pulled` holds remote files already downloaded.
+   * per-file copies. `pulled` holds remote files already downloaded, at the end of a run:
+   * the rest are as they were here, should the connection be gone by then.
    */
   private async keepLosingDrawings(
     conflicts: DrawingConflict[],
@@ -697,7 +792,7 @@ export class SyncManager {
       try {
         return pulled?.get(path) ?? (await this.provider.download(path))
       } catch {
-        return null
+        return pulled ? readLocal(path) : null
       }
     }
 
@@ -742,8 +837,11 @@ export class SyncManager {
         await this.fs.writeFile(path, data)
       }
       // Sent once it is whole here, so losing the connection cannot leave part of it.
-      for (const path of files.keys()) await this.pushFileInternal(path)
-      for (const path of [canvasPath, ...paths]) this.announcedConflicts.add(path)
+      for (const path of files.keys()) await this.pushFileInternal(path, null)
+      for (const path of [canvasPath, ...paths]) {
+        this.announcedConflicts.add(path)
+        this.drawingWinners.set(path, winner)
+      }
       if (winner === 'local') {
         this.remoteDrawingsKept.add(canvasPath)
         const refs = canvasRefs((await readLocal(canvasPath)) ?? new Uint8Array())
@@ -777,6 +875,7 @@ export class SyncManager {
         path,
         localHash: '',
         remoteHash: remote.hash,
+        remoteRev: remote.rev,
         lastSyncedAt: new Date().toISOString(),
       })
       return
@@ -798,6 +897,7 @@ export class SyncManager {
       path,
       localHash,
       remoteHash: remote.hash,
+      remoteRev: remote.rev,
       lastSyncedAt: new Date().toISOString(),
     })
     if (typed) await this.keepCopy(path, data, 'local')
@@ -810,6 +910,7 @@ export class SyncManager {
     localChanges: { created: string[]; modified: string[] },
     remote: RemoteFileEntry,
     manifestEntry: SyncManifestEntry | undefined,
+    refused: Set<string>,
   ): Promise<'local' | 'remote'> {
     const decision = resolveSyncConflict({
       isLocallyChanged: localChanges.modified.includes(path) || localChanges.created.includes(path),
@@ -819,9 +920,20 @@ export class SyncManager {
     })
 
     // TRUE conflicts (both sides changed): keep the side about to be replaced.
-    if (decision.isTrueConflict) await this.keepLosingSide(path, decision.winner)
+    if (!decision.isTrueConflict) return decision.winner
+    const winner =
+      this.drawingWinners.get(path) ??
+      (this.savedHereLast(path, refused) ? 'local' : decision.winner)
+    await this.keepLosingSide(path, winner)
+    return winner
+  }
 
-    return decision.winner
+  /**
+   * Whether the file here is the later of two edits: it was being sent when the other was
+   * found. A drawing's files are left to `drawingWinners`, which is one side for all of them.
+   */
+  private savedHereLast(path: string, refused: Set<string>): boolean {
+    return refused.has(path) && !isDrawingPath(path)
   }
 
   // --------------- Polling ---------------

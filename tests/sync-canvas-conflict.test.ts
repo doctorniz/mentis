@@ -89,6 +89,7 @@ function fakeDropbox(remote: Map<string, Uint8Array>, changes?: string[]): Remot
   const entry = async (path: string): Promise<RemoteFileEntry> => ({
     path,
     hash: await dropboxContentHash(remote.get(path)!),
+    rev: await dropboxContentHash(remote.get(path)!),
     modifiedAt: new Date().toISOString(),
     isDirectory: false,
     size: remote.get(path)!.length,
@@ -111,7 +112,10 @@ function fakeDropbox(remote: Map<string, Uint8Array>, changes?: string[]): Remot
       if (!f) throw new Error(`not found ${p}`)
       return f
     },
-    upload: async (p: string, d: Uint8Array) => {
+    stat: async (p: string) => (remote.has(p) ? entry(p) : null),
+    upload: async (p: string, d: Uint8Array, rev: string | null) => {
+      const now = remote.has(p) ? await entry(p) : null
+      if (now && now.rev !== rev && now.hash !== (await dropboxContentHash(d))) return null
       remote.set(p, d)
       return entry(p)
     },
@@ -390,6 +394,29 @@ describe('conflicting drawings', () => {
 
     expect(pulled.mock.calls).toEqual([[png('l1')]])
     expect(copyOf(local)).toBe(null)
+  })
+
+  it('drawn on during a pull that then loses the connection: the copy is still whole', async () => {
+    const { local, remote } = await syncedDrawing()
+    cursor = 'cursor-1'
+    remote.set(png('l1'), enc('l1 remote'))
+    remote.set('note.md', enc('note'))
+    const provider = fakeDropbox(remote, [png('l1'), 'note.md'])
+    const download = provider.download.bind(provider)
+    let offline = false
+    provider.download = async (path) => {
+      if (path === 'note.md') offline = true
+      if (offline) throw new Error('offline')
+      return download(path)
+    }
+    const mgr = new SyncManager(provider, memoryFs(local), 'v')
+    mgr.onCheckUnsaved((path) => offline && path === 'Art/Drawing.canvas')
+
+    await expect(mgr.pull()).rejects.toThrow('offline')
+
+    const copy = copyOf(local)!
+    expect(dec(copy.layer('l1')!)).toBe('l1 remote')
+    expect(dec(copy.layer('l2')!)).toBe('l2 synced')
   })
 
   it('an older canvas with unsaved strokes keeps the pulled file as a copy', async () => {

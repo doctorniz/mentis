@@ -96,6 +96,7 @@ function fakeDropbox(
   const entry = async (path: string): Promise<RemoteFileEntry> => ({
     path,
     hash: await dropboxContentHash(remote.get(path)!),
+    rev: await dropboxContentHash(remote.get(path)!),
     modifiedAt: new Date().toISOString(),
     isDirectory: false,
     size: remote.get(path)!.length,
@@ -115,7 +116,10 @@ function fakeDropbox(
       hasMore: false,
     }),
     download: async (p: string) => remote.get(p)!,
-    upload: async (p: string, d: Uint8Array) => {
+    stat: async (p: string) => (remote.has(p) ? entry(p) : null),
+    upload: async (p: string, d: Uint8Array, rev: string | null) => {
+      const now = remote.has(p) ? await entry(p) : null
+      if (now && now.rev !== rev && now.hash !== (await dropboxContentHash(d))) return null
       remote.set(p, d)
       return entry(p)
     },
