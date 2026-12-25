@@ -47,9 +47,21 @@ function canvasLocator(page: Page) {
   return page.locator('[class*="overflow-hidden"] canvas')
 }
 
-/** Count non-transparent pixels + bounding box of the ACTIVE layer. */
-async function layerStats(page: Page): Promise<LayerStats> {
-  return page.evaluate(() => {
+/**
+ * Count non-transparent pixels + bounding box of the ACTIVE layer.
+ * Pass `keys` to press them first in the same page task, so no timer (such as
+ * the nudge's commit delay) can fire between the presses and the reading.
+ */
+async function layerStats(
+  page: Page,
+  keys: { key: string; shiftKey?: boolean }[] = [],
+): Promise<LayerStats> {
+  return page.evaluate((keys) => {
+    for (const key of keys) {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true }),
+      )
+    }
     const eng = (window as any).__mentisTest?.canvasEngine
     if (!eng?.initialized) throw new Error('canvas engine test hook not registered')
     const layer = eng.layerManager.getActiveLayer()
@@ -74,7 +86,7 @@ async function layerStats(page: Page): Promise<LayerStats> {
       }
     }
     return { px, bbox: px ? { minX, minY, maxX, maxY } : null }
-  })
+  }, keys)
 }
 
 /** Non-transparent pixel count within a rect of the active layer. */
@@ -433,12 +445,14 @@ test.describe('5.8 Selection', () => {
     await dragCanvas(page, 100, 100, 350, 350)
 
     // Burst: 3× right (1px each) + 1× Shift+Down (10px)
-    await page.keyboard.press('ArrowRight')
-    await page.keyboard.press('ArrowRight')
-    await page.keyboard.press('ArrowRight')
-    await page.keyboard.press('Shift+ArrowDown')
+    const midBurst = await layerStats(page, [
+      { key: 'ArrowRight' },
+      { key: 'ArrowRight' },
+      { key: 'ArrowRight' },
+      { key: 'ArrowDown', shiftKey: true },
+    ])
     // Mid-burst the pixels are floating (layer shows the hole)…
-    expect((await layerStats(page)).px).toBe(0)
+    expect(midBurst.px).toBe(0)
     // …and the debounced commit lands them after the pause.
     await waitForLayer(page, {
       px: before.px,
