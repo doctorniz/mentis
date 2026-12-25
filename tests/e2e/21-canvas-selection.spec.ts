@@ -775,7 +775,11 @@ test.describe('5.10 Blend modes', () => {
       ])
       hooks.points = [150, 230].flatMap((y) => [130, 190, 250, 310, 370].map((x) => [x, y]))
       /** The browser's own blending of the two layers, on `paper` if given. */
-      hooks.expected = (mode: string, opacity: number, paper?: string) => {
+      hooks.expected = (
+        mode: GlobalCompositeOperation | 'normal',
+        opacity: number,
+        paper?: string,
+      ) => {
         const group = document.createElement('canvas')
         group.width = 400
         group.height = 300
