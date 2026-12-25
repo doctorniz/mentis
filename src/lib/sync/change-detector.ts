@@ -50,6 +50,10 @@ async function walkDir(
   return files
 }
 
+/**
+ * What changed here since the last sync. A file renamed only in case is not a delete and
+ * a new file, since Dropbox has one file for both names: its manifest row takes the new name.
+ */
 export async function detectLocalChanges(
   fs: FileSystemAdapter,
   state: SyncState,
@@ -68,8 +72,10 @@ export async function detectLocalChanges(
     manifestMap.set(entry.path, entry)
   }
 
-  const created: string[] = []
+  const created = new Set<string>()
   const modified: string[] = []
+  /** Each file here by its name in lower case, and its hash. */
+  const seen = new Map<string, { path: string; hash: string }>()
   const seenPaths = new Set<string>()
 
   let fresh: FileHash[] = []
@@ -88,9 +94,10 @@ export async function detectLocalChanges(
       }
     }
     const manifestEntry = manifestMap.get(filePath)
+    seen.set(filePath.toLowerCase(), { path: filePath, hash })
 
     if (!manifestEntry) {
-      created.push(filePath)
+      created.add(filePath)
     } else if (manifestEntry.localHash !== hash) {
       modified.push(filePath)
     }
@@ -100,10 +107,19 @@ export async function detectLocalChanges(
 
   const deleted: string[] = []
   for (const entry of manifestMap.values()) {
-    if (!seenPaths.has(entry.path)) {
+    if (seenPaths.has(entry.path)) continue
+    const here = seen.get(entry.path.toLowerCase())
+    if (!here) {
       deleted.push(entry.path)
+      continue
     }
+    if (created.has(here.path)) {
+      await state.setEntry({ ...entry, path: here.path })
+      created.delete(here.path)
+      if (entry.localHash !== here.hash) modified.push(here.path)
+    }
+    await state.removeEntry(entry.path)
   }
 
-  return { created, modified, deleted }
+  return { created: [...created], modified, deleted }
 }

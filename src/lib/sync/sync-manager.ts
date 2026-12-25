@@ -3,6 +3,7 @@ import type { RemoteSyncProvider, RemoteFileEntry, SyncManifestEntry, SyncStatus
 import { SyncState } from './sync-state'
 import { detectLocalChanges, hashBytes, type HashCache } from './change-detector'
 import { buildSyncExcludeMatcher } from './excludes'
+import { foldersOf, localNames, sameName } from './local-names'
 import {
   conflictCopyPath,
   resolveSyncConflict,
@@ -227,22 +228,32 @@ export class SyncManager {
       }
 
       // Collect all remote files (excluded paths stay invisible)
+      const locallyDeleted = new Set(localChanges.deleted)
+      const nameHere = this.namesHere(
+        manifestMap.values(),
+        foldersOf([
+          ...[...manifestMap.keys()].filter((path) => !locallyDeleted.has(path)),
+          ...localChanges.created,
+        ]),
+      )
       const remoteMap = new Map<string, RemoteFileEntry>()
-      let result = await this.provider.listFiles()
-      for (const e of result.entries) {
-        if (!e.isDirectory && !this.isExcluded(e.path)) remoteMap.set(e.path, e)
+      const addRemote = async (entries: RemoteFileEntry[]) => {
+        for (const e of entries) {
+          if (e.isDirectory || this.isExcluded(e.path)) continue
+          const path = await nameHere(e.path)
+          if (!this.isExcluded(path)) remoteMap.set(path, { ...e, path })
+        }
       }
+      let result = await this.provider.listFiles()
+      await addRemote(result.entries)
       while (result.hasMore && result.cursor) {
         result = await this.provider.listFiles(result.cursor)
-        for (const e of result.entries) {
-          if (!e.isDirectory && !this.isExcluded(e.path)) remoteMap.set(e.path, e)
-        }
+        await addRemote(result.entries)
       }
 
       // Work out every delete before changing anything, so a run that
       // would delete many files can ask first.
       const locallyChanged = new Set([...localChanges.created, ...localChanges.modified])
-      const locallyDeleted = new Set(localChanges.deleted)
       const trashRemote: string[] = []
       const pullBack: string[] = []
       const forget: string[] = []
@@ -260,9 +271,12 @@ export class SyncManager {
       // In the manifest, gone from the remote, unchanged here: deleted remotely.
       // A local edit is pushed back by the push loop below instead.
       const trashLocal: string[] = []
+      const remoteNames = new Set([...remoteMap.keys()].map((path) => path.toLowerCase()))
       for (const entry of manifestMap.values()) {
         if (remoteMap.has(entry.path) || locallyDeleted.has(entry.path)) continue
         if (locallyChanged.has(entry.path)) continue
+        // Beside a file here with its name in another case: Dropbox has one for both.
+        if (remoteNames.has(entry.path.toLowerCase())) continue
         if (await this.fs.exists(entry.path)) trashLocal.push(entry.path)
         else forget.push(entry.path)
       }
@@ -462,13 +476,50 @@ export class SyncManager {
     return true
   }
 
+  /**
+   * Turns a path from the remote into the file's name here: the one in the manifest, or
+   * the one it has been given since, which the manifest then takes.
+   */
+  private namesHere(
+    entries: Iterable<SyncManifestEntry>,
+    list = async (folder: string) => (await this.fs.readdir(folder)).map((e) => e.name),
+  ): (path: string) => Promise<string> {
+    const rows = new Map<string, SyncManifestEntry>()
+    const byName = new Map<string, SyncManifestEntry>()
+    for (const entry of entries) {
+      rows.set(entry.path, entry)
+      byName.set(entry.path.toLowerCase(), entry)
+    }
+    const spelledHere = localNames(list)
+    return async (path) => {
+      const row = rows.get(path) ?? byName.get(path.toLowerCase())
+      const name = await spelledHere(row?.path ?? path)
+      if (row && name !== row.path && !rows.has(name)) {
+        const renamed = { ...row, path: name }
+        await this.state.setEntry(renamed)
+        await this.state.removeEntry(row.path)
+        rows.delete(row.path)
+        rows.set(name, renamed)
+        byName.set(name.toLowerCase(), renamed)
+      }
+      return name
+    }
+  }
+
+  /** The manifest row of a file here, also when it was last synced with its name in another case. */
+  private async entryOf(path: string): Promise<SyncManifestEntry | null> {
+    const entry = await this.state.getEntry(path)
+    if (entry) return entry
+    const others = (await this.state.getAllEntries()).filter((e) => sameName(e.path, path))
+    if (others.length === 0) return null
+    // Another file, still here with its own name, keeps its row.
+    await this.namesHere(others)(others[0].path)
+    return this.state.getEntry(path)
+  }
+
   /** The remote version last synced: null when there is none, undefined when it is gone. */
   private async lastSyncedRev(path: string): Promise<string | null | undefined> {
-    // Dropbox ignores case in names, so a file renamed from `todo` to `Todo` is one it has.
-    const name = path.toLowerCase()
-    const entry =
-      (await this.state.getEntry(path)) ??
-      (await this.state.getAllEntries()).find((e) => e.path.toLowerCase() === name)
+    const entry = await this.entryOf(path)
     if (!entry) return null
     if (entry.remoteRev) return entry.remoteRev
     const remote = await this.provider.stat(path)
@@ -534,17 +585,30 @@ export class SyncManager {
         // Collect every page first, so deletes can be counted before any
         // is applied. A later page's event for a path replaces an earlier one.
         const changes = new Map<string, RemoteFileEntry | null>()
+        const nameHere = this.namesHere(await this.state.getAllEntries())
+        const lookUp = async (path: string) => {
+          const remote = await this.provider.stat(path)
+          changes.set(path, remote && { ...remote, path })
+        }
         let page = await this.provider.listChanges(cursor)
         for (;;) {
-          for (const e of page.entries) changes.set(e.path, e)
-          for (const p of page.deleted) changes.set(p, null)
+          const there = new Set<string>()
+          for (const e of page.entries) {
+            const path = await nameHere(e.path)
+            changes.set(path, { ...e, path })
+            there.add(path)
+          }
+          for (const p of page.deleted) {
+            const path = await nameHere(p)
+            // Under one spelling deleted, under another not: ask which it is.
+            if (there.has(path)) await lookUp(path)
+            else changes.set(path, null)
+          }
           if (!page.hasMore) break
           page = await this.provider.listChanges(page.cursor)
         }
         for (const path of refused) {
-          if (changes.has(path)) continue
-          const remote = await this.provider.stat(path)
-          changes.set(path, remote && { ...remote, path })
+          if (!changes.has(path)) await lookUp(path)
         }
         await this.applyRemoteChanges(changes, refused)
         await this.finishDrawings()
