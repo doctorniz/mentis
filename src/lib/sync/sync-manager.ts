@@ -67,6 +67,8 @@ export class SyncManager {
   private pulledDrawings = new Map<string, Uint8Array>()
   /** Drawings whose remote version was copied in this run, by path and by asset id. */
   private remoteDrawingsKept = new Set<string>()
+  /** Which side stays for the files of each drawing copied in this run: the same for all. */
+  private drawingWinners = new Map<string, 'local' | 'remote'>()
   /**
    * Files Dropbox would not take, because another device had changed them since this one
    * last saw them. The next run settles them.
@@ -205,6 +207,7 @@ export class SyncManager {
     this.setStatus('syncing', 'Starting full sync…')
     this.announcedConflicts.clear()
     this.remoteDrawingsKept.clear()
+    this.drawingWinners.clear()
     const refused = this.takeRefused()
     try {
       await this.provider.prepareRemoteRoot?.()
@@ -441,12 +444,14 @@ export class SyncManager {
   }
 
   private async send(path: string, onto?: RemoteFileEntry | null): Promise<boolean> {
+    // The version before the contents: read after them, it could be one brought in meanwhile,
+    // which these contents know nothing of and would replace.
+    const rev = onto === undefined ? await this.lastSyncedRev(path) : (onto?.rev ?? null)
     const data = await this.fs.readFile(path)
     const localHash = await hashBytes(data)
 
     await this.ensureRemoteDirs(path)
 
-    const rev = onto === undefined ? await this.lastSyncedRev(path) : (onto?.rev ?? null)
     const remote = rev === undefined ? null : await this.provider.upload(path, data, rev)
     if (!remote) {
       this.refused.add(path)
@@ -525,6 +530,7 @@ export class SyncManager {
     this.setStatus('syncing', 'Pulling remote changes…')
     this.announcedConflicts.clear()
     this.remoteDrawingsKept.clear()
+    this.drawingWinners.clear()
     let refused = new Set<string>()
     try {
       const cursor = await this.state.getCursor()
@@ -646,7 +652,9 @@ export class SyncManager {
 
       let action = decision.action
       if (decision.isTrueConflict) {
-        if (this.savedHereLast(remote.path, refused)) action = 'push-local'
+        const winner = this.drawingWinners.get(remote.path)
+        if (winner) action = winner === 'remote' ? 'pull' : 'push-local'
+        else if (this.savedHereLast(remote.path, refused)) action = 'push-local'
         await this.keepLosingSide(remote.path, action === 'pull' ? 'remote' : 'local')
       } else if (action === 'none' && refused.has(remote.path)) {
         // Saved again there with the same contents: only the version it replaces was out of date.
@@ -830,7 +838,10 @@ export class SyncManager {
       }
       // Sent once it is whole here, so losing the connection cannot leave part of it.
       for (const path of files.keys()) await this.pushFileInternal(path, null)
-      for (const path of [canvasPath, ...paths]) this.announcedConflicts.add(path)
+      for (const path of [canvasPath, ...paths]) {
+        this.announcedConflicts.add(path)
+        this.drawingWinners.set(path, winner)
+      }
       if (winner === 'local') {
         this.remoteDrawingsKept.add(canvasPath)
         const refs = canvasRefs((await readLocal(canvasPath)) ?? new Uint8Array())
@@ -910,14 +921,16 @@ export class SyncManager {
 
     // TRUE conflicts (both sides changed): keep the side about to be replaced.
     if (!decision.isTrueConflict) return decision.winner
-    const winner = this.savedHereLast(path, refused) ? 'local' : decision.winner
+    const winner =
+      this.drawingWinners.get(path) ??
+      (this.savedHereLast(path, refused) ? 'local' : decision.winner)
     await this.keepLosingSide(path, winner)
     return winner
   }
 
   /**
    * Whether the file here is the later of two edits: it was being sent when the other was
-   * found. A drawing's files are left to the times, which decide the same for all of them.
+   * found. A drawing's files are left to `drawingWinners`, which is one side for all of them.
    */
   private savedHereLast(path: string, refused: Set<string>): boolean {
     return refused.has(path) && !isDrawingPath(path)
