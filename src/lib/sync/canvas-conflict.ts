@@ -29,7 +29,7 @@ export function isDrawingPath(path: string): boolean {
   return isCanvasPath(path) || drawingAssetOf(path) !== null
 }
 
-interface CanvasRefs {
+export interface CanvasRefs {
   assetId: string
   layerIds: string[]
 }
@@ -53,6 +53,11 @@ export function canvasRefs(bytes: Uint8Array): CanvasRefs | null {
   } catch {
     return null
   }
+}
+
+/** The layer files a drawing is shown from. */
+export function layerPaths({ assetId, layerIds }: CanvasRefs): string[] {
+  return layerIds.map((id) => canvasDrawingsLayerPath(assetId, id))
 }
 
 /**

@@ -44,6 +44,7 @@ const enc = (s: string) => new TextEncoder().encode(s)
 const dec = (b: Uint8Array) => new TextDecoder().decode(b)
 
 function memoryFs(files: Map<string, Uint8Array>): FileSystemAdapter {
+  const saved = new Date()
   return {
     type: 'opfs',
     init: async () => {},
@@ -56,7 +57,7 @@ function memoryFs(files: Map<string, Uint8Array>): FileSystemAdapter {
     writeFile: async (p, d) => void files.set(p, d),
     writeTextFile: async (p, t) => void files.set(p, enc(t)),
     exists: async (p) => files.has(p) || [...files.keys()].some((k) => k.startsWith(p + '/')),
-    stat: async () => ({ size: 0, createdAt: new Date(), modifiedAt: new Date() }),
+    stat: async () => ({ size: 0, createdAt: saved, modifiedAt: saved }),
     mkdir: async () => {},
     readdir: async (dir) => {
       const prefix = dir ? dir + '/' : ''
@@ -85,7 +86,11 @@ function memoryFs(files: Map<string, Uint8Array>): FileSystemAdapter {
 }
 
 /** Dropbox in memory. Every remote file reads as modified now. */
-function fakeDropbox(remote: Map<string, Uint8Array>, changes?: string[]): RemoteSyncProvider {
+function fakeDropbox(
+  remote: Map<string, Uint8Array>,
+  changes?: string[],
+  deleted: string[] = [],
+): RemoteSyncProvider {
   const entry = async (path: string): Promise<RemoteFileEntry> => ({
     path,
     hash: await dropboxContentHash(remote.get(path)!),
@@ -103,7 +108,7 @@ function fakeDropbox(remote: Map<string, Uint8Array>, changes?: string[]): Remot
     }),
     listChanges: async () => ({
       entries: await Promise.all((changes ?? []).map(entry)),
-      deleted: [],
+      deleted,
       cursor: 'cursor-2',
       hasMore: false,
     }),
@@ -452,5 +457,146 @@ describe('conflicting drawings', () => {
     const copyPath = [...local.keys()].find((p) => p.includes('(conflict'))!
     expect(copyPath).toMatch(/^Art\/Drawing \(conflict .*\)\.canvas$/)
     expect(JSON.parse(dec(local.get(copyPath)!)).viewport.x).toBe(10)
+  })
+})
+
+describe('a drawing deleted on one side and drawn on the other', () => {
+  const CANVAS = 'Art/Drawing.canvas'
+  const FILES = [CANVAS, png('l1'), png('l2')]
+  const drawingIn = (files: Map<string, Uint8Array>) =>
+    FILES.map((path) => (files.has(path) ? dec(files.get(path)!) : null))
+  const trashed = (files: Map<string, Uint8Array>) =>
+    [...files.keys()].filter((p) => p.startsWith('_mentis/trash/'))
+
+  /** `gone` deleted on Dropbox, then one run of either kind. */
+  async function runWithDeletedThere(
+    run: 'pull' | 'fullSync',
+    gone: string[],
+    before: (local: Map<string, Uint8Array>, remote: Map<string, Uint8Array>) => void,
+    unsaved: () => boolean = () => false,
+  ) {
+    manifest.clear()
+    const { local, remote } = await syncedDrawing()
+    cursor = 'cursor-1'
+    for (const path of gone) remote.delete(path)
+    before(local, remote)
+    const added = [...remote.keys()].filter((p) => !manifest.has(p))
+    const mgr = new SyncManager(fakeDropbox(remote, added, gone), memoryFs(local), 'v')
+    mgr.onCheckUnsaved((path) => path === CANVAS && unsaved())
+    await mgr[run]()
+    return { local, remote }
+  }
+
+  it('drawn on here: the whole drawing stays, and goes back up', async () => {
+    for (const run of ['pull', 'fullSync'] as const) {
+      for (const gone of [[CANVAS], FILES]) {
+        const { local, remote } = await runWithDeletedThere(run, gone, (local) =>
+          local.set(png('l1'), enc('l1 local')),
+        )
+        const whole = [canvasJson(0), 'l1 local', 'l2 synced']
+        expect(drawingIn(local), `${run} ${gone.length}`).toEqual(whole)
+        expect(drawingIn(remote), `${run} ${gone.length}`).toEqual(whole)
+      }
+    }
+  })
+
+  it('moved or resized here, no layer drawn on: its layers stay with it', async () => {
+    for (const run of ['pull', 'fullSync'] as const) {
+      const { local, remote } = await runWithDeletedThere(run, FILES, (local) =>
+        local.set(CANVAS, enc(canvasJson(10))),
+      )
+      const whole = [canvasJson(10), 'l1 synced', 'l2 synced']
+      expect(drawingIn(local), run).toEqual(whole)
+      expect(drawingIn(remote), run).toEqual(whole)
+    }
+  })
+
+  it('open with unsaved strokes: the whole drawing stays', async () => {
+    for (const run of ['pull', 'fullSync'] as const) {
+      const { local } = await runWithDeletedThere(
+        run,
+        FILES,
+        () => {},
+        () => true,
+      )
+      expect(drawingIn(local), run).toEqual([canvasJson(0), 'l1 synced', 'l2 synced'])
+    }
+  })
+
+  it('not touched here: the whole drawing goes to the trash', async () => {
+    for (const run of ['pull', 'fullSync'] as const) {
+      const { local, remote } = await runWithDeletedThere(run, FILES, () => {})
+      expect(drawingIn(local), run).toEqual([null, null, null])
+      expect(trashed(local), run).toHaveLength(3)
+      expect(drawingIn(remote), run).toEqual([null, null, null])
+    }
+  })
+
+  it('renamed there and drawn on here: it takes the new name, once, with its strokes', async () => {
+    for (const run of ['pull', 'fullSync'] as const) {
+      const { local } = await runWithDeletedThere(run, [CANVAS], (local, remote) => {
+        local.set(png('l1'), enc('l1 local'))
+        remote.set('Art/Renamed.canvas', enc(canvasJson(0)))
+      })
+      expect(drawingIn(local), run).toEqual([null, 'l1 local', 'l2 synced'])
+      expect(local.has('Art/Renamed.canvas'), run).toBe(true)
+    }
+  })
+
+  it('a layer file deleted there that a drawing here still shows goes back up', async () => {
+    for (const run of ['pull', 'fullSync'] as const) {
+      const { local, remote } = await runWithDeletedThere(run, [png('l2')], () => {})
+      expect(dec(local.get(png('l2'))!), run).toBe('l2 synced')
+      expect(dec(remote.get(png('l2'))!), run).toBe('l2 synced')
+    }
+  })
+
+  it('a layer file no drawing shows any more goes to the trash', async () => {
+    const { local, remote } = await runWithDeletedThere('fullSync', [png('l2')], (...sides) => {
+      const json = JSON.parse(canvasJson(0))
+      json.layers.pop()
+      for (const side of sides) side.set(CANVAS, enc(JSON.stringify(json)))
+    })
+    expect(local.has(png('l2'))).toBe(false)
+    expect(remote.has(png('l2'))).toBe(false)
+  })
+
+  it('deleted here, drawn on there: the whole drawing comes back', async () => {
+    for (const run of ['pull', 'fullSync'] as const) {
+      for (const gone of [[CANVAS], FILES]) {
+        manifest.clear()
+        const { local, remote } = await syncedDrawing()
+        cursor = 'cursor-1'
+        for (const path of gone) local.delete(path)
+        remote.set(png('l1'), enc('l1 remote'))
+        const mgr = new SyncManager(fakeDropbox(remote, [png('l1')]), memoryFs(local), 'v')
+
+        await mgr[run]()
+
+        const whole = [canvasJson(0), 'l1 remote', 'l2 synced']
+        expect(drawingIn(local), `${run} ${gone.length}`).toEqual(whole)
+        expect(drawingIn(remote), `${run} ${gone.length}`).toEqual(whole)
+      }
+    }
+  })
+
+  it('deleted here and not touched there: it goes from Dropbox whole', async () => {
+    const { local, remote } = await syncedDrawing()
+    for (const path of FILES) local.delete(path)
+    await new SyncManager(fakeDropbox(remote), memoryFs(local), 'v').fullSync()
+    expect(drawingIn(remote)).toEqual([null, null, null])
+    expect(drawingIn(local)).toEqual([null, null, null])
+  })
+
+  it('renamed here and drawn on there: it keeps the new name, with those strokes', async () => {
+    const { local, remote } = await syncedDrawing()
+    local.set('Art/Renamed.canvas', local.get(CANVAS)!)
+    local.delete(CANVAS)
+    remote.set(png('l1'), enc('l1 remote'))
+    await new SyncManager(fakeDropbox(remote), memoryFs(local), 'v').fullSync()
+    for (const side of [local, remote]) {
+      expect(drawingIn(side)).toEqual([null, 'l1 remote', 'l2 synced'])
+      expect(side.has('Art/Renamed.canvas')).toBe(true)
+    }
   })
 })
