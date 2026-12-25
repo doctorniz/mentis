@@ -592,6 +592,69 @@ test.describe('5.8 Selection', () => {
     expect(samples.offStroke.g).toBe(255)
     expect(samples.offStroke.b).toBe(255)
   })
+
+  test('5.8.14 see-through ink keeps its colour through undo, fill, save and reopen', async ({
+    vaultPage: page,
+  }) => {
+    const ink = () =>
+      page.evaluate(() => {
+        const layers = (window as any).__mentisTest.canvasEngine.layerManager
+        const canvas = layers.extractLayerCanvas(layers.getActiveLayer().id)
+        return [...canvas.getContext('2d').getImageData(200, 200, 1, 1).data]
+      })
+    await page.evaluate(() => {
+      const layers = (window as any).__mentisTest.canvasEngine.layerManager
+      const canvas = document.createElement('canvas')
+      canvas.width = layers.canvasWidth
+      canvas.height = layers.canvasHeight
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = 'rgba(220, 120, 60, 0.5)'
+      ctx.fillRect(100, 100, 300, 200)
+      layers.restoreLayerFromCanvas(layers.getActiveLayer().id, canvas)
+    })
+    const expectInk = async () => {
+      const [r, g, b, a] = await ink()
+      expect(Math.abs(r - 220), `red ${r}`).toBeLessThanOrEqual(3)
+      expect(Math.abs(g - 120), `green ${g}`).toBeLessThanOrEqual(3)
+      expect(Math.abs(b - 60), `blue ${b}`).toBeLessThanOrEqual(3)
+      expect(a).toBe(128)
+    }
+    await expectInk()
+
+    // A stroke over the ink, undone.
+    await page.keyboard.press('b')
+    const [x1, y1] = await canvasToScreen(page, 150, 200)
+    const [x2, y2] = await canvasToScreen(page, 350, 200)
+    await page.mouse.move(x1, y1)
+    await page.mouse.down()
+    await page.mouse.move(x2, y2, { steps: 8 })
+    await page.mouse.up()
+    await settleHistory(page)
+    expect((await ink())[3]).toBeGreaterThan(200)
+    await page.keyboard.press('Control+z')
+    await expect.poll(async () => (await ink())[3]).toBe(128)
+    await expectInk()
+
+    // A fill beside the ink rewrites the whole layer.
+    await page.keyboard.press('g')
+    const [fx, fy] = await canvasToScreen(page, 200, 500)
+    await page.mouse.click(fx, fy)
+    await settleHistory(page)
+    await expectInk()
+
+    // Saved, and opened again in a new editor.
+    await page.keyboard.press('Control+s')
+    await page.waitForTimeout(1500)
+    await page.evaluate(() => {
+      ;(window as any).__mentisTest = {}
+    })
+    await navigateTo(page, 'board')
+    await navigateTo(page, 'vault')
+    await page.waitForFunction(() => (window as any).__mentisTest?.canvasEngine)
+    await expect(page.getByText('Loading canvas…')).toBeHidden({ timeout: 15_000 })
+    await expect.poll(async () => (await ink())[3]).toBe(128)
+    await expectInk()
+  })
 })
 
 /* ================================================================== */
