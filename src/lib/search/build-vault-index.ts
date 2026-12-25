@@ -15,6 +15,7 @@ import {
   upsertSearchDocuments,
 } from '@/lib/search/index'
 import { announceIndexChanged } from '@/lib/search/index-events'
+import { watchIndexEdits } from '@/lib/search/index-edits'
 
 /**
  * Builds search documents from vault files. What a file contributes is its
@@ -125,7 +126,14 @@ export function reconcileVaultSearchIndex(
   isCancelled: () => boolean = () => false,
   run: ExtractRunner = extractInWorker,
 ): Promise<{ indexed: number; removed: number }> {
-  const result = queue.then(() => reconcileNow(fs, isCancelled, run))
+  const result = queue.then(async () => {
+    const { edited, stop } = watchIndexEdits()
+    try {
+      return await reconcileNow(fs, isCancelled, run, edited)
+    } finally {
+      stop()
+    }
+  })
   queue = result.then(
     () => undefined,
     () => undefined,
@@ -140,6 +148,8 @@ async function reconcileNow(
   fs: FileSystemAdapter,
   isCancelled: () => boolean,
   run: ExtractRunner,
+  /** Paths indexed or dropped since this began: what it listed for them is old. */
+  edited: ReadonlySet<string>,
 ): Promise<{ indexed: number; removed: number }> {
   const vault: ManifestEntry[] = []
   const listings: TreeListing[] = []
@@ -149,8 +159,10 @@ async function reconcileNow(
     await putTreeListings(listings.slice(i, i + TREE_BATCH))
   }
 
-  const { toIndex, toRemove } = planReconcile(await getIndexManifest(), vault)
+  const plan = planReconcile(await getIndexManifest(), vault)
   if (isCancelled()) return { indexed: 0, removed: 0 }
+  const { toIndex } = plan
+  const toRemove = plan.toRemove.filter((path) => !edited.has(path))
   await removeSearchDocuments(toRemove)
 
   const byPath = new Map(vault.map((e) => [e.path, e]))
@@ -159,9 +171,9 @@ async function reconcileNow(
   let next = 0
 
   async function flush() {
-    if (batch.length === 0) return
-    const docs = batch
+    const docs = batch.filter((doc) => !edited.has(doc.path))
     batch = []
+    if (docs.length === 0) return
     await upsertSearchDocuments(docs)
     indexed += docs.length
   }
@@ -170,6 +182,7 @@ async function reconcileNow(
     while (!isCancelled()) {
       const path = toIndex[next++]
       if (path === undefined) return
+      if (edited.has(path)) continue
       const doc = await fileToDocument(fs, path, byPath.get(path), run)
       if (isCancelled()) return
       if (doc) batch.push(doc)
