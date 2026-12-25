@@ -40,7 +40,7 @@ export class StrokeEngine {
   private currentPoints: StrokePoint[] = []
   private _isDrawing = false
   private _isEraser = false
-  /** The brush the stroke began with. */
+  /** The brush (or eraser) the stroke began with. */
   private _settings: BrushSettings | null = null
   /** How far along the stroke its taper runs, in pixels; 0 when it has none. */
   private _taperLen = 0
@@ -212,8 +212,10 @@ export class StrokeEngine {
     this.brushSystem.stampAt(point.x, point.y, point.pressure, settings, target, isEraser)
   }
 
-  continueStroke(point: StrokePoint, settings: BrushSettings): void {
-    if (!this._isDrawing) return
+  /** Carry the stroke on to `point`, with the brush or eraser it began with. */
+  continueStroke(point: StrokePoint): void {
+    const settings = this._settings
+    if (!this._isDrawing || !settings) return
 
     // Optional stabilizer: exponential moving average toward the raw
     // pointer position. Higher smoothing = the stroke trails the cursor

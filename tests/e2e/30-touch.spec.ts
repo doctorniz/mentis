@@ -322,4 +322,33 @@ test.describe('30 — Pen', () => {
     await palm.up()
     expect((await layerInk(page)).px).toBe(drawn.px)
   })
+
+  test("30.11 The pen's eraser end erases as wide as the eraser", async ({ vaultPage: page }) => {
+    await openCanvas(page)
+    const b = await box(page, page.locator('[class*="overflow-hidden"] canvas').first())
+    const middle = { x: b.x + b.width * 0.4, y: b.y + 40 }
+    await page.keyboard.press('g')
+    await page.mouse.click(middle.x, middle.y)
+    await expect.poll(() => layerInk(page).then((s) => s.px)).toBeGreaterThan(0)
+    const filled = await layerInk(page)
+
+    await page.keyboard.press('e')
+    await penStroke(page, middle, 80)
+    const byEraser = await layerInk(page)
+    expect(byEraser.px).toBeLessThan(filled.px)
+    await page.keyboard.press('Control+z')
+    await expect.poll(() => layerInk(page).then((s) => s.px)).toBe(filled.px)
+
+    // DevTools cannot send the eraser's button, so it is added on the way in.
+    await page.keyboard.press('b')
+    await page.evaluate(() =>
+      window.addEventListener(
+        'pointerdown',
+        (e) => Object.defineProperty(e, 'buttons', { value: 32 }),
+        { capture: true, once: true },
+      ),
+    )
+    await penStroke(page, middle, 80)
+    expect((await layerInk(page)).px).toBe(byEraser.px)
+  })
 })
