@@ -33,18 +33,23 @@ export function expiredTrashDays(names: string[], now: Date): string[] {
 
 /**
  * Move a vault file into today's trash folder. Copies, then removes the
- * original, so a failed write leaves the file where it was.
+ * original, so a failed write leaves the file where it was. Resolves to null,
+ * with the file left in place, if it was saved again meanwhile: an edit made
+ * here wins over a delete made elsewhere.
  */
 export async function moveToLocalTrash(
   fs: FileSystemAdapter,
   path: string,
   now = new Date(),
-): Promise<string> {
+): Promise<string | null> {
   const suffix = fileTypes.matchedSuffix(path)
   const dest = await uniqueVaultPath(fs, trashPath(path, now), suffix)
   const parent = dest.slice(0, dest.lastIndexOf('/'))
   await fs.mkdir(parent)
+  const before = await fs.stat(path)
   await fs.writeFile(dest, await fs.readFile(path))
+  const after = await fs.stat(path)
+  if (after.size !== before.size || +after.modifiedAt !== +before.modifiedAt) return null
   await fs.remove(path)
   return dest
 }
