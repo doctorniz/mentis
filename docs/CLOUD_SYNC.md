@@ -102,6 +102,15 @@ drawing renamed on one side and drawn on on the other keeps the new name and get
 (`SyncManager.drawingsStaying`, `bringBackDrawings`,
 `tests/sync-canvas-conflict.test.ts`).
 
+## Settings
+
+`_mentis/config.json` syncs like any file, and holds the vault's settings and stars.
+Brought from another device, it is used at once (`lib/vault/pulled-config.ts`): every
+save here writes the whole file, so one made from the older settings would undo the
+others. The vault's name and its sync section change when the run is over, since sync
+starts again with them. With Settings open, only what was edited there stays. A
+`config.json` that cannot be read changes nothing.
+
 ## Names that differ only in case
 
 Dropbox has one file for `todo.md` and `Todo.md`, and keeps the name it was

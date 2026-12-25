@@ -6,6 +6,7 @@ import { useVaultSession } from '@/contexts/vault-fs-context'
 import { useVaultStore } from '@/stores/vault'
 import { DEFAULT_VAULT_CONFIG, type VaultConfig } from '@/types/vault'
 import { saveVaultConfig } from '@/lib/vault'
+import { mergeConfig, sameConfig } from '@/lib/vault/pulled-config'
 import { settings } from '@/core/registries'
 import type { ConfigPatch } from '@/core/registries/settings'
 import { SettingsSectionView } from '@/components/settings/fields'
@@ -38,20 +39,35 @@ export function SettingsDialog({
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** Set when the next draft change is not an edit (opening, a save that already ran). */
   const skipNextSave = useRef(true)
+  /** The settings as last opened, saved or brought by sync: what differs in the draft is an edit. */
+  const base = useRef(draft)
 
-  // Reset the draft when the dialog OPENS — and only then. Each save calls
-  // updateConfig, which changes `config`'s identity; resetting on that too
-  // would clobber keystrokes typed while a save is in flight.
+  // Reset the draft when the dialog OPENS. Later the config changes with each save, and
+  // when sync brings another device's settings: those come in beside the edits made here,
+  // which a reset would clobber.
   const wasOpenRef = useRef(false)
   useEffect(() => {
     const justOpened = open && !wasOpenRef.current
     wasOpenRef.current = open
-    if (justOpened && config) {
+    if (!open || !config) return
+    const next = { ...DEFAULT_VAULT_CONFIG, ...config }
+    if (justOpened) {
       skipNextSave.current = true
       resetFolderList()
-      setDraft({ ...DEFAULT_VAULT_CONFIG, ...config })
+      base.current = next
+      setDraft(next)
       setSaved(false)
+      return
     }
+    const was = base.current
+    base.current = next
+    if (sameConfig(was, next)) return
+    setDraft((d) => {
+      const merged = mergeConfig(was, d, next)
+      // Nothing edited here: there is nothing to save.
+      if (sameConfig(merged, next)) skipNextSave.current = true
+      return merged
+    })
   }, [open, config])
 
   useEffect(() => {
@@ -67,6 +83,7 @@ export function SettingsDialog({
   const persist = useCallback(
     async (next: VaultConfig) => {
       setSaving(true)
+      base.current = next
       try {
         await saveVaultConfig(vaultFs, next)
         updateConfig(next)

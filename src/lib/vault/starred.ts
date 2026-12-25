@@ -65,7 +65,10 @@ export function startStarredSync(vaultFs: FileSystemAdapter, vaultPath: string):
   if (initial !== saved) persist(initial)
 
   const stop = useFileTreeStore.subscribe((state, prev) => {
-    if (state.starredPaths !== prev.starredPaths) persist(state.starredPaths)
+    if (state.starredPaths === prev.starredPaths) return
+    // Just read from it: another device's, brought by sync.
+    const inConfig = useVaultStore.getState().config?.starred ?? []
+    if (JSON.stringify(state.starredPaths) !== JSON.stringify(inConfig)) persist(state.starredPaths)
   })
   return () => {
     stop()

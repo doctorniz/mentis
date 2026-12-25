@@ -41,11 +41,13 @@ async function playDropbox(page: Page) {
       files.set(path, { data: request.postDataBuffer()!, rev: `rev${uploads.length}` })
       return json(entry(path))
     }
-    if (url.endsWith('/files/list_folder')) {
+    // Every file each time: those the app knows already have the same hash.
+    if (/\/files\/list_folder(\/continue)?$/.test(url)) {
       return json({ entries: [...files.keys()].map(entry), cursor: 'c', has_more: false })
     }
-    if (url.endsWith('/files/list_folder/continue')) {
-      return json({ entries: [], cursor: 'c', has_more: false })
+    if (url.endsWith('/files/download')) {
+      const path = inVault(JSON.parse(request.headers()['dropbox-api-arg']).path)
+      return route.fulfill({ status: 200, headers, body: files.get(path)!.data })
     }
     if (url.endsWith('/files/create_folder_v2')) return json({})
     if (url.endsWith('/files/move_v2')) {
@@ -188,5 +190,35 @@ test.describe('44 — Changes go to Dropbox soon after they are made', () => {
     await expect.poll(() => files.has('Trip.kan.md'), { timeout: 15_000 }).toBe(false)
     const trashed = [...files.keys()].filter((path) => path.startsWith('_mentis/trash/'))
     expect(trashed.some((path) => path.endsWith('Trip.kan.md'))).toBe(true)
+  })
+
+  test('44.4 Settings changed on another device are used, and a star here keeps them', async ({
+    vaultPage: page,
+  }) => {
+    const CONFIG = '_mentis/config.json'
+    await writeVaultFile(page, 'Plan.md', 'Plan')
+    await writeVaultFile(page, 'Trip.md', 'Trip')
+    const { files, uploads } = await playDropbox(page)
+    await connect(page)
+    await expect.poll(() => files.has('Trip.md') && files.has(CONFIG)).toBe(true)
+    const sync = page.getByRole('button', { name: 'Sync now with Dropbox' })
+    await expect(sync).toBeEnabled()
+    const read = () => JSON.parse(files.get(CONFIG)!.data.toString())
+
+    // Another device.
+    const theirs = { ...read(), listsFolder: 'Their lists', starred: ['Plan.md'] }
+    files.set(CONFIG, { data: Buffer.from(JSON.stringify(theirs)), rev: 'theirs' })
+    const before = uploads.length
+    await sync.click()
+    const tree = page.getByRole('tree', { name: 'Vault file tree' })
+    // In the tree and, once the star has arrived, above it.
+    await expect(page.getByRole('button', { name: 'Plan', exact: true })).toHaveCount(2)
+    expect(uploads).toHaveLength(before)
+
+    const row = tree.getByRole('treeitem').filter({ hasText: 'Trip' })
+    await row.hover()
+    await row.getByRole('button', { name: 'Star note' }).click()
+    await expect.poll(() => read().starred, { timeout: 15_000 }).toEqual(['Plan.md', 'Trip.md'])
+    expect(read().listsFolder).toBe('Their lists')
   })
 })
