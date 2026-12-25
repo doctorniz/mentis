@@ -5,6 +5,8 @@ import { test, expect, readVaultFile, writeVaultFile } from './fixtures'
 /** A drawing reaches Dropbox (played by the test) once its saves pause. */
 
 const ROOT = '/Apps/Mentis/Test'
+/** Without a GPU, saving a drawing and reading it back can take over 20 s. */
+const SENT = 60_000
 const sha256 = (data: Buffer) => createHash('sha256').update(data).digest()
 
 /** Dropbox in memory, by path in the vault, with the order files arrived in. */
@@ -106,6 +108,8 @@ function layersShown(files: Map<string, { data: Buffer }>) {
 }
 
 test.describe('44 — Drawings go to Dropbox when saved', () => {
+  test.slow()
+
   test('44.1 A drawing is sent once its saves pause, then only what changed', async ({
     vaultPage: page,
   }) => {
@@ -116,7 +120,7 @@ test.describe('44 — Drawings go to Dropbox when saved', () => {
     await newDrawing(page)
     await stroke(page, 100)
 
-    await expect.poll(() => uploads.some(isDrawing), { timeout: 25_000 }).toBe(true)
+    await expect.poll(() => uploads.some(isDrawing), { timeout: SENT }).toBe(true)
     const shown = layersShown(files)!
     expect(shown.length).toBeGreaterThan(0)
     for (const layer of shown) expect(uploads.indexOf(layer)).toBeGreaterThanOrEqual(0)
@@ -124,7 +128,7 @@ test.describe('44 — Drawings go to Dropbox when saved', () => {
 
     const before = uploads.length
     await stroke(page, 200)
-    await expect.poll(() => uploads.slice(before).some(isLayer), { timeout: 25_000 }).toBe(true)
+    await expect.poll(() => uploads.slice(before).some(isLayer), { timeout: SENT }).toBe(true)
     expect(uploads.slice(before).filter(isLayer)).toHaveLength(1)
   })
 
@@ -137,7 +141,7 @@ test.describe('44 — Drawings go to Dropbox when saved', () => {
     await page.keyboard.press('Control+5')
     await expect(surface(page)).toBeHidden()
 
-    await expect.poll(() => uploads.some(isDrawing), { timeout: 25_000 }).toBe(true)
+    await expect.poll(() => uploads.some(isDrawing), { timeout: SENT }).toBe(true)
     expect(uploads.some(isLayer)).toBe(true)
   })
 })
