@@ -99,12 +99,20 @@ async function stroke(page: Page, y: number) {
 const isLayer = (path: string) => path.startsWith('_mentis/_drawings/')
 const isDrawing = (path: string) => path.endsWith('.canvas')
 
-/** The ids of the layers the drawing on Dropbox is shown from, as paths. */
-function layersShown(files: Map<string, { data: Buffer }>) {
+/**
+ * The drawing on Dropbox and every layer it shows are there. A new drawing can go up before
+ * its first stroke is saved: with no `assetId` yet, or a layer still blank, which has no file.
+ */
+function isWhole(files: Map<string, { data: Buffer }>) {
   const canvas = [...files].find(([path]) => isDrawing(path))
-  if (!canvas) return null
+  if (!canvas) return false
   const { assetId, layers } = JSON.parse(canvas[1].data.toString())
-  return (layers as { id: string }[]).map(({ id }) => `_mentis/_drawings/${assetId}/${id}.png`)
+  return (
+    layers.length > 0 &&
+    (layers as { id: string }[]).every(({ id }) =>
+      files.has(`_mentis/_drawings/${assetId}/${id}.png`),
+    )
+  )
 }
 
 test.describe('44 — Drawings go to Dropbox when saved', () => {
@@ -120,11 +128,7 @@ test.describe('44 — Drawings go to Dropbox when saved', () => {
     await newDrawing(page)
     await stroke(page, 100)
 
-    await expect.poll(() => uploads.some(isDrawing), { timeout: SENT }).toBe(true)
-    const shown = layersShown(files)!
-    expect(shown.length).toBeGreaterThan(0)
-    for (const layer of shown) expect(uploads.indexOf(layer)).toBeGreaterThanOrEqual(0)
-    expect(uploads.findIndex(isLayer)).toBeLessThan(uploads.findIndex(isDrawing))
+    await expect.poll(() => isWhole(files), { timeout: SENT }).toBe(true)
 
     const before = uploads.length
     await stroke(page, 200)
@@ -133,7 +137,7 @@ test.describe('44 — Drawings go to Dropbox when saved', () => {
   })
 
   test('44.2 A drawing closed straight after drawing is sent too', async ({ vaultPage: page }) => {
-    const { uploads } = await playDropbox(page)
+    const { files, uploads } = await playDropbox(page)
     await connect(page)
     await expect.poll(() => uploads.includes('_mentis/config.json')).toBe(true)
     await newDrawing(page)
@@ -141,7 +145,6 @@ test.describe('44 — Drawings go to Dropbox when saved', () => {
     await page.keyboard.press('Control+5')
     await expect(surface(page)).toBeHidden()
 
-    await expect.poll(() => uploads.some(isDrawing), { timeout: SENT }).toBe(true)
-    expect(uploads.some(isLayer)).toBe(true)
+    await expect.poll(() => isWhole(files), { timeout: SENT }).toBe(true)
   })
 })
