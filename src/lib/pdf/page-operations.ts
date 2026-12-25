@@ -257,6 +257,15 @@ export async function flattenPdf(pdfBytes: Uint8Array): Promise<Uint8Array> {
   return doc.save()
 }
 
+/** A one-page PDF filled by a PNG, at 96 pixels to the inch. */
+export async function imageToPdf(png: Uint8Array): Promise<Uint8Array> {
+  const doc = await PDFDocument.create()
+  const image = await doc.embedPng(png)
+  const { width, height } = image.scale(72 / 96)
+  doc.addPage([width, height]).drawImage(image, { x: 0, y: 0, width, height })
+  return doc.save()
+}
+
 /**
  * Trigger a browser download for arbitrary bytes.
  */

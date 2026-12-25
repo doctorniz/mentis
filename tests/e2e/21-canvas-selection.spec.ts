@@ -1,5 +1,6 @@
 import { test, expect, navigateTo } from './fixtures'
-import type { Page } from '@playwright/test'
+import type { Download, Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 /**
  * Canvas selection tool E2E — QA plan section 5.8.
@@ -590,5 +591,84 @@ test.describe('5.8 Selection', () => {
     expect(samples.offStroke.r).toBe(255)
     expect(samples.offStroke.g).toBe(255)
     expect(samples.offStroke.b).toBe(255)
+  })
+})
+
+/* ================================================================== */
+/*  5.9  Export                                                       */
+/* ================================================================== */
+
+test.describe('5.9 Export', () => {
+  test.beforeEach(async ({ vaultPage: page }) => {
+    test.slow()
+    await navigateTo(page, 'vault')
+    await createCanvasWithHooks(page)
+  })
+
+  async function exportAs(page: Page, format: 'PNG' | 'PDF'): Promise<Download> {
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Export', exact: true }).click()
+    await page.getByRole('menuitem', { name: format }).click()
+    return download
+  }
+
+  test('5.9.1 PNG holds the paper and the visible layers as shown', async ({ vaultPage: page }) => {
+    // One stroke a layer: solid, half see-through, hidden.
+    await page.keyboard.press('b')
+    await dragCanvas(page, 120, 150, 320, 150)
+    await page.getByTitle('Add layer').click()
+    await dragCanvas(page, 120, 250, 320, 250)
+    await page.getByTitle('Add layer').click()
+    await dragCanvas(page, 120, 350, 320, 350)
+    await settleHistory(page)
+    await page.evaluate(() => {
+      const layers = (window as any).__mentisTest.canvasEngine.layerManager
+      const [, half, hidden] = layers.getAllLayers()
+      layers.setLayerOpacity(half.id, 0.5)
+      layers.setLayerVisibility(hidden.id, false)
+    })
+
+    const download = await exportAs(page, 'PNG')
+    expect(download.suggestedFilename()).toMatch(/^[^.]+\.png$/)
+    const base64 = (await readFile(await download.path())).toString('base64')
+    const seen = await page.evaluate(async (data) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(image, 0, 0)
+      /** The darkest red across the stroke expected at height `y`. */
+      const darkest = (y: number) => {
+        const px = ctx.getImageData(220, y - 8, 1, 16).data
+        return Math.min(...px.filter((_, i) => i % 4 === 0))
+      }
+      return {
+        size: [image.width, image.height],
+        corner: [...ctx.getImageData(0, 0, 1, 1).data],
+        solid: darkest(150),
+        half: darkest(250),
+        hidden: darkest(350),
+      }
+    }, base64)
+
+    expect(seen.size).toEqual([2048, 2048])
+    expect(seen.corner).toEqual([255, 255, 255, 255])
+    // The ink is #212529 (red 33); at half opacity on white, about 144.
+    expect(seen.solid).toBeLessThan(60)
+    expect(seen.half).toBeGreaterThan(125)
+    expect(seen.half).toBeLessThan(165)
+    expect(seen.hidden).toBe(255)
+  })
+
+  test('5.9.2 PDF downloads', async ({ vaultPage: page }) => {
+    await page.keyboard.press('b')
+    await dragCanvas(page, 150, 200, 300, 200)
+    const download = await exportAs(page, 'PDF')
+    expect(download.suggestedFilename()).toMatch(/^[^.]+\.pdf$/)
+    const pdf = await readFile(await download.path())
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
   })
 })

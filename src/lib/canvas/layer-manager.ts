@@ -901,6 +901,31 @@ export class LayerManager {
     layer.lastSavedBase64 = null
   }
 
+  /**
+   * The visible layers combined as the screen shows them (order, opacity and
+   * blend mode), at full size on a transparent ground. Throws if the GPU
+   * cannot do it.
+   */
+  extractVisibleLayers(): HTMLCanvasElement {
+    const target = RenderTexture.create({ width: this._canvasWidth, height: this._canvasHeight })
+    // The sprites must be CHILDREN: a root's blend mode is ignored.
+    const container = new Container()
+    for (const layer of this.layers) {
+      if (!layer.visible) continue
+      const sprite = new Sprite(layer.renderTexture)
+      sprite.alpha = layer.opacity
+      sprite.blendMode = layer.blendMode as Sprite['blendMode']
+      container.addChild(sprite)
+    }
+    try {
+      this.app.renderer.render({ container, target, clear: true })
+      return this.app.renderer.extract.canvas({ target }) as HTMLCanvasElement
+    } finally {
+      container.destroy({ children: true })
+      target.destroy(true)
+    }
+  }
+
   async extractLayerBlob(id: string): Promise<Blob | null> {
     const canvas = this.extractLayerCanvas(id)
     if (!canvas) return null

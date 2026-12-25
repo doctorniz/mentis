@@ -12,6 +12,7 @@ import {
   flattenPdf,
   getFormFields,
   fillFormFields,
+  imageToPdf,
 } from '@/lib/pdf/page-operations'
 
 async function pageCount(bytes: Uint8Array): Promise<number> {
@@ -225,5 +226,20 @@ describe('fillFormFields + flatten', () => {
     const filled = await fillFormFields(original, { name: 'Bob' }, true)
     const fields = await getFormFields(filled)
     expect(fields).toHaveLength(0)
+  })
+})
+
+describe('imageToPdf', () => {
+  it('makes one page the size of the image at 96 pixels to the inch', async () => {
+    // A 1×1 PNG.
+    const png = Uint8Array.from(
+      atob(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      ),
+      (c) => c.charCodeAt(0),
+    )
+    const doc = await PDFDocument.load(await imageToPdf(png))
+    expect(doc.getPageCount()).toBe(1)
+    expect(doc.getPage(0).getSize()).toEqual({ width: 0.75, height: 0.75 })
   })
 })

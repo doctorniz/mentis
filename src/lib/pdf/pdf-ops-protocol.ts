@@ -13,6 +13,7 @@ export interface PdfOps {
   extractPages: typeof pages.extractPages
   getFormFields: typeof pages.getFormFields
   fillFormFields: typeof pages.fillFormFields
+  imageToPdf: typeof pages.imageToPdf
 }
 
 export type PdfOpName = keyof PdfOps
