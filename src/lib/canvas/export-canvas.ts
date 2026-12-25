@@ -5,6 +5,7 @@ import { isTauri } from '@/lib/fs/platform'
 import { uniqueVaultPath } from '@/lib/fs/unique-path'
 import { imageToPdf } from '@/lib/pdf/pdf-ops'
 import { releaseCanvas } from '@/lib/pdf/canvas-limits'
+import { reconcileSoon } from '@/lib/search/build-vault-index'
 
 export type CanvasExportFormat = 'png' | 'pdf'
 
@@ -15,22 +16,19 @@ const MIME: Record<CanvasExportFormat, string> = {
 
 /** The whole drawing as a PNG: the visible layers as shown, on the paper. */
 async function drawingToPng(engine: CanvasEngine): Promise<Blob> {
-  const page = document.createElement('canvas')
-  let layers: HTMLCanvasElement | null = null
+  const page = engine.layerManager.extractVisibleLayers()
   try {
-    page.width = engine.width
-    page.height = engine.height
     const ctx = page.getContext('2d')
     if (!ctx) throw new Error('No 2D context')
+    // The paper goes in behind the layers: a second canvas this size could be
+    // more than a phone's web view may hold.
+    ctx.globalCompositeOperation = 'destination-over'
     ctx.fillStyle = engine.background
     ctx.fillRect(0, 0, page.width, page.height)
-    layers = engine.layerManager.extractVisibleLayers()
-    ctx.drawImage(layers, 0, 0)
     const blob = await new Promise<Blob | null>((resolve) => page.toBlob(resolve, MIME.png))
     if (!blob) throw new Error('PNG encode failed')
     return blob
   } finally {
-    releaseCanvas(layers)
     releaseCanvas(page)
   }
 }
@@ -61,5 +59,6 @@ export async function exportCanvas(
   const free = await uniqueVaultPath(vaultFs, target)
   await vaultFs.writeFile(free, new Uint8Array(await blob.arrayBuffer()))
   window.dispatchEvent(new CustomEvent('ink:vault-changed'))
+  reconcileSoon(vaultFs)
   return free
 }

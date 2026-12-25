@@ -3,8 +3,12 @@ import { exportCanvas } from '@/lib/canvas/export-canvas'
 import type { CanvasEngine } from '@/lib/canvas/engine'
 import type { FileSystemAdapter } from '@/lib/fs/types'
 
-const downloadBlob = vi.hoisted(() => vi.fn())
+const { downloadBlob, reconcileSoon } = vi.hoisted(() => ({
+  downloadBlob: vi.fn(),
+  reconcileSoon: vi.fn(),
+}))
 vi.mock('@/lib/browser/download-file', () => ({ downloadBlob }))
+vi.mock('@/lib/search/build-vault-index', () => ({ reconcileSoon }))
 vi.mock('@/lib/pdf/pdf-ops', () => ({
   imageToPdf: async (png: Uint8Array) => new Uint8Array([...png, 9]),
 }))
@@ -13,10 +17,13 @@ const PNG = new Uint8Array([1, 2, 3])
 let encoded: Blob | null
 
 const engine = {
-  width: 20,
-  height: 10,
   background: '#ffffff',
-  layerManager: { extractVisibleLayers: () => ({ width: 20, height: 10 }) },
+  layerManager: {
+    extractVisibleLayers: () => ({
+      getContext: () => ({ fillRect() {} }),
+      toBlob: (done: (b: Blob | null) => void) => done(encoded),
+    }),
+  },
 } as unknown as CanvasEngine
 
 function vault(existing: string[] = []) {
@@ -31,14 +38,9 @@ function vault(existing: string[] = []) {
 describe('exportCanvas', () => {
   beforeEach(() => {
     downloadBlob.mockClear()
+    reconcileSoon.mockClear()
     encoded = new Blob([PNG])
     vi.stubGlobal('window', { dispatchEvent: vi.fn() })
-    vi.stubGlobal('document', {
-      createElement: () => ({
-        getContext: () => ({ fillRect() {}, drawImage() {} }),
-        toBlob: (done: (b: Blob | null) => void) => done(encoded),
-      }),
-    })
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -47,6 +49,7 @@ describe('exportCanvas', () => {
     expect(await exportCanvas(engine, fs, 'Art/Tree v1.2.canvas', 'png')).toBeNull()
     expect(downloadBlob).toHaveBeenCalledWith('Tree v1.2.png', encoded)
     expect(files.size).toBe(0)
+    expect(reconcileSoon).not.toHaveBeenCalled()
   })
 
   it('saves beside the drawing in the apps, never over another file', async () => {
@@ -56,6 +59,7 @@ describe('exportCanvas', () => {
     expect(files.get('Art/Tree 2.pdf')).toEqual(new Uint8Array([1, 2, 3, 9]))
     expect(files.get('Art/Tree.pdf')).toEqual(new Uint8Array())
     expect(window.dispatchEvent).toHaveBeenCalledOnce()
+    expect(reconcileSoon).toHaveBeenCalledWith(fs)
     expect(downloadBlob).not.toHaveBeenCalled()
   })
 
