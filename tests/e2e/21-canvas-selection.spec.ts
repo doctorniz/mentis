@@ -472,6 +472,86 @@ test.describe('5.8 Selection', () => {
     await waitForLayer(page, before)
   })
 
+  test('5.8.16 changing layers mid-nudge leaves the pixels in their own layer', async ({
+    vaultPage: page,
+  }) => {
+    /** Ink in each layer, bottom first, read without waiting for the nudge to settle. */
+    const inkByLayer = () =>
+      page.evaluate(() => {
+        const lm = (window as any).__mentisTest.canvasEngine.layerManager
+        return lm.getAllLayers().map((l: { id: string }) => {
+          const canvas = lm.extractLayerCanvas(l.id) as HTMLCanvasElement
+          const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+          let ink = 0
+          for (let i = 3; i < data.length; i += 4) if (data[i] > 0) ink++
+          return ink
+        }) as number[]
+      })
+    /** Nudge and click in one go, well inside the pause that ends a nudge. */
+    const nudgeThenClick = (label: string) =>
+      page.evaluate((name) => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+        const engine = (window as any).__mentisTest.canvasEngine
+        const floating = engine.selectionTool.isMoving as boolean
+        const button = [...document.querySelectorAll<HTMLElement>('[title], span')].find(
+          (el) => el.title === name || el.textContent === name,
+        )
+        button!.click()
+        return floating
+      }, label)
+
+    await page.keyboard.press('b')
+    await dragCanvas(page, 150, 150, 300, 300)
+    await settleHistory(page)
+    const [ink] = await inkByLayer()
+    await page.getByTitle('Add layer').click()
+    await page.getByText('Layer 1', { exact: true }).click()
+    await page.keyboard.press('m')
+    await dragCanvas(page, 100, 100, 350, 350)
+    const { undoDepth } = await selectionState(page)
+
+    // Switching to the empty layer: the ink stays below, one pixel along.
+    expect(await nudgeThenClick('Layer 2')).toBe(true)
+    expect(await inkByLayer()).toEqual([ink, 0])
+    await settleHistory(page)
+    expect((await selectionState(page)).undoDepth).toBe(undoDepth + 1)
+
+    // Clearing the layer: undo gives back the clear first, then the nudge.
+    await page.getByText('Layer 1', { exact: true }).click()
+    const before = await layerStats(page)
+    expect(await nudgeThenClick('Clear layer')).toBe(true)
+    await expect.poll(inkByLayer).toEqual([0, 0])
+    await expect.poll(async () => (await selectionState(page)).undoDepth).toBe(undoDepth + 3)
+    await page.keyboard.press('Control+z')
+    await waitForLayer(page, {
+      px: before.px,
+      bbox: { ...before.bbox!, minX: before.bbox!.minX + 1, maxX: before.bbox!.maxX + 1 },
+    })
+    await page.keyboard.press('Control+z')
+    await waitForLayer(page, before)
+
+    // Undo pressed while the clear is still being recorded takes back the clear, not the nudge.
+    await settleHistory(page)
+    for (const label of ['Clear layer', 'Merge down']) {
+      if (label === 'Merge down') await page.getByText('Layer 2', { exact: true }).click()
+      const [layers, history] = [await inkByLayer(), await selectionState(page)]
+      const floated = await page.evaluate((name) => {
+        const engine = (window as any).__mentisTest.canvasEngine
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+        const floating = engine.selectionTool.isMoving as boolean
+        document.querySelector<HTMLElement>(`[title="${name}"]`)!.click()
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }),
+        )
+        return floating
+      }, label)
+      await settleHistory(page)
+      expect(await inkByLayer(), label).toEqual(layers)
+      const after = await selectionState(page)
+      expect(after.undoDepth, label).toBe(history.undoDepth + (floated ? 1 : 0))
+    }
+  })
+
   test('5.8.10 cursor shows move over the selection, crosshair elsewhere', async ({
     vaultPage: page,
   }) => {

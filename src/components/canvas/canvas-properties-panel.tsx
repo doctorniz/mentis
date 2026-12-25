@@ -20,6 +20,7 @@ import type { CanvasEngine } from '@/lib/canvas/engine'
 import { COLOR_SWATCHES, BLEND_MODES } from '@/lib/canvas/constants'
 import { DEFAULT_PRESSURE, DEFAULT_TAPER } from '@/lib/canvas/brush-shaping'
 import { cn } from '@/utils/cn'
+import { commitSelectionMove } from './selection-ops'
 
 interface CanvasPropertiesPanelProps {
   engineRef: React.RefObject<CanvasEngine | null>
@@ -92,9 +93,33 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
     useCanvasStore.getState().setActiveLayerId(engine.layerManager.activeLayerId)
   }
 
-  function handleAddLayer() {
+  /**
+   * The engine, with any selection still floating from an arrow-key nudge
+   * put down first. A float lands in whichever layer is active when it
+   * commits, so changing layers under it would drop it in the wrong one.
+   */
+  function settledEngine(): CanvasEngine | null {
     const engine = engineRef.current
-    if (!engine?.initialized) return
+    if (!engine?.initialized) return null
+    if (engine.selectionTool.isMoving) commitSelectionMove(engine)
+    return engine
+  }
+
+  /**
+   * Run a layer change on `undoPushChain`, from its snapshot to its history
+   * entry. A stroke or move still being encoded goes before it, and an undo
+   * pressed meanwhile waits for it.
+   */
+  function queueLayerOp(engine: CanvasEngine, failure: string, op: () => Promise<void>) {
+    engine.undoPushChain = engine.undoPushChain.then(op).catch((err) => {
+      console.error(`${failure}:`, err)
+      toast.error(failure)
+    })
+  }
+
+  function handleAddLayer() {
+    const engine = settledEngine()
+    if (!engine) return
     engine.layerManager.addLayer()
     syncLayersToStore()
     useCanvasStore.getState().markDirty()
@@ -112,57 +137,52 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
    * via the toast; the user can retry.
    *
    * The capture is async (encoding the PNG is) but `removeLayer`
-   * is synchronous, so we sequence them in an IIFE and only update the
-   * store / mark dirty once the whole thing has succeeded.
+   * is synchronous, so we sequence them in one queued operation and only
+   * update the store / mark dirty once the whole thing has succeeded.
    */
   function handleRemoveLayer(id: string) {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
 
     // Guard against deleting the last layer — the engine already no-ops
     // in this case, but returning early here avoids the async snapshot
     // work and the toast on what is intentionally a disabled button.
     if (engine.layerManager.getAllLayers().length <= 1) return
 
-    void (async () => {
-      try {
-        const index = engine.layerManager.getAllLayers().findIndex((l) => l.id === id)
-        if (index === -1) return
+    queueLayerOp(engine, 'Failed to delete layer', async () => {
+      const index = engine.layerManager.getAllLayers().findIndex((l) => l.id === id)
+      if (index === -1) return
 
-        const wasActive = engine.layerManager.activeLayerId === id
-        const layerData = await engine.layerManager.captureLayerData(id)
-        if (!layerData) {
-          // Can't safely capture → refuse to delete rather than risk
-          // losing the layer's pixels with no way to recover them.
-          toast.error('Could not snapshot layer for undo — delete aborted')
-          return
-        }
-
-        engine.layerManager.removeLayer(id)
-        engine.undoManager.push({
-          kind: 'remove-layer',
-          description: `Delete ${layerData.name}`,
-          layerData,
-          index,
-          wasActive,
-        })
-
-        engine.render()
-        syncLayersToStore()
-        const store = useCanvasStore.getState()
-        store.markDirty()
-        store.setUndoState(engine.undoManager.canUndo, engine.undoManager.canRedo)
-        toast.info(`Deleted ${layerData.name} — Ctrl+Z to undo`)
-      } catch (err) {
-        console.error('Layer delete failed:', err)
-        toast.error('Failed to delete layer')
+      const wasActive = engine.layerManager.activeLayerId === id
+      const layerData = await engine.layerManager.captureLayerData(id)
+      if (!layerData) {
+        // Can't safely capture → refuse to delete rather than risk
+        // losing the layer's pixels with no way to recover them.
+        toast.error('Could not snapshot layer for undo — delete aborted')
+        return
       }
-    })()
+
+      engine.layerManager.removeLayer(id)
+      engine.undoManager.push({
+        kind: 'remove-layer',
+        description: `Delete ${layerData.name}`,
+        layerData,
+        index,
+        wasActive,
+      })
+
+      engine.render()
+      syncLayersToStore()
+      const store = useCanvasStore.getState()
+      store.markDirty()
+      store.setUndoState(engine.undoManager.canUndo, engine.undoManager.canRedo)
+      toast.info(`Deleted ${layerData.name} — Ctrl+Z to undo`)
+    })
   }
 
   function handleDuplicateLayer(id: string) {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
     engine.layerManager.duplicateLayer(id)
     syncLayersToStore()
     useCanvasStore.getState().markDirty()
@@ -216,89 +236,74 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
   }
 
   function handleMergeDown() {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
     const id = engine.layerManager.activeLayerId
     if (!id) return
 
-    void (async () => {
-      try {
-        if (await mergeDown(engine, id)) afterLayerOp(engine)
-      } catch (err) {
-        console.error('Merge down failed:', err)
-        toast.error('Failed to merge layer')
-      }
-    })()
+    queueLayerOp(engine, 'Failed to merge layer', async () => {
+      if (await mergeDown(engine, id)) afterLayerOp(engine)
+    })
   }
 
   /** Flatten = merge the top layer down until one remains (N undo steps). */
   function handleFlatten() {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
 
-    void (async () => {
-      try {
-        let merged = false
-        while (engine.layerManager.getAllLayers().length > 1) {
-          const layers = engine.layerManager.getAllLayers()
-          const top = layers[layers.length - 1]
-          if (!(await mergeDown(engine, top.id))) break
-          merged = true
-        }
-        if (merged) afterLayerOp(engine)
-      } catch (err) {
-        console.error('Flatten failed:', err)
-        toast.error('Failed to flatten layers')
+    queueLayerOp(engine, 'Failed to flatten layers', async () => {
+      let merged = false
+      while (engine.layerManager.getAllLayers().length > 1) {
+        const layers = engine.layerManager.getAllLayers()
+        const top = layers[layers.length - 1]
+        if (!(await mergeDown(engine, top.id))) break
+        merged = true
       }
-    })()
+      if (merged) afterLayerOp(engine)
+    })
   }
 
   function handleClearLayer() {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
     const id = engine.layerManager.activeLayerId
     if (!id) return
 
-    void (async () => {
-      try {
-        // Full-layer snapshot BEFORE clearing (sync readback inside)
-        const canvas = engine.layerManager.extractLayerCanvas(id)
-        if (!canvas) {
-          toast.error('Could not snapshot layer for undo — clear aborted')
-          return
-        }
-        const blob = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob((b) => resolve(b), 'image/png'),
-        )
-        if (!blob) {
-          toast.error('Could not snapshot layer for undo — clear aborted')
-          return
-        }
-
-        engine.layerManager.clearLayer(id)
-        engine.undoManager.push({
-          kind: 'stroke',
-          description: 'Clear layer',
-          snapshots: [{ layerId: id, blob }],
-        })
-        afterLayerOp(engine)
-      } catch (err) {
-        console.error('Clear layer failed:', err)
-        toast.error('Failed to clear layer')
+    queueLayerOp(engine, 'Failed to clear layer', async () => {
+      // Full-layer snapshot BEFORE clearing (sync readback inside)
+      const canvas = engine.layerManager.extractLayerCanvas(id)
+      if (!canvas) {
+        toast.error('Could not snapshot layer for undo — clear aborted')
+        return
       }
-    })()
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/png'),
+      )
+      if (!blob) {
+        toast.error('Could not snapshot layer for undo — clear aborted')
+        return
+      }
+
+      engine.layerManager.clearLayer(id)
+      engine.undoManager.push({
+        kind: 'stroke',
+        description: 'Clear layer',
+        snapshots: [{ layerId: id, blob }],
+      })
+      afterLayerOp(engine)
+    })
   }
 
   function handleSelectLayer(id: string) {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
     engine.layerManager.setActiveLayer(id)
     setActiveLayerId(id)
   }
 
   function handleToggleVisibility(id: string) {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
     const layer = engine.layerManager.getLayer(id)
     if (!layer) return
     engine.layerManager.setLayerVisibility(id, !layer.visible)
@@ -307,8 +312,8 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
   }
 
   function handleToggleLock(id: string) {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
     const layer = engine.layerManager.getLayer(id)
     if (!layer) return
     engine.layerManager.setLayerLocked(id, !layer.locked)
@@ -400,12 +405,12 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
 
   function handleLayerDrop(e: React.DragEvent, targetId: string) {
     e.preventDefault()
-    const engine = engineRef.current
+    const engine = settledEngine()
     const draggedId = draggedLayerId
     setDropIndicator(null)
     setDraggedLayerId(null)
 
-    if (!engine?.initialized || !draggedId || draggedId === targetId) return
+    if (!engine || !draggedId || draggedId === targetId) return
 
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const midpoint = rect.top + rect.height / 2
@@ -426,17 +431,20 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
     if (arraysEqual(before, after)) return
 
     engine.layerManager.reorderLayers(after)
-    engine.undoManager.push({
-      kind: 'reorder-layers',
-      description: 'Reorder layers',
-      before,
-      after,
-    })
     engine.render()
     syncLayersToStore()
     const store = useCanvasStore.getState()
     store.markDirty()
-    store.setUndoState(engine.undoManager.canUndo, engine.undoManager.canRedo)
+    // Queued, so it lands after a stroke or move whose snapshot is still encoding.
+    engine.undoPushChain = engine.undoPushChain.then(() => {
+      engine.undoManager.push({
+        kind: 'reorder-layers',
+        description: 'Reorder layers',
+        before,
+        after,
+      })
+      store.setUndoState(engine.undoManager.canUndo, engine.undoManager.canRedo)
+    })
   }
 
   function handleLayerDragEnd() {
