@@ -229,7 +229,11 @@ export class DropboxProvider implements RemoteSyncProvider {
     return new Uint8Array(buf)
   }
 
-  async upload(remotePath: string, data: Uint8Array): Promise<RemoteFileEntry> {
+  async upload(
+    remotePath: string,
+    data: Uint8Array,
+    rev: string | null,
+  ): Promise<RemoteFileEntry | null> {
     const accessToken = await this.getAccessToken()
     const fullPath = dropboxJoin(this.remoteRoot, remotePath)
     const res = await fetch(`${CONTENT_URL}/files/upload`, {
@@ -238,7 +242,8 @@ export class DropboxProvider implements RemoteSyncProvider {
         Authorization: `Bearer ${accessToken}`,
         'Dropbox-API-Arg': encodeDropboxApiArgHeader({
           path: fullPath,
-          mode: 'overwrite',
+          // Never 'overwrite': that replaces whatever another device has put there.
+          mode: rev ? { '.tag': 'update', update: rev } : 'add',
           autorename: false,
           mute: true,
         }),
@@ -246,9 +251,32 @@ export class DropboxProvider implements RemoteSyncProvider {
       },
       body: data.buffer as ArrayBuffer,
     })
-    if (!res.ok) throw await apiError(res, 'upload')
+    if (!res.ok) {
+      const text = await res.text()
+      if (res.status === 409 && text.includes('path/conflict/file')) return null
+      throw new Error(`Dropbox upload failed (${res.status}): ${text}`)
+    }
     const json = await res.json()
     return toRemoteEntry(json, this.remoteRoot)
+  }
+
+  async stat(remotePath: string): Promise<RemoteFileEntry | null> {
+    const accessToken = await this.getAccessToken()
+    const res = await fetch(`${API_URL}/files/get_metadata`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ path: dropboxJoin(this.remoteRoot, remotePath) }),
+    })
+    if (!res.ok) {
+      const text = await res.text()
+      if (res.status === 409 && text.includes('path/not_found')) return null
+      throw new Error(`Dropbox get_metadata failed (${res.status}): ${text}`)
+    }
+    const entry = toRemoteEntry(await res.json(), this.remoteRoot)
+    return entry.isDirectory ? null : entry
   }
 
   async mkdir(remotePath: string): Promise<void> {
@@ -436,6 +464,7 @@ interface DropboxEntry {
   path_display?: string
   path_lower?: string
   content_hash?: string
+  rev?: string
   server_modified?: string
   size?: number
   name?: string
@@ -446,6 +475,7 @@ function toRemoteEntry(e: DropboxEntry, root: string): RemoteFileEntry {
   return {
     path: stripVaultRoot(raw, root),
     hash: e.content_hash ?? '',
+    rev: e.rev ?? '',
     modifiedAt: e.server_modified ?? new Date().toISOString(),
     isDirectory: e['.tag'] === 'folder',
     size: e.size ?? 0,

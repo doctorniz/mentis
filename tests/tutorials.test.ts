@@ -87,6 +87,7 @@ function cloud(initial: Record<string, string> = {}) {
   const entry = async (path: string): Promise<RemoteFileEntry> => ({
     path,
     hash: await hashBytes(files.get(path)!),
+    rev: await hashBytes(files.get(path)!),
     modifiedAt: '2026-01-01T00:00:00.000Z',
     size: 0,
     isDirectory: false,
@@ -101,7 +102,10 @@ function cloud(initial: Record<string, string> = {}) {
     }),
     listFolders: async () => [],
     download: async (p: string) => files.get(p)!,
-    upload: async (p: string, d: Uint8Array<ArrayBuffer>) => {
+    stat: async (p: string) => (files.has(p) ? entry(p) : null),
+    upload: async (p: string, d: Uint8Array<ArrayBuffer>, rev: string | null) => {
+      const now = files.has(p) ? await entry(p) : null
+      if (now && now.rev !== rev && now.hash !== (await hashBytes(d))) return null
       files.set(p, d)
       return entry(p)
     },

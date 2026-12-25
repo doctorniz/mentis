@@ -104,6 +104,15 @@ one in the file, the other in a conflict copy (`SyncManager.pullFile`,
 `lib/notes/unsaved-edits.ts`, `tests/sync-conflict-copies.test.ts`,
 `tests/e2e/41-written-elsewhere.spec.ts`).
 
+## A file changed on another device since the last check
+
+Dropbox is checked every 30 seconds. An upload names the version it replaces
+(Dropbox's `rev`, kept in the manifest), or says the file is new, and Dropbox
+refuses it when the file has moved on. Dropbox is then checked at once: the
+edit saved here stays, and the other device's goes to a conflict copy
+(`SyncManager.refused`, `tests/sync-newer-edit.test.ts`). A drawing is settled
+as below.
+
 ## Conflicting drawings
 
 A drawing is its `.canvas` file plus one PNG per layer under
@@ -120,9 +129,6 @@ beside the file, no asset id) get the ordinary per-file copy
 
 ## Known gaps
 
-- An edit saved here replaces Dropbox's file without looking at it first, so
-  one saved on another device since the last check (every 30 seconds) is lost
-  without a conflict copy. Dropbox keeps it in the file's version history.
 - Nothing lists past conflicts; look for `(conflict …)` files
   (`LAUNCH_DEFERRALS.md`, S7).
 - Dropbox only; Marrow Sync (end-to-end encrypted) is on the roadmap.
