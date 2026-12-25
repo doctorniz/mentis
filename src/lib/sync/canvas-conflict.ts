@@ -24,6 +24,11 @@ export function drawingAssetOf(path: string): string | null {
   return parts.length === 2 && parts[0] ? parts[0] : null
 }
 
+/** A layer file, or the folder of a drawing's layers. */
+export function isLayerPath(path: string): boolean {
+  return path.startsWith(DRAWINGS_PREFIX)
+}
+
 /** Whether a conflict on `path` concerns a drawing as a whole. */
 export function isDrawingPath(path: string): boolean {
   return isCanvasPath(path) || drawingAssetOf(path) !== null

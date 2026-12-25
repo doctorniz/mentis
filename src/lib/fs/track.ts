@@ -7,6 +7,18 @@ export interface PathChangeListeners {
   onRemove?: (path: string) => void
 }
 
+/** A successful change: the path something is now at, and the one it is gone from. */
+export interface VaultChange {
+  here?: string
+  gone?: string
+}
+
+export interface TrackedFs extends FileSystemAdapter {
+  /** The same files, for changes sync makes itself: `onChange` does not hear of those. */
+  readonly quiet: FileSystemAdapter
+  onChange(listener: (change: VaultChange) => void): () => void
+}
+
 /** How long a change that never ends (a lost native call) holds up the next. */
 const STUCK_MS = 30_000
 
@@ -23,7 +35,8 @@ const overlap = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.
 export function trackPathChanges(
   inner: FileSystemAdapter,
   listeners: PathChangeListeners,
-): FileSystemAdapter {
+): TrackedFs {
+  const heardBy = new Set<(change: VaultChange) => void>()
   const changes = new Set<{ paths: string[]; done: Promise<void> }>()
   const ahead = (paths: string[]) =>
     [...changes]
@@ -48,17 +61,26 @@ export function trackPathChanges(
     return before.length > 0 ? Promise.all(before).then(start) : start()
   }
 
-  return {
+  const adapter = (changed: (change: VaultChange) => void): FileSystemAdapter => ({
     type: inner.type,
     init: () => inner.init(),
     readFile: (path) => inner.readFile(path),
     readTextFile: (path) => inner.readTextFile(path),
-    writeFile: (path, data) => inTurn([path], () => inner.writeFile(path, data)),
-    writeTextFile: (path, content) => inTurn([path], () => inner.writeTextFile(path, content)),
+    async writeFile(path, data) {
+      await inTurn([path], () => inner.writeFile(path, data))
+      changed({ here: path })
+    },
+    async writeTextFile(path, content) {
+      await inTurn([path], () => inner.writeTextFile(path, content))
+      changed({ here: path })
+    },
     exists: (path) => inner.exists(path),
     mkdir: (path) => inner.mkdir(path),
     readdir: (path) => inner.readdir(path),
-    copy: (from, to) => inner.copy(from, to),
+    async copy(from, to) {
+      await inner.copy(from, to)
+      changed({ here: to })
+    },
 
     async stat(path) {
       await Promise.all(ahead([path]))
@@ -67,16 +89,28 @@ export function trackPathChanges(
     async rename(from, to) {
       await inTurn([from, to], () => inner.rename(from, to))
       listeners.onRename?.(from, to)
+      changed({ here: to, gone: from })
     },
     async remove(path) {
       await inTurn([path], () => inner.remove(path))
       listeners.onRemove?.(path)
+      changed({ gone: path })
     },
     async removeDir(path) {
       await inTurn([path], () => inner.removeDir(path))
       listeners.onRemove?.(path)
+      changed({ gone: path })
     },
 
     ...(inner.watch ? { watch: (path, callback) => inner.watch!(path, callback) } : {}),
+  })
+
+  return {
+    ...adapter((change) => heardBy.forEach((listener) => listener(change))),
+    quiet: adapter(() => {}),
+    onChange(listener) {
+      heardBy.add(listener)
+      return () => heardBy.delete(listener)
+    },
   }
 }

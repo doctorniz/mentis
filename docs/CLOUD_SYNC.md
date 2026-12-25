@@ -84,7 +84,7 @@ Day folders older than a month are emptied: this device's when a vault opens,
 Dropbox's on the first sync after that.
 
 A run that would delete at least 5 files and more than 10% of the files sync
-tracks asks first. **Keep files** restores each one on the side it is missing
+tracks asks first, not counting those just deleted or moved in the app. **Keep files** restores each one on the side it is missing
 from, so a renamed or emptied Dropbox folder is filled again rather than
 emptying the vault. With nobody to answer, the files are kept.
 
@@ -131,13 +131,21 @@ edit saved here stays, and the other device's goes to a conflict copy
 (`SyncManager.refused`, `tests/sync-newer-edit.test.ts`). A drawing is settled
 as below.
 
-## Sending a drawing
+## Sending what changed here
 
-An open drawing is saved every few seconds, so it is sent once its saves have
-paused for 5 seconds, or at once when the app is hidden. Dropbox is checked
-first, then only the files that changed go up: the layers, then the `.canvas`
-that shows them. One that could not be sent is tried again at the next check
-(`SyncManager.sendDrawings`, `tests/sync-drawing-saves.test.ts`).
+Every change made in the app passes through one place (`lib/fs/track.ts`), and
+sync hears of it there; its own changes go through `quiet`, which it does not
+hear. A file is sent once its changes have paused for 5 seconds, or at once when
+the app is hidden; a note or PDF goes up as it is saved. After a delete, a
+rename or a move, a full sync works out what goes to the trash on Dropbox. One
+that was made in the app needs no second question (see Deletes). What could not
+be sent is tried again at the next check. A change made outside the app, or just
+before the vault is closed, waits for the next full sync, when the vault opens
+(`SyncManager.changedHere`, `tests/sync-send-changes.test.ts`).
+
+For a drawing, Dropbox is checked first, then only the files that changed go
+up: the layers, then the `.canvas` that shows them. Deleted layer files wait for
+the next full sync.
 
 ## Conflicting drawings
 

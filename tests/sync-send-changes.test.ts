@@ -4,6 +4,7 @@ import type { FileEntry } from '@/types/files'
 import type { RemoteFileEntry, RemoteSyncProvider, SyncManifestEntry } from '@/lib/sync/types'
 import { dropboxContentHash } from '@/lib/sync/providers/dropbox'
 import { hashBytes } from '@/lib/sync/change-detector'
+import { trackPathChanges } from '@/lib/fs/track'
 
 // The manifest lives in IndexedDB; an in-memory one is enough here.
 const manifest = new Map<string, SyncManifestEntry>()
@@ -37,7 +38,7 @@ vi.mock('@/lib/search/index', () => ({
   putFileHashes: async () => {},
 }))
 
-const { SyncManager, DRAWING_PAUSE_MS } = await import('@/lib/sync/sync-manager')
+const { SyncManager, SEND_PAUSE_MS } = await import('@/lib/sync/sync-manager')
 
 const enc = (s: string) => new TextEncoder().encode(s)
 const dec = (b: Uint8Array) => new TextDecoder().decode(b)
@@ -186,7 +187,7 @@ async function setUp(changes: string[] = []) {
   const draw = async (pixels: string, x = 1) => {
     local.set(png('l1'), enc(pixels))
     local.set(CANVAS, enc(canvasJson(x)))
-    await mgr.pushFile(CANVAS)
+    mgr.changedHere({ here: CANVAS })
   }
   return { local, remote, provider, sent, mgr, draw }
 }
@@ -205,9 +206,9 @@ describe('sending a drawing when it is saved', () => {
   it('waits for the saves to pause, then sends what changed, the .canvas last', async () => {
     const { remote, sent, draw } = await setUp()
     await draw('one')
-    await vi.advanceTimersByTimeAsync(DRAWING_PAUSE_MS - 1)
+    await vi.advanceTimersByTimeAsync(SEND_PAUSE_MS - 1)
     await draw('two')
-    await vi.advanceTimersByTimeAsync(DRAWING_PAUSE_MS - 1)
+    await vi.advanceTimersByTimeAsync(SEND_PAUSE_MS - 1)
     expect(sent).toEqual([])
 
     await vi.advanceTimersByTimeAsync(1)
@@ -219,8 +220,8 @@ describe('sending a drawing when it is saved', () => {
   it('sends nothing for a save that changed nothing', async () => {
     const { mgr, sent, provider } = await setUp()
     const listChanges = vi.spyOn(provider, 'listChanges')
-    await mgr.pushFile(CANVAS)
-    await mgr.sendDrawings()
+    mgr.changedHere({ here: CANVAS })
+    await mgr.sendChanges()
     expect(sent).toEqual([])
     expect(listChanges).not.toHaveBeenCalled()
   })
@@ -230,8 +231,8 @@ describe('sending a drawing when it is saved', () => {
     const json = canvasJson(0, 'asset-2')
     local.set('New.canvas', enc(json))
     local.set('_mentis/_drawings/asset-2/l1.png', enc('new l1'))
-    await mgr.pushFile('New.canvas')
-    await mgr.sendDrawings()
+    mgr.changedHere({ here: 'New.canvas' })
+    await mgr.sendChanges()
     expect(dec(remote.get('New.canvas')!)).toBe(json)
     expect(dec(remote.get('_mentis/_drawings/asset-2/l1.png')!)).toBe('new l1')
   })
@@ -247,7 +248,7 @@ describe('sending a drawing when it is saved', () => {
       return upload(path, data, rev)
     }
     await draw('one')
-    await mgr.sendDrawings()
+    await mgr.sendChanges()
     expect(dec(remote.get(png('l3'))!)).toBe('l3 new')
     expect(remote.get(CANVAS)).toEqual(local.get(CANVAS))
   })
@@ -257,7 +258,7 @@ describe('sending a drawing when it is saved', () => {
     remote.set(png('l2'), enc('l2 theirs'))
     local.set(png('l2'), enc('l2 mine'))
     await draw('l1 mine')
-    await mgr.sendDrawings()
+    await mgr.sendChanges()
 
     const all = [...local.values()].map(dec)
     expect(all).toContain('l2 theirs')
@@ -281,7 +282,7 @@ describe('sending a drawing when it is saved', () => {
       return upload(path, data, rev)
     }
     await draw('l1 mine')
-    await mgr.sendDrawings()
+    await mgr.sendChanges()
     const all = [...local.values()].map(dec)
     expect(all).toContain('l1 theirs')
     expect(all).toContain('l1 mine')
@@ -298,7 +299,7 @@ describe('sending a drawing when it is saved', () => {
     }
     mgr.startPolling()
     await draw('one')
-    await expect(mgr.sendDrawings()).rejects.toThrow('offline')
+    await expect(mgr.sendChanges()).rejects.toThrow('offline')
     expect(mgr.status).toBe('error')
 
     provider.upload = upload
@@ -313,7 +314,7 @@ describe('sending a drawing when it is saved', () => {
     local.set('Note.md', enc('hello'))
     const listFiles = vi.spyOn(provider, 'listFiles')
     await draw('one')
-    const sending = mgr.sendDrawings()
+    const sending = mgr.sendChanges()
     await Promise.all([sending, mgr.fullSync()])
     expect(listFiles).toHaveBeenCalledTimes(1)
     expect(dec(remote.get('Note.md')!)).toBe('hello')
@@ -324,9 +325,9 @@ describe('sending a drawing when it is saved', () => {
     const { local, remote, provider, sent } = await setUp()
     const mgr = new SyncManager(provider, memoryFs(local), 'v', 30_000, ['Private'])
     local.set('Private/D.canvas', enc(canvasJson(3)))
-    await mgr.pushFile('Private/D.canvas')
-    await mgr.pushFile('Art/Gone.canvas')
-    await mgr.sendDrawings()
+    mgr.changedHere({ here: 'Private/D.canvas' })
+    mgr.changedHere({ here: 'Art/Gone.canvas' })
+    await mgr.sendChanges()
     expect(sent).toEqual([])
     expect(remote.has('Private/D.canvas')).toBe(false)
   })
@@ -348,10 +349,10 @@ describe('sending a drawing when it is saved', () => {
       return result
     }
     await draw('one')
-    await mgr.sendDrawings()
+    await mgr.sendChanges()
     // Not finished, so it goes on from there.
-    await mgr.sendDrawings()
-    await mgr.sendDrawings()
+    await mgr.sendChanges()
+    await mgr.sendChanges()
     expect(remote.get(CANVAS)).toEqual(local.get(CANVAS))
     expect(remote.has(png('x7'))).toBe(true)
   })
@@ -364,7 +365,7 @@ describe('sending a drawing when it is saved', () => {
       return upload(path, data, rev)
     }
     await draw('one')
-    await mgr.sendDrawings()
+    await mgr.sendChanges()
     expect(sent).toEqual([png('l1')])
 
     const listChanges = vi.spyOn(provider, 'listChanges')
@@ -377,8 +378,175 @@ describe('sending a drawing when it is saved', () => {
     const { mgr, sent, draw } = await setUp()
     await draw('one')
     mgr.stop()
-    await vi.advanceTimersByTimeAsync(DRAWING_PAUSE_MS * 2)
-    await mgr.sendDrawings()
+    await vi.advanceTimersByTimeAsync(SEND_PAUSE_MS * 2)
+    await mgr.sendChanges()
     expect(sent).toEqual([])
+  })
+})
+
+describe('sending any other change made in the app', () => {
+  /** A synced vault, changed only through the app: every change is heard by sync. */
+  async function vault(names: string[]) {
+    const local = new Map(names.map((name) => [name, enc(`${name} text`)]))
+    const remote = new Map(local)
+    for (const [path, data] of local) {
+      const hash = await dropboxContentHash(data)
+      manifest.set(path, {
+        path,
+        localHash: await hashBytes(data),
+        remoteHash: hash,
+        remoteRev: hash,
+        lastSyncedAt: '2026-10-01T00:00:00.000Z',
+      })
+    }
+    cursor = 'cursor-1'
+    const provider = fakeDropbox(remote)
+    const inner = memoryFs(local)
+    inner.rename = async (from, to) => {
+      for (const [path, data] of [...local]) {
+        if (path !== from && !path.startsWith(`${from}/`)) continue
+        local.delete(path)
+        local.set(to + path.slice(from.length), data)
+      }
+    }
+    const fs = trackPathChanges(inner, {})
+    const mgr = new SyncManager(provider, fs.quiet, 'v', 30_000)
+    fs.onChange((change) => mgr.changedHere(change))
+    const upload = vi.spyOn(provider, 'upload')
+    const listFiles = vi.spyOn(provider, 'listFiles')
+    const confirm = vi.fn(async () => false)
+    mgr.onConfirmDeletes(confirm)
+    /** The files on Dropbox, without its trash. */
+    const there = () => [...remote.keys()].filter((p) => !p.startsWith('_mentis/trash/')).sort()
+    return { local, remote, provider, fs, mgr, upload, listFiles, confirm, there }
+  }
+
+  it('sends a file once its saves pause', async () => {
+    const { fs, upload, remote, listFiles } = await vault(['Board.kanban'])
+    await fs.writeTextFile('Board.kanban', 'one')
+    await vi.advanceTimersByTimeAsync(SEND_PAUSE_MS - 1)
+    await fs.writeTextFile('Board.kanban', 'two')
+    await vi.advanceTimersByTimeAsync(SEND_PAUSE_MS - 1)
+    expect(upload).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.waitFor(() => expect(dec(remote.get('Board.kanban')!)).toBe('two'))
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(listFiles).not.toHaveBeenCalled()
+  })
+
+  it('one file being saved all the time does not hold up another', async () => {
+    const { fs, remote } = await vault(['a.list', 'b.list'])
+    await fs.writeTextFile('a.list', 'done')
+    for (let i = 0; i < 4; i++) {
+      await fs.writeTextFile('b.list', `typing ${i}`)
+      await vi.advanceTimersByTimeAsync(SEND_PAUSE_MS / 2)
+    }
+    await vi.waitFor(() => expect(dec(remote.get('a.list')!)).toBe('done'))
+    expect(dec(remote.get('b.list')!)).toBe('b.list text')
+  })
+
+  it('does not send back what sync itself wrote, or a save that changed nothing', async () => {
+    const { fs, mgr, upload } = await vault(['a.md'])
+    await fs.quiet.writeTextFile('b.md', 'from Dropbox')
+    await fs.writeTextFile('a.md', 'a.md text')
+    await mgr.sendChanges()
+    expect(upload).not.toHaveBeenCalled()
+  })
+
+  it('a renamed file goes by its new name on Dropbox', async () => {
+    const { fs, mgr, there } = await vault(['Old.mindmap', 'Other.md'])
+    await fs.rename('Old.mindmap', 'New.mindmap')
+    await mgr.sendChanges()
+    expect(there()).toEqual(['New.mindmap', 'Other.md'])
+  })
+
+  it('a deleted file goes to the trash on Dropbox', async () => {
+    const { fs, mgr, there, remote } = await vault(['a.md', 'b.md'])
+    await fs.remove('a.md')
+    await mgr.sendChanges()
+    expect(there()).toEqual(['b.md'])
+    expect([...remote.keys()].some((p) => p.startsWith('_mentis/trash/'))).toBe(true)
+  })
+
+  const many = Array.from({ length: 8 }, (_, i) => `Work/${i}.md`)
+
+  it('moving or deleting a folder in the app does not ask again', async () => {
+    const { fs, mgr, there, confirm } = await vault([...many, 'a.md'])
+    await fs.rename('Work', 'Jobs')
+    await mgr.sendChanges()
+    expect(there()).toEqual([...many.map((p) => p.replace('Work', 'Jobs')), 'a.md'].sort())
+    await fs.removeDir('Jobs')
+    await mgr.sendChanges()
+    expect(there()).toEqual(['a.md'])
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('still asks about files that vanished some other way, and keeps only those', async () => {
+    const { fs, mgr, local, there, confirm } = await vault([...many, 'a.md', 'b.md'])
+    for (const path of many) local.delete(path)
+    await fs.remove('a.md')
+    await mgr.sendChanges()
+    expect(confirm).toHaveBeenCalledWith({ deletes: 8, tracked: 10 })
+    expect(there()).toEqual([...many, 'b.md'].sort())
+    expect([...local.keys()].sort()).toEqual([...many, 'b.md'].sort())
+  })
+
+  it('a file saved by way of a temporary one is sent without looking at everything', async () => {
+    const { fs, mgr, there, listFiles } = await vault(['Doc.pdf'])
+    await fs.writeTextFile('Doc.pdf.tmp', 'new')
+    await fs.rename('Doc.pdf.tmp', 'Doc.pdf')
+    await mgr.sendChanges()
+    expect(there()).toEqual(['Doc.pdf'])
+    expect(listFiles).not.toHaveBeenCalled()
+  })
+
+  it('a folder renamed only in case, where case does not count, is not sent again', async () => {
+    const { fs, mgr, local, upload, confirm } = await vault(['Work/a.md'])
+    const find = (path: string) =>
+      [...local.keys()].find((p) => p.toLowerCase() === path.toLowerCase())
+    const quiet = fs.quiet
+    quiet.exists = async (path) =>
+      [...local.keys()].some((p) => `${p}/`.toLowerCase().startsWith(`${path}/`.toLowerCase()))
+    quiet.readFile = async (path) => {
+      const found = find(path)
+      if (!found) throw new Error(`missing ${path}`)
+      return local.get(found)!
+    }
+    await fs.rename('Work', 'work~')
+    await fs.rename('work~', 'work')
+    await mgr.sendChanges()
+    expect(upload).not.toHaveBeenCalled()
+    expect(confirm).not.toHaveBeenCalled()
+    expect([...manifest.keys()]).toEqual(['work/a.md'])
+  })
+
+  it('offline: a save and a delete are both sent at a later check', async () => {
+    const { fs, mgr, provider, remote, there } = await vault(['a.md', 'b.md'])
+    const { upload, listFiles } = provider
+    const offline = async () => {
+      throw new Error('offline')
+    }
+    Object.assign(provider, { upload: offline, listFiles: offline })
+    mgr.startPolling()
+    await fs.writeTextFile('a.md', 'edited')
+    await fs.remove('b.md')
+    await expect(mgr.sendChanges()).rejects.toThrow('offline')
+
+    Object.assign(provider, { upload, listFiles })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await vi.waitFor(() => expect(there()).toEqual(['a.md']))
+    expect(dec(remote.get('a.md')!)).toBe('edited')
+    mgr.stop()
+  })
+
+  it('edited on another device meanwhile: both versions stay', async () => {
+    const { fs, mgr, local, remote } = await vault(['a.list'])
+    remote.set('a.list', enc('theirs'))
+    await fs.writeTextFile('a.list', 'mine')
+    await mgr.sendChanges()
+    expect(dec(local.get('a.list')!)).toBe('mine')
+    expect(dec(remote.get('a.list')!)).toBe('mine')
+    expect(copies(local)).toHaveLength(1)
+    expect(dec(local.get(copies(local)[0])!)).toBe('theirs')
   })
 })

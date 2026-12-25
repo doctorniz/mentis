@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { test, expect, readVaultFile, writeVaultFile } from './fixtures'
+import { test, expect, openVaultFile, readVaultFile, writeVaultFile } from './fixtures'
 
-/** A drawing reaches Dropbox (played by the test) once its saves pause. */
+/** What is changed in the app reaches Dropbox (played by the test) soon after. */
 
 const ROOT = '/Apps/Mentis/Test'
 /** Without a GPU, saving a drawing and reading it back can take over 20 s. */
@@ -48,6 +48,12 @@ async function playDropbox(page: Page) {
       return json({ entries: [], cursor: 'c', has_more: false })
     }
     if (url.endsWith('/files/create_folder_v2')) return json({})
+    if (url.endsWith('/files/move_v2')) {
+      const { from_path, to_path } = request.postDataJSON()
+      files.set(inVault(to_path), files.get(inVault(from_path))!)
+      files.delete(inVault(from_path))
+      return json({})
+    }
     return json({ error_summary: 'path/not_found/' }, 409)
   })
   return { files, uploads }
@@ -115,7 +121,7 @@ function isWhole(files: Map<string, { data: Buffer }>) {
   )
 }
 
-test.describe('44 — Drawings go to Dropbox when saved', () => {
+test.describe('44 — Changes go to Dropbox soon after they are made', () => {
   test.slow()
 
   test('44.1 A drawing is sent once its saves pause, then only what changed', async ({
@@ -146,5 +152,41 @@ test.describe('44 — Drawings go to Dropbox when saved', () => {
     await expect(surface(page)).toBeHidden()
 
     await expect.poll(() => isWhole(files), { timeout: SENT }).toBe(true)
+  })
+
+  test('44.3 A board edited, renamed and deleted is the same on Dropbox', async ({
+    vaultPage: page,
+  }) => {
+    await writeVaultFile(page, 'Plan.kan.md', '\n## To Do\n- [ ] First task\n')
+    const { files, uploads } = await playDropbox(page)
+    await connect(page)
+    await expect.poll(() => files.has('Plan.kan.md')).toBe(true)
+    // Settled: nothing goes up by itself after the first full sync.
+    await page.waitForTimeout(6_000)
+    const before = uploads.length
+
+    await openVaultFile(page, 'Plan.kan.md')
+    await page.getByRole('checkbox', { name: 'Check card' }).click()
+    await expect
+      .poll(() => files.get('Plan.kan.md')?.data.toString(), { timeout: 15_000 })
+      .toContain('- [x] First task')
+    expect(uploads.slice(before)).toEqual(['Plan.kan.md'])
+
+    const title = page.locator('input[aria-label="File title"]')
+    await title.fill('Trip')
+    await title.press('Enter')
+    await expect.poll(() => files.has('Trip.kan.md'), { timeout: 15_000 }).toBe(true)
+    await expect.poll(() => files.has('Plan.kan.md'), { timeout: 15_000 }).toBe(false)
+
+    const row = page
+      .getByRole('tree', { name: 'Vault file tree' })
+      .getByRole('treeitem')
+      .filter({ hasText: 'Trip' })
+    await row.hover()
+    await row.getByRole('button', { name: /^Delete / }).click()
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect.poll(() => files.has('Trip.kan.md'), { timeout: 15_000 }).toBe(false)
+    const trashed = [...files.keys()].filter((path) => path.startsWith('_mentis/trash/'))
+    expect(trashed.some((path) => path.endsWith('Trip.kan.md'))).toBe(true)
   })
 })
