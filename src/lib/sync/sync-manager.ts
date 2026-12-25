@@ -591,7 +591,12 @@ export class SyncManager {
         // Collect every page first, so deletes can be counted before any
         // is applied. A later page's event for a path replaces an earlier one.
         const changes = new Map<string, RemoteFileEntry | null>()
-        const nameHere = this.namesHere(await this.state.getAllEntries())
+        // Most pulls bring nothing: the manifest is read for the first path only.
+        let names: ReturnType<typeof this.namesHere> | null = null
+        const nameHere = async (path: string) => {
+          names ??= this.namesHere(await this.state.getAllEntries())
+          return names(path)
+        }
         const lookUp = async (path: string) => {
           const remote = await this.provider.stat(path)
           changes.set(path, remote && { ...remote, path })
