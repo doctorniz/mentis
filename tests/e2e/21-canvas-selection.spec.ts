@@ -602,7 +602,7 @@ test.describe('5.8 Selection', () => {
         const canvas = layers.extractLayerCanvas(layers.getActiveLayer().id)
         return [...canvas.getContext('2d').getImageData(200, 200, 1, 1).data]
       })
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
       const layers = (window as any).__mentisTest.canvasEngine.layerManager
       const canvas = document.createElement('canvas')
       canvas.width = layers.canvasWidth
@@ -610,7 +610,8 @@ test.describe('5.8 Selection', () => {
       const ctx = canvas.getContext('2d')!
       ctx.fillStyle = 'rgba(220, 120, 60, 0.5)'
       ctx.fillRect(100, 100, 300, 200)
-      layers.restoreLayerFromCanvas(layers.getActiveLayer().id, canvas)
+      const png = await new Promise((resolve) => canvas.toBlob(resolve))
+      await layers.restoreLayerFromBlob(layers.getActiveLayer().id, png)
     })
     const expectInk = async () => {
       const [r, g, b, a] = await ink()
@@ -654,6 +655,68 @@ test.describe('5.8 Selection', () => {
     await expect(page.getByText('Loading canvas…')).toBeHidden({ timeout: 15_000 })
     await expect.poll(async () => (await ink())[3]).toBe(128)
     await expectInk()
+  })
+
+  test('5.8.15 a cancelled or undone erase puts the ink back; the next stroke is clean', async ({
+    vaultPage: page,
+  }) => {
+    /** Remember the active layer, or compare it: the furthest any pixel's colour or alpha is off. */
+    const layer = (action: 'keep' | 'compare') =>
+      page.evaluate((action) => {
+        const w = window as any
+        const { layerManager } = w.__mentisTest.canvasEngine
+        const canvas = layerManager.extractLayerCanvas(layerManager.activeLayerId)
+        const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+        if (action === 'keep') w.__kept = data
+        let worst = 0
+        for (let i = 0; i < data.length; i++) {
+          worst = Math.max(worst, Math.abs(data[i] - w.__kept[i]))
+        }
+        return worst
+      }, action)
+    /** Erase across the ink, leaving the button down. */
+    const eraseDown = async () => {
+      await page.keyboard.press('e')
+      await page.mouse.move(...(await canvasToScreen(page, 225, 100)))
+      await page.mouse.down()
+      await page.mouse.move(...(await canvasToScreen(page, 225, 300)), { steps: 6 })
+      expect(await layer('compare')).toBeGreaterThan(100)
+    }
+
+    // Half see-through ink: a round trip that lost its colour would show.
+    await page.keyboard.press('b')
+    await page.evaluate(async () => {
+      const { layerManager } = (window as any).__mentisTest.canvasEngine
+      const canvas = document.createElement('canvas')
+      canvas.width = 300
+      canvas.height = 100
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = 'rgba(220, 120, 60, 0.5)'
+      ctx.fillRect(0, 0, 300, 100)
+      const png = await new Promise((resolve) => canvas.toBlob(resolve))
+      const region = { x: 100, y: 150, width: 300, height: 100 }
+      await layerManager.restoreLayerRegionFromBlob(layerManager.activeLayerId, png, region)
+    })
+    await layer('keep')
+
+    await eraseDown()
+    await page.keyboard.press('Escape')
+    expect(await layer('compare')).toBe(0)
+    await page.mouse.up()
+
+    await eraseDown()
+    await page.mouse.up()
+    await settleHistory(page)
+    await page.keyboard.press('Control+z')
+    await expect.poll(() => layer('compare')).toBeLessThanOrEqual(2)
+
+    // The copy kept while erasing must not come back with the next stroke.
+    await eraseDown()
+    await page.mouse.up()
+    await settleHistory(page)
+    await page.keyboard.press('b')
+    await dragCanvas(page, 120, 350, 320, 350)
+    expect(await regionPx(page, { x: 224, y: 160, width: 3, height: 80 })).toBe(0)
   })
 })
 
@@ -747,10 +810,10 @@ test.describe('5.10 Blend modes', () => {
    * `points` covers every combination.
    */
   async function paintTwoLayers(page: Page) {
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
       const hooks = (window as any).__mentisTest
       const layers = hooks.canvasEngine.layerManager
-      const paint = (rects: [string, number, number, number, number][]) => {
+      const paint = async (rects: [string, number, number, number, number][]) => {
         const canvas = document.createElement('canvas')
         canvas.width = layers.canvasWidth
         canvas.height = layers.canvasHeight
@@ -759,17 +822,18 @@ test.describe('5.10 Blend modes', () => {
           ctx.fillStyle = color
           ctx.fillRect(...rect)
         }
-        layers.restoreLayerFromCanvas(layers.getActiveLayer().id, canvas)
+        const png = await new Promise((resolve) => canvas.toBlob(resolve))
+        await layers.restoreLayerFromBlob(layers.getActiveLayer().id, png)
         return canvas
       }
-      hooks.below = paint([
+      hooks.below = await paint([
         ['rgb(200, 60, 40)', 100, 100, 60, 200],
         ['rgb(40, 90, 160)', 160, 100, 60, 200],
         ['rgb(230, 220, 90)', 220, 100, 60, 200],
         ['rgba(60, 160, 90, 0.5)', 280, 100, 60, 200],
       ])
       layers.addLayer()
-      hooks.above = paint([
+      hooks.above = await paint([
         ['rgb(90, 170, 210)', 100, 120, 300, 60],
         ['rgba(220, 120, 60, 0.5)', 100, 200, 300, 60],
       ])
@@ -960,11 +1024,12 @@ test.describe('5.10 Blend modes', () => {
     for (const [i, [mode, opacity]] of looks.entries()) {
       const name = `${mode} ${opacity}`
       await page.evaluate(
-        ({ mode, opacity }) => {
+        async ({ mode, opacity }) => {
           const { canvasEngine, above } = (window as any).__mentisTest
           const layers = canvasEngine.layerManager
           const { id } = layers.getActiveLayer()
-          layers.restoreLayerFromCanvas(id, above)
+          const png = await new Promise((resolve) => above.toBlob(resolve))
+          await layers.restoreLayerFromBlob(id, png)
           layers.setLayerBlendMode(id, mode)
           layers.setLayerOpacity(id, opacity)
         },

@@ -78,6 +78,9 @@ export class LayerManager {
   private strokeClip: SnapshotRegion | null = null
   private strokeClipMask: Graphics | null = null
 
+  /** The layer whose untouched pixels the scratchpad holds: see `holdActiveLayer`. */
+  private heldLayerId: string | null = null
+
   /** One filter per blend mode in use; null for `normal`. */
   private blendFilters = new Map<string, Filter | null>()
 
@@ -539,6 +542,51 @@ export class LayerManager {
     // Reset the per-stroke opacity so the next stroke starts from a
     // known state (beginStroke sets it again).
     this.scratchpadSprite.alpha = 1
+    this.heldLayerId = null
+  }
+
+  /**
+   * Keep a copy of the active layer in the scratchpad, unseen, before an eraser
+   * stroke changes it. Erasing does not use the scratchpad, and copying on the
+   * GPU does not hold up the start of the stroke the way a read-back does. The
+   * copy lasts until `clearScratchpad`.
+   */
+  holdActiveLayer(): void {
+    const active = this.getActiveLayer()
+    if (!active) return
+    this.copyTexture(active.renderTexture, this.scratchpadRT)
+    this.scratchpadSprite.alpha = 0
+    this.heldLayerId = active.id
+  }
+
+  /** Read a rect of the held layer back as it was before the stroke. */
+  extractHeldLayer(region: SnapshotRegion): { layerId: string; canvas: HTMLCanvasElement } | null {
+    if (!this.heldLayerId) return null
+    try {
+      return { layerId: this.heldLayerId, canvas: this.readRegion(this.scratchpadRT, region) }
+    } catch {
+      return null
+    }
+  }
+
+  /** Put the held layer back as it was before the stroke. */
+  restoreHeldLayer(): void {
+    const layer = this.heldLayerId ? this.getLayer(this.heldLayerId) : null
+    if (!layer) return
+    this.copyTexture(this.scratchpadRT, layer.renderTexture)
+    layer.lastSavedBase64 = null
+  }
+
+  /** Copy a texture over another of the same size, without drawing it. */
+  private copyTexture(from: RenderTexture, to: RenderTexture): void {
+    const { renderTarget } = this.app.renderer
+    renderTarget.copyToTexture(
+      renderTarget.getRenderTarget(from),
+      to,
+      { x: 0, y: 0 },
+      { width: from.source.pixelWidth, height: from.source.pixelHeight },
+      { x: 0, y: 0 },
+    )
   }
 
   /**
@@ -724,10 +772,29 @@ export class LayerManager {
     canvas.height = height
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('No 2D context')
-    const image = ctx.createImageData(width, height)
-    image.data.set(pixels)
+    // Pixi types the pixels as possibly shared memory; it allocates them itself.
+    const image = new ImageData(pixels as Uint8ClampedArray<ArrayBuffer>, width, height)
     ctx.putImageData(image, 0, 0)
     return canvas
+  }
+
+  /**
+   * Read a rect of a texture back. Pixi's extract SILENTLY IGNORES `frame` when
+   * the target is a Texture and returns all of it, so crop on the GPU instead:
+   * render the texture into a region-sized one, offset back to the origin, and
+   * read that.
+   */
+  private readRegion(source: RenderTexture, region: SnapshotRegion): HTMLCanvasElement {
+    const temp = RenderTexture.create({ width: region.width, height: region.height })
+    const sprite = new Sprite(source)
+    sprite.position.set(-region.x, -region.y)
+    try {
+      this.app.renderer.render({ container: sprite, target: temp, clear: true })
+      return this.readTexture(temp)
+    } finally {
+      sprite.destroy()
+      temp.destroy(true)
+    }
   }
 
   async extractLayerBase64(id: string): Promise<string | null> {
@@ -786,8 +853,7 @@ export class LayerManager {
    * Synchronously read a layer's pixels back into an offscreen canvas.
    *
    * The GPU readback completes before this returns, so the caller can
-   * start mutating the layer immediately afterwards — critical for pre-stroke undo snapshots, where eraser stamps begin
-   * subtracting from the layer on pointerdown.
+   * start mutating the layer immediately afterwards.
    *
    * Pass `region` to read back only a rect of the layer (dirty-region
    * undo snapshots) — the readback and any later encode then cost
@@ -797,25 +863,9 @@ export class LayerManager {
     const layer = this.getLayer(id)
     if (!layer) return null
     try {
-      if (!region) {
-        return this.readTexture(layer.renderTexture)
-      }
-      // Pixi's extract SILENTLY IGNORES `frame` when the target is a
-      // Texture, so a frame-based extract returns the full layer with
-      // content at absolute coords — every region consumer would then restore
-      // shifted by +region origin. Crop on the GPU instead: render the
-      // layer into a region-sized temp RT offset back to the origin,
-      // and read that back.
-      const temp = RenderTexture.create({ width: region.width, height: region.height })
-      const sprite = new Sprite(layer.renderTexture)
-      sprite.position.set(-region.x, -region.y)
-      try {
-        this.app.renderer.render({ container: sprite, target: temp, clear: true })
-        return this.readTexture(temp)
-      } finally {
-        sprite.destroy()
-        temp.destroy(true)
-      }
+      return region
+        ? this.readRegion(layer.renderTexture, region)
+        : this.readTexture(layer.renderTexture)
     } catch {
       return null
     }
@@ -892,7 +942,7 @@ export class LayerManager {
    * serialises through a giant data-URL string.
    *
    * Invalidates the layer's `lastSavedBase64` cache so the next
-   * extract.base64 call (for serializer / remove-layer capture) pulls
+   * read-back (for the serializer / remove-layer capture) pulls
    * fresh pixels matching the restored state. Not updating it here
    * would risk the disk-save fallback returning pre-undo pixels on a
    * GPU extract failure.
@@ -958,30 +1008,6 @@ export class LayerManager {
     layer.lastSavedBase64 = null
   }
 
-  /**
-   * Restore a layer's full pixels from an already-decoded canvas — no
-   * PNG decode round-trip. Used by stroke-cancel, where the pre-stroke
-   * readback canvas is still at hand.
-   */
-  restoreLayerFromCanvas(id: string, canvas: HTMLCanvasElement): void {
-    const layer = this.getLayer(id)
-    if (!layer) return
-
-    const texture = Texture.from(canvas)
-    const sprite = new Sprite(texture)
-    try {
-      this.app.renderer.render({
-        container: sprite,
-        target: layer.renderTexture,
-        clear: true,
-      })
-    } finally {
-      sprite.destroy()
-      texture.destroy(true)
-    }
-    layer.lastSavedBase64 = null
-  }
-
   /* ---- Load from file data ---- */
 
   /**
@@ -1002,7 +1028,7 @@ export class LayerManager {
    * that a future caller has *also* converted to bitmaps is unusual but
    * valid). `lastSavedBase64` is populated only from the v3 path; for
    * the v4 path it is left `null` and the first successful
-   * `extract.base64` call (serializer / remove-layer capture) will fill
+   * `extractLayerBase64` call (serializer / remove-layer capture) will fill
    * it.
    */
   async loadLayers(
