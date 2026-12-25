@@ -28,7 +28,7 @@ export default function CalendarSettingsPanel({ config, saveNow }: SettingsPanel
     setMoving(true)
     try {
       await moveThoughtsFolder(vaultFs, current, next)
-      await saveNow({ ...config, calendarFolder: next })
+      await saveNow({ calendarFolder: next })
       window.dispatchEvent(new CustomEvent('ink:vault-changed'))
       toast.success(`Calendar folder is now ${next}`)
     } catch (err) {

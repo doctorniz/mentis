@@ -69,8 +69,8 @@ export interface SettingsPanelProps {
   config: VaultConfig
   /** Change the draft; it is saved shortly after. */
   update: (patch: ConfigPatch) => void
-  /** Save this config now, skipping the delay (before leaving the page, after moving files). */
-  saveNow: (config: VaultConfig) => Promise<void>
+  /** Change the draft and save it now, skipping the delay (before leaving the page, after moving files). */
+  saveNow: (patch: ConfigPatch) => Promise<void>
   vaultId: string
 }
 

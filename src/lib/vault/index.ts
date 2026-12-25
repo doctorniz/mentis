@@ -50,23 +50,30 @@ export function takeFirstNotePending(): boolean {
   return pending
 }
 
+/** Read the text of `config.json`, with what it leaves out filled in. Throws when it is damaged. */
+export function parseVaultConfig(raw: string): VaultConfig {
+  const parsed = JSON.parse(raw) as Partial<VaultConfig> | null
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('config.json holds no settings')
+  }
+  const merged = { ...DEFAULT_VAULT_CONFIG, ...parsed }
+
+  // Drop removed Nextcloud provider from legacy JSON
+  if (merged.sync) {
+    const legacyProvider = (parsed as { sync?: { provider?: string | null } }).sync?.provider
+    if (legacyProvider === 'nextcloud') {
+      merged.sync = { ...merged.sync, provider: null }
+    }
+  }
+
+  if (merged.chat) merged.chat = migrateChatSettings(merged.chat)
+
+  return merged
+}
+
 export async function loadVaultConfig(fs: FileSystemAdapter): Promise<VaultConfig> {
   try {
-    const raw = await fs.readTextFile(CONFIG_FILE)
-    const parsed = JSON.parse(raw) as Partial<VaultConfig>
-    const merged = { ...DEFAULT_VAULT_CONFIG, ...parsed }
-
-    // Drop removed Nextcloud provider from legacy JSON
-    if (merged.sync) {
-      const legacyProvider = (parsed as { sync?: { provider?: string | null } }).sync?.provider
-      if (legacyProvider === 'nextcloud') {
-        merged.sync = { ...merged.sync, provider: null }
-      }
-    }
-
-    if (merged.chat) merged.chat = migrateChatSettings(merged.chat)
-
-    return merged
+    return parseVaultConfig(await fs.readTextFile(CONFIG_FILE))
   } catch {
     return DEFAULT_VAULT_CONFIG
   }

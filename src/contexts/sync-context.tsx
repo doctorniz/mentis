@@ -12,7 +12,7 @@ import {
 import type { SyncStatus } from '@/lib/sync/types'
 import type { SyncManager } from '@/lib/sync/sync-manager'
 import type { TrackedFs } from '@/lib/fs/track'
-import type { VaultSyncConfig } from '@/types/vault'
+import { CONFIG_FILE, type VaultSyncConfig } from '@/types/vault'
 import { toast } from '@/stores/toast'
 import { SYNC_SIGNED_IN_EVENT } from '@/lib/sync/oauth-session'
 import { announceNoteWritten } from '@/lib/notes/note-written'
@@ -109,7 +109,10 @@ export function SyncProvider({
         const authenticated = await provider.isAuthenticated()
         if (!authenticated || cancelled) return
 
-        const { SyncManager } = await import('@/lib/sync/sync-manager')
+        const [{ SyncManager }, { followPulledConfig }] = await Promise.all([
+          import('@/lib/sync/sync-manager'),
+          import('@/lib/vault/pulled-config'),
+        ])
         // Cleaned up while that loaded: nothing would ever stop this manager.
         if (cancelled) return
         const mgr = new SyncManager(
@@ -129,9 +132,11 @@ export function SyncProvider({
           toast.info(`Sync conflict: ${name}. The other version is in ${copy}.`)
         })
 
+        const config = followPulledConfig(vaultFs)
         mgr.onCheckUnsaved(hasUnsavedEdits)
         mgr.onPulled((path, data) => {
           if (cancelled) return
+          if (path === CONFIG_FILE) config.pulled(data)
           announceNoteWritten(
             path,
             path.endsWith('.md') ? new TextDecoder().decode(data) : undefined,
@@ -157,6 +162,7 @@ export function SyncProvider({
             prevStatusRef.current = s
             setStatus(s)
             setStatusMessage(msg ?? null)
+            if (s !== 'syncing') void config.runEnded().catch(() => {})
           }
         })
 

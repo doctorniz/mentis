@@ -1,5 +1,5 @@
 import type { FileSystemAdapter } from '@/lib/fs'
-import { saveVaultConfig } from '@/lib/vault'
+import { changeConfig } from '@/lib/vault/change-config'
 import { useFileTreeStore } from '@/stores/file-tree'
 import { useVaultStore } from '@/stores/vault'
 
@@ -52,20 +52,14 @@ export function startStarredSync(vaultFs: FileSystemAdapter, vaultPath: string):
   const initial = legacy.length > 0 ? [...new Set([...saved, ...legacy])] : saved
   useFileTreeStore.setState({ starredPaths: initial })
 
-  let writing = Promise.resolve()
-  const persist = (starred: string[]) => {
-    useVaultStore.getState().updateConfig({ starred })
-    writing = writing
-      .then(() => {
-        const config = useVaultStore.getState().config
-        return config ? saveVaultConfig(vaultFs, config) : undefined
-      })
-      .catch(() => {})
-  }
+  const persist = (starred: string[]) => void changeConfig(vaultFs, { starred }).catch(() => {})
   if (initial !== saved) persist(initial)
 
   const stop = useFileTreeStore.subscribe((state, prev) => {
-    if (state.starredPaths !== prev.starredPaths) persist(state.starredPaths)
+    if (state.starredPaths === prev.starredPaths) return
+    // Just read from it: another device's, brought by sync.
+    const inConfig = useVaultStore.getState().config?.starred ?? []
+    if (JSON.stringify(state.starredPaths) !== JSON.stringify(inConfig)) persist(state.starredPaths)
   })
   return () => {
     stop()

@@ -48,10 +48,6 @@ function NumberInput({
   )
 }
 
-function mergeFullConfig(vaultConfig: VaultConfig, sync: VaultSyncConfig): VaultConfig {
-  return { ...vaultConfig, sync }
-}
-
 /**
  * Dropbox sync controls for the **active vault** only (`activeVaultPath` token key).
  * Used from Settings → Sync and from Vault view → Sync tab.
@@ -59,14 +55,14 @@ function mergeFullConfig(vaultConfig: VaultConfig, sync: VaultSyncConfig): Vault
 export function VaultDropboxSyncPanel({
   vaultConfig,
   setSync,
-  saveFullConfig,
+  saveNow,
   persistSyncFieldsToDisk,
 }: {
   vaultConfig: VaultConfig
   setSync: (sync: VaultSyncConfig) => void
   /** OAuth connect (must run before redirect) */
-  saveFullConfig: (full: VaultConfig) => Promise<void>
-  /** When true, poll interval / remote path writes also call `saveFullConfig` (live vault toolbar). */
+  saveNow: (patch: { sync: VaultSyncConfig }) => Promise<void>
+  /** When true, poll interval / remote path writes also call `saveNow` (live vault toolbar). */
   persistSyncFieldsToDisk: boolean
 }) {
   const activeVaultPath = useVaultStore((s) => s.activeVaultPath)
@@ -91,10 +87,10 @@ export function VaultDropboxSyncPanel({
       const next = { ...sync, ...patch }
       setSync(next)
       if (persistSyncFieldsToDisk) {
-        void saveFullConfig(mergeFullConfig(vaultConfig, next))
+        void saveNow({ sync: next })
       }
     },
-    [sync, setSync, vaultConfig, saveFullConfig, persistSyncFieldsToDisk],
+    [sync, setSync, saveNow, persistSyncFieldsToDisk],
   )
 
   const handleConnectDropbox = useCallback(async () => {
@@ -118,8 +114,7 @@ export function VaultDropboxSyncPanel({
         remotePath: remoteRoot,
         pollIntervalMs: sync.pollIntervalMs,
       }
-      const updatedConfig = mergeFullConfig(vaultConfig, nextSync)
-      await saveFullConfig(updatedConfig)
+      await saveNow({ sync: nextSync })
       setSync(nextSync)
       const { DropboxProvider } = await import('@/lib/sync/providers/dropbox')
       const dbx = new DropboxProvider({ clientId, vaultId: activeVaultPath, remoteRoot })
@@ -142,7 +137,7 @@ export function VaultDropboxSyncPanel({
     } finally {
       setSyncing(false)
     }
-  }, [sync, vaultConfig, activeVaultPath, saveFullConfig, setSync])
+  }, [sync, vaultConfig.name, activeVaultPath, saveNow, setSync])
 
   const handleDisconnect = useCallback(async () => {
     if (activeVaultPath) {
@@ -155,8 +150,8 @@ export function VaultDropboxSyncPanel({
       lastSyncedAt: undefined,
     }
     setSync(nextSync)
-    await saveFullConfig(mergeFullConfig(vaultConfig, nextSync))
-  }, [activeVaultPath, sync, vaultConfig, setSync, saveFullConfig])
+    await saveNow({ sync: nextSync })
+  }, [activeVaultPath, sync, setSync, saveNow])
 
   return (
     <div>
