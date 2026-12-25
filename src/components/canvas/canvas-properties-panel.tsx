@@ -17,7 +17,7 @@ import {
 import { useCanvasStore } from '@/stores/canvas'
 import { toast } from '@/stores/toast'
 import type { CanvasEngine } from '@/lib/canvas/engine'
-import { COLOR_SWATCHES, STANDARD_BLEND_MODES, HSL_BLEND_MODES } from '@/lib/canvas/constants'
+import { COLOR_SWATCHES, BLEND_MODES } from '@/lib/canvas/constants'
 import { DEFAULT_PRESSURE, DEFAULT_TAPER } from '@/lib/canvas/brush-shaping'
 import { cn } from '@/utils/cn'
 
@@ -901,18 +901,11 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
                       onChange={(e) => handleBlendModeChange(layer.id, e.target.value)}
                       className="border-border bg-bg-secondary text-fg mt-1 w-full rounded border px-2 py-1 text-xs"
                     >
-                      {STANDARD_BLEND_MODES.map((mode) => (
+                      {BLEND_MODES.map((mode) => (
                         <option key={mode} value={mode}>
                           {mode.charAt(0).toUpperCase() + mode.slice(1).replace(/-/g, ' ')}
                         </option>
                       ))}
-                      <optgroup label="HSL (may fall back to Normal)">
-                        {HSL_BLEND_MODES.map((mode) => (
-                          <option key={mode} value={mode}>
-                            {mode.charAt(0).toUpperCase() + mode.slice(1).replace(/-/g, ' ')}
-                          </option>
-                        ))}
-                      </optgroup>
                     </select>
                   </div>
                 </div>

@@ -151,9 +151,8 @@ export class SelectionTool {
     const texture = Texture.from(canvas)
     const sprite = new Sprite(texture)
     sprite.position.set(rect.x, rect.y)
-    this.overlayContainer.addChild(sprite)
-    // Keep the marquee outline above the floating pixels
-    this.overlayContainer.setChildIndex(this.overlay, this.overlayContainer.children.length - 1)
+    // In the layer, so it keeps the layer's opacity, blend mode and place
+    active.container.addChild(sprite)
 
     // Erase the source region from the layer
     this.layerManager.eraseLayerRegion(active.id, rect)
@@ -213,7 +212,6 @@ export class SelectionTool {
     }
     const sourceRect = f.sourceRect
 
-    this.overlayContainer.removeChild(f.sprite)
     f.sprite.destroy()
     f.texture.destroy(true)
     this.floating = null
@@ -233,7 +231,6 @@ export class SelectionTool {
       active.lastSavedBase64 = null
     }
 
-    this.overlayContainer.removeChild(f.sprite)
     f.sprite.destroy()
     f.texture.destroy(true)
     this.floating = null

@@ -1,10 +1,12 @@
 import {
+  AlphaFilter,
   Container,
   Sprite,
   RenderTexture,
   Graphics,
   Texture,
   type Application,
+  type Filter,
 } from 'pixi.js'
 import type { CanvasLayerData, CanvasLayerMeta, SnapshotRegion } from '@/types/canvas'
 import {
@@ -13,6 +15,7 @@ import {
   MAX_LAYERS,
   FILL_TOLERANCE,
 } from '@/lib/canvas/constants'
+import { createBlendFilter } from '@/lib/canvas/blend-filter'
 import { floodFill } from '@/lib/canvas/flood-fill'
 import { unpremultiply } from '@/lib/canvas/unpremultiply'
 
@@ -75,6 +78,12 @@ export class LayerManager {
   private strokeClip: SnapshotRegion | null = null
   private strokeClipMask: Graphics | null = null
 
+  /** One filter per blend mode in use; null for `normal`. */
+  private blendFilters = new Map<string, Filter | null>()
+
+  /** The active layer's opacity: see `syncLayers`. */
+  private fadeFilter = new AlphaFilter({ alpha: 1, resolution: 'inherit' })
+
   private _canvasWidth: number
   private _canvasHeight: number
 
@@ -116,7 +125,6 @@ export class LayerManager {
     this.scratchpadContainer = new Container()
     this.scratchpadContainer.label = 'scratchpad'
     this.scratchpadContainer.addChild(this.scratchpadSprite)
-    this.viewport.addChild(this.scratchpadContainer)
   }
 
   /* ---- Accessors ---- */
@@ -152,16 +160,12 @@ export class LayerManager {
     return this.scratchpadRT
   }
 
-  getScratchpadContainer(): Container {
-    return this.scratchpadContainer
-  }
-
   /* ---- Layer CRUD ---- */
 
   setActiveLayer(id: string): void {
     if (this.layers.some((l) => l.id === id)) {
       this._activeLayerId = id
-      this.reorderScratchpad()
+      this.syncLayers()
     }
   }
 
@@ -210,8 +214,7 @@ export class LayerManager {
 
     this.layers.push(layer)
     this._activeLayerId = id
-    this.syncVisuals()
-    this.reorderScratchpad()
+    this.syncLayers()
     return id
   }
 
@@ -230,7 +233,7 @@ export class LayerManager {
     if (this._activeLayerId === id) {
       this._activeLayerId = this.layers[Math.min(idx, this.layers.length - 1)]?.id ?? null
     }
-    this.reorderScratchpad()
+    this.syncLayers()
   }
 
   duplicateLayer(id: string): string | null {
@@ -253,7 +256,7 @@ export class LayerManager {
     dest.opacity = src.opacity
     dest.blendMode = src.blendMode
     dest.visible = src.visible
-    this.syncVisuals()
+    this.syncLayers()
     return newId
   }
 
@@ -270,17 +273,15 @@ export class LayerManager {
     const source = this.layers[index]
     const target = this.layers[index - 1]
 
-    const sprite = new Sprite(source.renderTexture)
-    sprite.alpha = source.opacity
-    // Pixi's Sprite.blendMode typing is a string union; stored modes come
-    // from the validated BLEND_MODES list.
-    sprite.blendMode = source.blendMode as Sprite['blendMode']
+    // The sprite must be a CHILD: a root's blend is ignored.
+    const container = new Container()
+    container.addChild(this.createLayerSprite(source))
     this.app.renderer.render({
-      container: sprite,
+      container,
       target: target.renderTexture,
       clear: false,
     })
-    sprite.destroy()
+    container.destroy({ children: true })
     target.lastSavedBase64 = null
 
     this.removeLayer(source.id)
@@ -405,7 +406,7 @@ export class LayerManager {
     const clamped = Math.max(0, Math.min(index, this.layers.length))
     this.layers.splice(clamped, 0, layer)
     this.rebuildDisplayOrder()
-    this.syncVisuals()
+    this.syncLayers()
   }
 
   reorderLayers(ids: string[]): void {
@@ -430,7 +431,7 @@ export class LayerManager {
     const l = this.getLayer(id)
     if (l) {
       l.opacity = Math.max(0, Math.min(1, opacity))
-      l.container.alpha = l.opacity
+      this.syncLayers()
     }
   }
 
@@ -443,7 +444,7 @@ export class LayerManager {
     const l = this.getLayer(id)
     if (l) {
       l.blendMode = mode
-      l.sprite.blendMode = mode as Sprite['blendMode']
+      this.syncLayers()
     }
   }
 
@@ -472,36 +473,29 @@ export class LayerManager {
       )
     }
 
-    this.scratchpadSprite.blendMode = 'normal'
-
+    // A detached wrapper holding a temp sprite of the same RT at the same
+    // stroke opacity: the live sprite sits inside the layer, and masks on the
+    // root of a standalone render are ignored.
+    const wrapper = new Container()
+    const temp = new Sprite(this.scratchpadRT)
+    temp.alpha = this.scratchpadSprite.alpha
+    wrapper.addChild(temp)
     if (this.strokeClip) {
-      // Masked commit: a detached wrapper (masks/blends on the root of a
-      // standalone render are ignored) holding a temp sprite of the same
-      // RT at the same stroke opacity, clipped to the selection rect.
       const clip = this.strokeClip
-      const wrapper = new Container()
       const maskG = new Graphics()
         .rect(clip.x, clip.y, clip.width, clip.height)
         .fill({ color: 0xffffff })
-      const temp = new Sprite(this.scratchpadRT)
-      temp.alpha = this.scratchpadSprite.alpha
       temp.mask = maskG
-      wrapper.addChild(maskG, temp)
-      try {
-        this.app.renderer.render({
-          container: wrapper,
-          target: active.renderTexture,
-          clear: false,
-        })
-      } finally {
-        wrapper.destroy({ children: true })
-      }
-    } else {
+      wrapper.addChild(maskG)
+    }
+    try {
       this.app.renderer.render({
-        container: this.scratchpadSprite,
+        container: wrapper,
         target: active.renderTexture,
         clear: false,
       })
+    } finally {
+      wrapper.destroy({ children: true })
     }
 
     this.clearScratchpad()
@@ -690,21 +684,8 @@ export class LayerManager {
   /* ---- Eyedropper ---- */
 
   /**
-   * Sample the composited RGB at canvas-space `(x, y)` by walking all
-   * visible layers back-to-front and compositing each sampled pixel
-   * onto a running accumulator initialized to `bgHex`.
-   *
-   * The composite uses the Porter-Duff "over" operator on straight
-   * (non-premultiplied) RGBA, which is what `getImageData` returns.
-   * Blend modes other than normal are *not* respected here — sampling
-   * a pixel inside a "multiply" or "screen" layer returns the layer's
-   * raw pixel blended as if it were normal. Users expect eyedropper
-   * to pick "what they see", so a follow-up should render the entire
-   * viewport container to a 1×1 RT and sample that instead; for now
-   * normal-mode correctness covers the common case.
-   *
-   * Returns `null` on out-of-bounds clicks so the caller can no-op
-   * rather than accidentally setting the brush to the background.
+   * The colour seen at canvas-space `(x, y)`: the visible layers over the
+   * background `bgHex`. Null out of bounds or when the GPU can't be read.
    */
   sampleCompositedPixel(
     x: number,
@@ -716,58 +697,15 @@ export class LayerManager {
     if (px < 0 || px >= this._canvasWidth) return null
     if (py < 0 || py >= this._canvasHeight) return null
 
-    // Seed the accumulator with the opaque canvas background — any
-    // layers above that are transparent at the click point leave this
-    // colour visible, matching the user's perception.
-    const bg = parseHexRgb(bgHex)
-    let rR = bg.r / 255
-    let rG = bg.g / 255
-    let rB = bg.b / 255
-    let rA = 1
-
-    for (const layer of this.layers) {
-      if (!layer.visible || layer.opacity <= 0) continue
-
-      let srcR = 0
-      let srcG = 0
-      let srcB = 0
-      let srcA = 0
-      try {
-        // Read back just the clicked pixel — a full-layer extract here
-        // costs a multi-MB GPU readback per layer per click. Must go
-        // through extractLayerCanvas: extract.canvas ignores `frame`
-        // for Texture targets, which used to make this sample pixel
-        // (0,0) of the layer instead of the clicked point.
-        const canvas = this.extractLayerCanvas(layer.id, { x: px, y: py, width: 1, height: 1 })
-        if (!canvas) continue
-        const ctx = canvas.getContext('2d')
-        if (!ctx) continue
-        const data = ctx.getImageData(0, 0, 1, 1).data
-        srcR = data[0] / 255
-        srcG = data[1] / 255
-        srcB = data[2] / 255
-        // Fold the layer's own opacity into the sample alpha so a
-        // 50% opacity layer contributes half as much as a 100% one.
-        srcA = (data[3] / 255) * layer.opacity
-      } catch {
-        continue
-      }
-
-      if (srcA <= 0) continue
-
-      // Porter-Duff "over" on straight-alpha RGBA.
-      const outA = srcA + rA * (1 - srcA)
-      if (outA <= 0) continue
-      rR = (srcR * srcA + rR * rA * (1 - srcA)) / outA
-      rG = (srcG * srcA + rG * rA * (1 - srcA)) / outA
-      rB = (srcB * srcA + rB * rA * (1 - srcA)) / outA
-      rA = outA
-    }
-
-    return {
-      r: Math.round(rR * 255),
-      g: Math.round(rG * 255),
-      b: Math.round(rB * 255),
+    try {
+      const ctx = this.extractVisibleLayers({ x: px, y: py, width: 1, height: 1 }).getContext('2d')
+      if (!ctx) return null
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+      const bg = parseHexRgb(bgHex)
+      const over = (top: number, below: number) => Math.round(below + ((top - below) * a) / 255)
+      return { r: over(r, bg.r), g: over(g, bg.g), b: over(b, bg.b) }
+    } catch {
+      return null
     }
   }
 
@@ -912,18 +850,20 @@ export class LayerManager {
 
   /**
    * The visible layers combined as the screen shows them (order, opacity and
-   * blend mode), at full size on a transparent ground. Throws if the GPU
-   * cannot do it.
+   * blend mode), on a transparent ground: all of the canvas, or `region`.
+   * Throws if the GPU cannot do it.
    */
-  extractVisibleLayers(): HTMLCanvasElement {
-    const target = RenderTexture.create({ width: this._canvasWidth, height: this._canvasHeight })
-    // The sprites must be CHILDREN: a root's blend mode is ignored.
+  extractVisibleLayers(region?: SnapshotRegion): HTMLCanvasElement {
+    const target = RenderTexture.create({
+      width: region?.width ?? this._canvasWidth,
+      height: region?.height ?? this._canvasHeight,
+    })
+    // The sprites must be CHILDREN: a root's blend is ignored.
     const container = new Container()
     for (const layer of this.layers) {
       if (!layer.visible) continue
-      const sprite = new Sprite(layer.renderTexture)
-      sprite.alpha = layer.opacity
-      sprite.blendMode = layer.blendMode as Sprite['blendMode']
+      const sprite = this.createLayerSprite(layer)
+      if (region) sprite.position.set(-region.x, -region.y)
       container.addChild(sprite)
     }
     try {
@@ -1152,52 +1092,72 @@ export class LayerManager {
       this.layers.find((l) => l.id === activeId)?.id ??
       this.layers[this.layers.length - 1]?.id ??
       null
-    this.syncVisuals()
-    this.reorderScratchpad()
+    this.syncLayers()
   }
 
   /* ---- Internal ---- */
 
-  private syncVisuals(): void {
+  /** A sprite of a layer as it is shown (opacity and blend mode), for a one-off render. */
+  private createLayerSprite(layer: LayerRuntime): Sprite {
+    const sprite = new Sprite(layer.renderTexture)
+    sprite.alpha = layer.opacity
+    setFilters(sprite, [this.getBlendFilter(layer.blendMode)])
+    return sprite
+  }
+
+  private getBlendFilter(mode: string): Filter | null {
+    let filter = this.blendFilters.get(mode)
+    if (filter === undefined) {
+      filter = createBlendFilter(mode)
+      this.blendFilters.set(mode, filter)
+    }
+    return filter
+  }
+
+  /**
+   * Show each layer as it is set (visibility, opacity, blend mode), with the
+   * stroke being drawn inside the active one, so that it looks the same before
+   * and after it is committed.
+   */
+  private syncLayers(): void {
+    const active = this.getActiveLayer()
+    if (active) {
+      if (this.scratchpadContainer.parent !== active.container) {
+        active.container.addChild(this.scratchpadContainer)
+      }
+    } else {
+      this.scratchpadContainer.removeFromParent()
+    }
+
     for (const l of this.layers) {
+      // A container's alpha fades its children one by one, so the layer's ink
+      // would show through the stroke. A filter fades the two as one picture.
+      const fade = l === active && l.opacity < 1 ? this.fadeFilter : null
+      if (fade) fade.alpha = l.opacity
       l.container.visible = l.visible
-      l.container.alpha = l.opacity
-      l.sprite.blendMode = l.blendMode as Sprite['blendMode']
+      l.container.alpha = fade ? 1 : l.opacity
+      setFilters(l.container, [fade, this.getBlendFilter(l.blendMode)])
+    }
+
+    // Blending reads what is already drawn, which on screen takes Pixi's back
+    // buffer. It costs an extra pass a frame, so it is on only when needed
+    // (the init option also turns off the canvas's own antialiasing).
+    const { renderer } = this.app
+    if ('backBuffer' in renderer) {
+      renderer.backBuffer.useBackBuffer = this.layers.some((l) => this.getBlendFilter(l.blendMode))
     }
   }
 
   private rebuildDisplayOrder(): void {
-    // Remove all layer containers, re-add in order, then scratchpad on top
+    // Remove all layer containers, re-add in order
     for (const l of this.layers) {
       if (l.container.parent === this.viewport) {
         this.viewport.removeChild(l.container)
       }
     }
-    if (this.scratchpadContainer.parent === this.viewport) {
-      this.viewport.removeChild(this.scratchpadContainer)
-    }
 
     for (const l of this.layers) {
       this.viewport.addChild(l.container)
-    }
-    this.reorderScratchpad()
-  }
-
-  /** Keep scratchpad above the active layer. */
-  private reorderScratchpad(): void {
-    if (this.scratchpadContainer.parent === this.viewport) {
-      this.viewport.removeChild(this.scratchpadContainer)
-    }
-
-    const activeIdx = this.layers.findIndex((l) => l.id === this._activeLayerId)
-    if (activeIdx >= 0 && activeIdx < this.layers.length - 1) {
-      // Insert scratchpad right after the active layer
-      const nextLayer = this.layers[activeIdx + 1]
-      const childIdx = this.viewport.children.indexOf(nextLayer.container)
-      this.viewport.addChildAt(this.scratchpadContainer, childIdx)
-    } else {
-      // Active is topmost or none — scratchpad on very top
-      this.viewport.addChild(this.scratchpadContainer)
     }
   }
 
@@ -1212,7 +1172,17 @@ export class LayerManager {
     this.scratchpadRT.destroy(true)
     this.scratchpadSprite.destroy()
     this.scratchpadContainer.destroy()
+    for (const filter of this.blendFilters.values()) filter?.destroy()
+    this.blendFilters.clear()
+    this.fadeFilter.destroy()
   }
+}
+
+/** Set a container's filters, skipping nulls; the same list again is left alone. */
+function setFilters(target: Container, filters: (Filter | null)[]): void {
+  const next = filters.filter((f) => f !== null)
+  const now = target.filters ?? []
+  if (now.length !== next.length || next.some((f, i) => f !== now[i])) target.filters = next
 }
 
 /**
