@@ -903,4 +903,88 @@ test.describe('5.10 Blend modes', () => {
       expect(worst, mode).toBeLessThanOrEqual(4)
     }
   })
+
+  /** What is on screen at canvas-space points, one RGB each. */
+  async function onScreen(page: Page, points: [number, number][]): Promise<number[][]> {
+    await page.waitForTimeout(200)
+    const shot = (await canvasLocator(page).screenshot()).toString('base64')
+    return page.evaluate(
+      async ({ shot, points }) => {
+        const image = new Image()
+        image.src = `data:image/png;base64,${shot}`
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = image.width
+        canvas.height = image.height
+        const ctx = canvas.getContext('2d')!
+        ctx.drawImage(image, 0, 0)
+        const { x: left, y: top, scale } = (window as any).__mentisTest.canvasEngine.viewport
+        return points.map(([x, y]) => [
+          ...ctx.getImageData(left + x * scale.x, top + y * scale.y, 1, 1).data.slice(0, 3),
+        ])
+      },
+      { shot, points },
+    )
+  }
+
+  function worstOf(a: number[][], b: number[][]): number {
+    return Math.max(...a.flatMap((px, i) => px.map((value, c) => Math.abs(value - b[i][c]))))
+  }
+
+  test('5.10.3 A stroke and a moving selection look the same before and after', async ({
+    vaultPage: page,
+  }) => {
+    const looks: [string, number][] = [
+      ['difference', 0.6],
+      ['normal', 0.6],
+    ]
+    // Down each bar: over the solid band, the see-through one and neither.
+    const lines = [130, 190, 250]
+    const points = lines.flatMap((x) =>
+      [90, 130, 150, 170, 190, 215, 235, 290].map((y): [number, number] => [x, y]),
+    )
+    /** Draw down line `x`, and compare the screen before and after pen-up. */
+    async function strokeDown(x: number, name: string) {
+      await page.keyboard.press('b')
+      const before = await onScreen(page, points)
+      await page.mouse.move(...(await canvasToScreen(page, x, 50)))
+      await page.mouse.down()
+      await page.mouse.move(...(await canvasToScreen(page, x, 350)), { steps: 8 })
+      const live = await onScreen(page, points)
+      await page.mouse.up()
+      const done = await onScreen(page, points)
+      expect(worstOf(before, live), `${name} shows`).toBeGreaterThan(20)
+      expect(worstOf(live, done), name).toBeLessThanOrEqual(4)
+    }
+
+    for (const [i, [mode, opacity]] of looks.entries()) {
+      const name = `${mode} ${opacity}`
+      await page.evaluate(
+        ({ mode, opacity }) => {
+          const { canvasEngine, above } = (window as any).__mentisTest
+          const layers = canvasEngine.layerManager
+          const { id } = layers.getActiveLayer()
+          layers.restoreLayerFromCanvas(id, above)
+          layers.setLayerBlendMode(id, mode)
+          layers.setLayerOpacity(id, opacity)
+        },
+        { mode, opacity },
+      )
+      await strokeDown(lines[i], `${name}: stroke`)
+
+      await page.keyboard.press('m')
+      await dragCanvas(page, 90, 110, 380, 270)
+      await page.mouse.move(...(await canvasToScreen(page, 200, 190)))
+      await page.mouse.down()
+      await page.mouse.move(...(await canvasToScreen(page, 220, 195)), { steps: 4 })
+      const moving = await onScreen(page, points)
+      expect((await selectionState(page)).isMoving, name).toBe(true)
+      await page.mouse.up()
+      expect(worstOf(moving, await onScreen(page, points)), `${name}: move`).toBeLessThanOrEqual(4)
+
+      await strokeDown(lines[(i + 1) % 3], `${name}: stroke inside the selection`)
+      await page.keyboard.press('m')
+      await page.keyboard.press('Escape')
+    }
+  })
 })
