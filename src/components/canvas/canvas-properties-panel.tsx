@@ -18,9 +18,9 @@ import { useCanvasStore } from '@/stores/canvas'
 import { toast } from '@/stores/toast'
 import type { CanvasEngine } from '@/lib/canvas/engine'
 import { COLOR_SWATCHES, BLEND_MODES } from '@/lib/canvas/constants'
-import { commitSelectionMove } from './selection-ops'
 import { DEFAULT_PRESSURE, DEFAULT_TAPER } from '@/lib/canvas/brush-shaping'
 import { cn } from '@/utils/cn'
+import { commitSelectionMove } from './selection-ops'
 
 interface CanvasPropertiesPanelProps {
   engineRef: React.RefObject<CanvasEngine | null>
@@ -124,12 +124,12 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
    * rather than deleting something we can't bring back. That surfaces
    * via the toast; the user can retry.
    *
-   * It waits for `undoPushChain` first, as the other undoable layer actions
-   * do, so its entry lands after a stroke or move still being encoded.
-   *
    * The capture is async (extract.base64 is async) but `removeLayer`
    * is synchronous, so we sequence them in an IIFE and only update the
    * store / mark dirty once the whole thing has succeeded.
+   *
+   * It waits for `undoPushChain` first, as the other undoable layer actions
+   * do, so its entry lands after a stroke or move still being encoded.
    */
   function handleRemoveLayer(id: string) {
     const engine = settledEngine()
