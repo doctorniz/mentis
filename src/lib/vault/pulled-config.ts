@@ -1,5 +1,6 @@
 import type { FileSystemAdapter } from '@/lib/fs'
-import { parseVaultConfig, saveVaultConfig } from '@/lib/vault'
+import { parseVaultConfig } from '@/lib/vault'
+import { changedSettings, matchConfigFile, unwrittenSettings } from '@/lib/vault/change-config'
 import { useFileTreeStore } from '@/stores/file-tree'
 import { useVaultStore } from '@/stores/vault'
 import type { VaultConfig } from '@/types/vault'
@@ -12,57 +13,40 @@ import type { VaultConfig } from '@/types/vault'
  * when they change, and would leave the run half told.
  */
 export function followPulledConfig(vaultFs: FileSystemAdapter) {
-  let waiting: { shown: VaultConfig; before: VaultConfig; pulled: VaultConfig } | null = null
+  let waiting: { before: VaultConfig; pulled: VaultConfig } | null = null
 
   return {
     /** `config.json` was pulled. */
     pulled(data: Uint8Array): void {
       const before = useVaultStore.getState().config
       if (!before) return
-      let config: VaultConfig
+      let pulled: VaultConfig
       try {
-        config = parseVaultConfig(new TextDecoder().decode(data))
+        pulled = parseVaultConfig(new TextDecoder().decode(data))
       } catch {
         return // Damaged: what is in use here stays.
       }
-      useVaultStore.getState().setConfig({ ...config, name: before.name, sync: before.sync })
-      waiting = { shown: useVaultStore.getState().config!, before, pulled: config }
-      useFileTreeStore.setState({ starredPaths: config.starred ?? [] })
+      // A change made here a moment ago, not in the file yet, stays.
+      pulled = { ...pulled, ...unwrittenSettings() }
+      waiting = { before, pulled }
+      useVaultStore.getState().setConfig({ ...pulled, name: before.name, sync: before.sync })
+      useFileTreeStore.setState({ starredPaths: pulled.starred ?? [] })
     },
 
     /** The run that pulled it is over. */
     async runEnded(): Promise<void> {
       const now = useVaultStore.getState().config
       if (!waiting || !now) return
-      const { shown, before, pulled } = waiting
+      const { before, pulled } = waiting
       waiting = null
       // Changed here meanwhile: that stays.
+      const mine = changedSettings(before, now)
       const rest: Partial<VaultConfig> = {}
-      if (same(now.name, before.name) && !same(pulled.name, now.name)) rest.name = pulled.name
-      if (same(now.sync, before.sync) && !same(pulled.sync, now.sync)) rest.sync = pulled.sync
-      if (Object.keys(rest).length === 0) return
+      if (!('name' in mine)) rest.name = pulled.name
+      if (!('sync' in mine)) rest.sync = pulled.sync
       useVaultStore.getState().updateConfig(rest)
-      // Saved since, so with the older name and sync section.
-      if (now !== shown) await saveVaultConfig(vaultFs, useVaultStore.getState().config!)
+      // A save during the run wrote the older name and sync section.
+      await matchConfigFile(vaultFs)
     },
   }
-}
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-
-const settingsOf = (...configs: VaultConfig[]) =>
-  [...new Set(configs.flatMap((c) => Object.keys(c)))] as (keyof VaultConfig)[]
-
-export function sameConfig(a: VaultConfig, b: VaultConfig): boolean {
-  return settingsOf(a, b).every((key) => same(a[key], b[key]))
-}
-
-/** `mine`, with every setting not changed in it since `base` taken from `theirs`. */
-export function mergeConfig(
-  base: VaultConfig,
-  mine: VaultConfig,
-  theirs: VaultConfig,
-): VaultConfig {
-  const taken = settingsOf(mine, theirs).filter((key) => same(mine[key], base[key]))
-  return { ...mine, ...Object.fromEntries(taken.map((key) => [key, theirs[key]])) }
 }

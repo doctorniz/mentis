@@ -31,7 +31,7 @@ export default function AiSettingsPanel({ config, update, saveNow }: SettingsPan
           <Toggle
             label="Chat"
             checked={chat.enabled}
-            onChange={(enabled) => void saveNow({ ...config, chat: { ...chat, enabled } })}
+            onChange={(enabled) => void saveNow({ chat: { ...chat, enabled } })}
           />
         </Row>
 

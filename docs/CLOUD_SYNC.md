@@ -111,6 +111,10 @@ others. The vault's name and its sync section change when the run is over, since
 starts again with them. With Settings open, only what was edited there stays. A
 `config.json` that cannot be read changes nothing.
 
+Everything here that changes a setting or a star calls `changeConfig`
+(`lib/vault/change-config.ts`). It writes one save at a time, each with the settings in
+use by then, so a save already waiting when a pull lands does not bring the older ones back.
+
 ## Names that differ only in case
 
 Dropbox has one file for `todo.md` and `Todo.md`, and keeps the name it was

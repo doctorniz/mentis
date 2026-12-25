@@ -26,7 +26,7 @@ export default function ThoughtsFolderSetting({ config, saveNow }: SettingsPanel
     setMoving(true)
     try {
       await moveThoughtsFolder(vaultFs, current, next)
-      await saveNow({ ...config, thoughtsFolder: next })
+      await saveNow({ thoughtsFolder: next })
       toast.success(`Thoughts folder is now ${next}`)
     } catch (err) {
       console.error('Moving thoughts failed:', err)

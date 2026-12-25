@@ -13,6 +13,8 @@ const sha256 = (data: Buffer) => createHash('sha256').update(data).digest()
 async function playDropbox(page: Page) {
   const files = new Map<string, { data: Buffer; rev: string }>()
   const uploads: string[] = []
+  /** Downloads wait for this. */
+  const hold = { downloads: Promise.resolve() }
   const entry = (path: string) => ({
     '.tag': 'file',
     path_display: `${ROOT}/${path}`,
@@ -47,6 +49,7 @@ async function playDropbox(page: Page) {
     }
     if (url.endsWith('/files/download')) {
       const path = inVault(JSON.parse(request.headers()['dropbox-api-arg']).path)
+      await hold.downloads
       return route.fulfill({ status: 200, headers, body: files.get(path)!.data })
     }
     if (url.endsWith('/files/create_folder_v2')) return json({})
@@ -58,7 +61,7 @@ async function playDropbox(page: Page) {
     }
     return json({ error_summary: 'path/not_found/' }, 409)
   })
-  return { files, uploads }
+  return { files, uploads, hold }
 }
 
 /** Sign the open vault in to Dropbox, and open it again. */
@@ -220,5 +223,44 @@ test.describe('44 — Changes go to Dropbox soon after they are made', () => {
     await row.getByRole('button', { name: 'Star note' }).click()
     await expect.poll(() => read().starred, { timeout: 15_000 }).toEqual(['Plan.md', 'Trip.md'])
     expect(read().listsFolder).toBe('Their lists')
+  })
+
+  test('44.5 Another device’s settings show in open Settings, and a change there keeps them', async ({
+    vaultPage: page,
+  }) => {
+    const CONFIG = '_mentis/config.json'
+    const { files, hold } = await playDropbox(page)
+    await connect(page)
+    await expect.poll(() => files.has(CONFIG)).toBe(true)
+    const sync = page.getByRole('button', { name: 'Sync now with Dropbox' })
+    await expect(sync).toBeEnabled()
+    const read = () => JSON.parse(files.get(CONFIG)!.data.toString())
+
+    const theirs = { ...read(), listsFolder: 'Their lists', dailyNotesEnabled: false }
+    files.set(CONFIG, { data: Buffer.from(JSON.stringify(theirs)), rev: 'theirs' })
+    let release = () => {}
+    hold.downloads = new Promise((resolve) => (release = resolve))
+    const asked = page.waitForRequest(/files\/download$/)
+    await sync.click()
+    await asked
+    await page.getByRole('button', { name: 'Open settings' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Settings' })
+    await dialog.getByRole('tab', { name: 'Editor' }).click()
+    const toggle = (label: string) =>
+      dialog
+        .locator('div', { hasText: label })
+        .filter({ has: page.getByRole('switch') })
+        .last()
+        .getByRole('switch')
+    const theirToggle = toggle("Show today's date in sidebar")
+    const myToggle = toggle('Timestamp entries added from capture')
+    await expect(theirToggle).toBeChecked()
+
+    release()
+    await expect(theirToggle).not.toBeChecked()
+    await myToggle.click()
+    await expect(myToggle).not.toBeChecked()
+    await expect.poll(() => read().journalTimestamps, { timeout: 15_000 }).toBe(false)
+    expect(read()).toMatchObject({ listsFolder: 'Their lists', dailyNotesEnabled: false })
   })
 })

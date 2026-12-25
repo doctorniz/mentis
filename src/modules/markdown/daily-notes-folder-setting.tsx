@@ -28,7 +28,7 @@ export default function DailyNotesFolderSetting({ config, saveNow }: SettingsPan
     setMoving(true)
     try {
       await migrateDailyNotesFolder(vaultFs, current, next)
-      await saveNow({ ...config, dailyNotesFolder: next })
+      await saveNow({ dailyNotesFolder: next })
       toast.success(`Daily notes folder is now ${next}`)
     } catch (err) {
       console.error('Moving daily notes failed:', err)

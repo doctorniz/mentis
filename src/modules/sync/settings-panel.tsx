@@ -7,7 +7,7 @@ export default function SyncSettingsPanel({ config, update, saveNow }: SettingsP
     <VaultDropboxSyncPanel
       vaultConfig={config}
       setSync={(sync) => update({ sync })}
-      saveFullConfig={saveNow}
+      saveNow={saveNow}
       persistSyncFieldsToDisk={false}
     />
   )

@@ -5,8 +5,7 @@ import * as Tabs from '@radix-ui/react-tabs'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import { useVaultStore } from '@/stores/vault'
 import { DEFAULT_VAULT_CONFIG, type VaultConfig } from '@/types/vault'
-import { saveVaultConfig } from '@/lib/vault'
-import { mergeConfig, sameConfig } from '@/lib/vault/pulled-config'
+import { changeConfig, changedSettings, sameConfig } from '@/lib/vault/change-config'
 import { settings } from '@/core/registries'
 import type { ConfigPatch } from '@/core/registries/settings'
 import { SettingsSectionView } from '@/components/settings/fields'
@@ -29,7 +28,6 @@ export function SettingsDialog({
 }) {
   const { vaultFs, vaultPath } = useVaultSession()
   const config = useVaultStore((s) => s.config)
-  const updateConfig = useVaultStore((s) => s.updateConfig)
   const tabs = settings.tabs()
 
   const [draft, setDraft] = useState<VaultConfig>(config ?? DEFAULT_VAULT_CONFIG)
@@ -37,10 +35,14 @@ export function SettingsDialog({
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  /** Set when the next draft change is not an edit (opening, a save that already ran). */
-  const skipNextSave = useRef(true)
   /** The settings as last opened, saved or brought by sync: what differs in the draft is an edit. */
   const base = useRef(draft)
+  /** The draft as it is now: a panel may save after a wait, such as moving a folder. */
+  const latest = useRef(draft)
+  const change = useCallback((next: VaultConfig) => {
+    latest.current = next
+    setDraft(next)
+  }, [])
 
   // Reset the draft when the dialog OPENS. Later the config changes with each save, and
   // when sync brings another device's settings: those come in beside the edits made here,
@@ -51,24 +53,14 @@ export function SettingsDialog({
     wasOpenRef.current = open
     if (!open || !config) return
     const next = { ...DEFAULT_VAULT_CONFIG, ...config }
-    if (justOpened) {
-      skipNextSave.current = true
-      resetFolderList()
-      base.current = next
-      setDraft(next)
-      setSaved(false)
-      return
-    }
-    const was = base.current
+    const edits = justOpened ? {} : changedSettings(base.current, latest.current)
     base.current = next
-    if (sameConfig(was, next)) return
-    setDraft((d) => {
-      const merged = mergeConfig(was, d, next)
-      // Nothing edited here: there is nothing to save.
-      if (sameConfig(merged, next)) skipNextSave.current = true
-      return merged
-    })
-  }, [open, config])
+    change({ ...next, ...edits })
+    if (justOpened) {
+      resetFolderList()
+      setSaved(false)
+    }
+  }, [open, config, change])
 
   useEffect(() => {
     if (open) setActiveTab(initialTab)
@@ -80,55 +72,46 @@ export function SettingsDialog({
   }
 
   /** The one way the dialog writes config.json. */
-  const persist = useCallback(
-    async (next: VaultConfig) => {
-      setSaving(true)
-      base.current = next
-      try {
-        await saveVaultConfig(vaultFs, next)
-        updateConfig(next)
-        setSaved(true)
-        setTimeout(() => setSaved(false), 2000)
-      } finally {
-        setSaving(false)
-      }
-    },
-    [vaultFs, updateConfig],
-  )
+  const persist = useCallback(async () => {
+    const edits = changedSettings(base.current, latest.current)
+    base.current = latest.current
+    setSaving(true)
+    try {
+      await changeConfig(vaultFs, edits)
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2000)
+    } finally {
+      setSaving(false)
+    }
+  }, [vaultFs])
 
   // Save 600 ms after the last edit.
   useEffect(() => {
-    if (skipNextSave.current) {
-      skipNextSave.current = false
-      return
-    }
+    if (sameConfig(base.current, draft)) return
     setSaved(false)
     cancelPendingSave()
-    saveTimerRef.current = setTimeout(() => void persist(draft), 600)
+    saveTimerRef.current = setTimeout(() => void persist(), 600)
     return cancelPendingSave
   }, [draft, persist])
 
-  const update = useCallback((patch: ConfigPatch) => {
-    setDraft((d) => ({ ...d, ...patch }))
-  }, [])
+  const update = useCallback(
+    (patch: ConfigPatch) => change({ ...latest.current, ...patch }),
+    [change],
+  )
 
   const saveNow = useCallback(
-    async (next: VaultConfig) => {
+    async (patch: ConfigPatch) => {
       cancelPendingSave()
-      // Only a draft that actually changes re-runs the save effect to skip.
-      setDraft((d) => {
-        if (d !== next) skipNextSave.current = true
-        return next
-      })
-      await persist(next)
+      change({ ...latest.current, ...patch })
+      await persist()
     },
-    [persist],
+    [change, persist],
   )
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 's') {
       e.preventDefault()
-      void saveNow(draft).catch(() => {})
+      void saveNow({}).catch(() => {})
     }
   }
 
