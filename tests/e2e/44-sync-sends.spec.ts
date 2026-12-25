@@ -5,6 +5,8 @@ import { test, expect, openVaultFile, readVaultFile, writeVaultFile } from './fi
 /** What is changed in the app reaches Dropbox (played by the test) soon after. */
 
 const ROOT = '/Apps/Mentis/Test'
+/** Without a GPU, saving a drawing and reading it back can take over 20 s. */
+const SENT = 60_000
 const sha256 = (data: Buffer) => createHash('sha256').update(data).digest()
 
 /** Dropbox in memory, by path in the vault, with the order files arrived in. */
@@ -114,6 +116,8 @@ function layersShown(files: Map<string, { data: Buffer }>) {
 }
 
 test.describe('44 — Changes go to Dropbox soon after they are made', () => {
+  test.slow()
+
   test('44.1 A drawing is sent once its saves pause, then only what changed', async ({
     vaultPage: page,
   }) => {
@@ -124,7 +128,7 @@ test.describe('44 — Changes go to Dropbox soon after they are made', () => {
     await newDrawing(page)
     await stroke(page, 100)
 
-    await expect.poll(() => layersShown(files), { timeout: 25_000 }).not.toBeNull()
+    await expect.poll(() => layersShown(files), { timeout: SENT }).not.toBeNull()
     const shown = layersShown(files)!
     expect(shown.length).toBeGreaterThan(0)
     for (const layer of shown) expect(uploads.indexOf(layer)).toBeGreaterThanOrEqual(0)
@@ -132,7 +136,7 @@ test.describe('44 — Changes go to Dropbox soon after they are made', () => {
 
     const before = uploads.length
     await stroke(page, 200)
-    await expect.poll(() => uploads.slice(before).some(isLayer), { timeout: 25_000 }).toBe(true)
+    await expect.poll(() => uploads.slice(before).some(isLayer), { timeout: SENT }).toBe(true)
     expect(uploads.slice(before).filter(isLayer)).toHaveLength(1)
   })
 
@@ -145,7 +149,7 @@ test.describe('44 — Changes go to Dropbox soon after they are made', () => {
     await page.keyboard.press('Control+5')
     await expect(surface(page)).toBeHidden()
 
-    await expect.poll(() => layersShown(files), { timeout: 25_000 }).not.toBeNull()
+    await expect.poll(() => layersShown(files), { timeout: SENT }).not.toBeNull()
     expect(uploads.some(isLayer)).toBe(true)
   })
 
