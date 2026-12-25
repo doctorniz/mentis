@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PanelRightOpen } from 'lucide-react'
 import { useVaultSession } from '@/contexts/vault-fs-context'
+import { useSyncPush } from '@/contexts/sync-context'
 import { InlineFileTitle } from '@/components/shell/inline-file-title'
 import { useCanvasStore } from '@/stores/canvas'
 import { useEditorStore } from '@/stores/editor'
@@ -62,6 +63,7 @@ const CANVAS_PANEL_AUTO_COLLAPSE_BELOW = 780
 
 export function CanvasEditor({ tabId, path, onRename, onPersisted }: CanvasEditorProps) {
   const { vaultFs } = useVaultSession()
+  const pushFile = useSyncPush()
   const engineRef = useRef<CanvasEngine | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const pathRef = useRef(path)
@@ -310,6 +312,7 @@ export function CanvasEditor({ tabId, path, onRename, onPersisted }: CanvasEdito
         if (shouldFlush) {
           try {
             await flushSave(engine, vaultFs, savePath)
+            pushFile(savePath)
           } catch {
             // Best-effort — don't block destroy on a failed flush.
           }
@@ -347,7 +350,9 @@ export function CanvasEditor({ tabId, path, onRename, onPersisted }: CanvasEdito
     if (engine.selectionTool.isMoving) return
     const { edits } = useCanvasStore.getState()
     try {
-      await writeCanvasFile(engine, vaultFs, pathRef.current)
+      const savePath = pathRef.current
+      await writeCanvasFile(engine, vaultFs, savePath)
+      pushFile(savePath)
       // Drawn on meanwhile: still unsaved.
       if (useCanvasStore.getState().edits === edits) useCanvasStore.getState().markSaved()
       useEditorStore.getState().updateTab(tabId, { isDirty: false })
@@ -356,7 +361,7 @@ export function CanvasEditor({ tabId, path, onRename, onPersisted }: CanvasEdito
       console.error('Canvas save failed:', err)
       toast.error('Failed to save canvas')
     }
-  }, [vaultFs, tabId, onPersisted])
+  }, [vaultFs, tabId, onPersisted, pushFile])
 
   async function handleExport(format: CanvasExportFormat) {
     const engine = engineRef.current

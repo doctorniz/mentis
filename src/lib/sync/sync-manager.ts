@@ -59,6 +59,14 @@ export type DeleteConfirmer = (counts: { deletes: number; tracked: number }) => 
 /** Told of each file sync wrote here, so an open editor can show it. */
 export type PulledListener = (path: string, data: Uint8Array) => void
 
+/**
+ * An open drawing is saved every few seconds, each time with whole layers, so it is sent
+ * once its saves have paused for this long.
+ */
+export const DRAWING_PAUSE_MS = 5_000
+/** How often one send looks again for files saved, or changed on Dropbox, meanwhile. */
+const DRAWING_SEND_ROUNDS = 5
+
 export class SyncManager {
   private state: SyncState
   private pollTimer: ReturnType<typeof setInterval> | null = null
@@ -80,8 +88,15 @@ export class SyncManager {
   private refused = new Set<string>()
   /** The last send of each file still under way: one at a time, each onto the one before. */
   private sending = new Map<string, Promise<boolean>>()
-  /** The full sync or pull in progress; a poll tick during it is skipped. */
+  /** Drawings saved here and not sent yet. */
+  private drawingsToSend = new Set<string>()
+  private drawingTimer: ReturnType<typeof setTimeout> | null = null
+  /** The full sync, pull or send of drawings in progress; a poll tick during it is skipped. */
   private inFlight: Promise<void> | null = null
+  /** The send of drawings, while that is what `inFlight` is. */
+  private sendingDrawings: Promise<void> | null = null
+  /** Set for good by `stop`: another manager may be using the manifest by now. */
+  private stopped = false
   /** The remote trash is emptied of old days once per manager (per launch). */
   private remoteTrashPruned = false
   /** Paths already announced this fullSync — the push and pull loops can
@@ -204,7 +219,12 @@ export class SyncManager {
   // --------------- Full sync (vault open) ---------------
 
   fullSync(): Promise<void> {
-    return this.inFlight ?? this.exclusive(() => this.runFullSync())
+    const sending = this.sendingDrawings
+    if (this.inFlight && this.inFlight !== sending) return this.inFlight
+    return this.exclusive(async () => {
+      await sending?.catch(() => {})
+      await this.runFullSync()
+    })
   }
 
   private async runFullSync(): Promise<void> {
@@ -439,8 +459,19 @@ export class SyncManager {
 
   // --------------- Push single file (after save) ---------------
 
+  /** A drawing is sent later, with its layers: see `DRAWING_PAUSE_MS`. */
   async pushFile(path: string): Promise<void> {
     if (this.isExcluded(path)) return
+    if (isCanvasPath(path)) {
+      if (this.stopped) return
+      this.drawingsToSend.add(path)
+      if (this.drawingTimer) clearTimeout(this.drawingTimer)
+      this.drawingTimer = setTimeout(() => {
+        // `sendDrawing` reports a failure via setStatus.
+        this.sendDrawings().catch(() => {})
+      }, DRAWING_PAUSE_MS)
+      return
+    }
     if ((await this.isUntouchedTutorial(path)) && !(await this.state.getEntry(path))) return
     this.setStatus('syncing', `Pushing ${path}…`)
     try {
@@ -456,6 +487,78 @@ export class SyncManager {
     // looked at Dropbox before the change.
     await this.inFlight?.catch(() => {})
     if (this.refused.has(path)) await this.pull()
+  }
+
+  /**
+   * Send the drawings saved here now. It takes its turn with full syncs and pulls, which
+   * would otherwise see half a drawing arrive on Dropbox and take it for another device's.
+   */
+  async sendDrawings(): Promise<void> {
+    if (this.drawingTimer) clearTimeout(this.drawingTimer)
+    this.drawingTimer = null
+    while (this.inFlight) await this.inFlight.catch(() => {})
+    if (this.drawingsToSend.size === 0) return
+    const paths = [...this.drawingsToSend]
+    this.drawingsToSend.clear()
+    const run = this.exclusive(async () => {
+      let failure: unknown
+      for (const path of paths) {
+        try {
+          await this.sendDrawing(path)
+        } catch (err) {
+          // Offline, say: the next check of Dropbox tries again.
+          this.drawingsToSend.add(path)
+          failure ??= err
+        }
+      }
+      if (!failure) return
+      this.setStatus('error', failure instanceof Error ? failure.message : String(failure))
+      throw failure
+    })
+    this.sendingDrawings = run
+    try {
+      await run
+    } finally {
+      if (this.sendingDrawings === run) this.sendingDrawings = null
+    }
+  }
+
+  private async sendDrawing(path: string): Promise<void> {
+    if ((await this.unsentFiles(path)).length === 0 || this.stopped) return
+    // Another device's strokes first: a drawing changed on both sides is copied whole
+    // before any of its files moves.
+    await this.runPull()
+    for (let round = 0; round < DRAWING_SEND_ROUNDS; round++) {
+      const files = await this.unsentFiles(path)
+      if (files.length === 0) {
+        this.setStatus('idle')
+        return
+      }
+      this.setStatus('syncing', `Pushing ${path}…`)
+      // The `.canvas` goes alone, once every layer it shows is there.
+      const layers = files.filter((file) => file !== path)
+      let taken = true
+      for (const file of layers.length > 0 ? layers : files) {
+        if (this.stopped) return
+        taken = await this.pushFileInternal(file)
+        if (!taken) break
+      }
+      if (this.stopped) return
+      if (!taken) await this.runPull()
+    }
+    // Still being drawn on: the next send goes on from here.
+    this.drawingsToSend.add(path)
+    this.setStatus('idle')
+  }
+
+  /** The files of a drawing that changed here since they were last synced, the `.canvas` last. */
+  private async unsentFiles(path: string): Promise<string[]> {
+    const bytes = await this.fs.readFile(path).catch(() => null)
+    if (!bytes) return []
+    const refs = canvasRefs(bytes)
+    const files = refs ? await this.layersDrawnHere(refs) : []
+    if ((await hashBytes(bytes)) !== (await this.entryOf(path))?.localHash) files.push(path)
+    return files.filter((file) => !this.isExcluded(file))
   }
 
   /**
@@ -1168,10 +1271,15 @@ export class SyncManager {
 
   startPolling(): void {
     this.stopPolling()
+    // Stopped while its first full sync was running.
+    if (this.stopped) return
     this.pollTimer = setInterval(() => {
-      this.pull().catch(() => {
-        // error already set via setStatus
-      })
+      this.pull()
+        // Drawings that could not be sent before; one just saved waits for its pause.
+        .then(() => (this.drawingTimer ? undefined : this.sendDrawings()))
+        .catch(() => {
+          // error already set via setStatus
+        })
     }, this.pollIntervalMs)
   }
 
@@ -1182,8 +1290,17 @@ export class SyncManager {
     }
   }
 
-  async disconnect(): Promise<void> {
+  /** No more checks, and no more of a drawing is sent: the next full sync finds the rest. */
+  stop(): void {
+    this.stopped = true
     this.stopPolling()
+    if (this.drawingTimer) clearTimeout(this.drawingTimer)
+    this.drawingTimer = null
+    this.drawingsToSend.clear()
+  }
+
+  async disconnect(): Promise<void> {
+    this.stop()
     await this.state.clear()
   }
 }
