@@ -1,6 +1,7 @@
 import { generateHTML } from '@tiptap/html'
 import type { JSONContent } from '@tiptap/core'
 import { getNoteEditorExtensions } from '@/lib/editor/tiptap-extensions'
+import { findVaultMedia } from '@/core/render/resolve-images'
 import type { FileSystemAdapter } from '@/lib/fs'
 import { isImagePath } from '@/lib/notes/assets'
 
@@ -8,17 +9,21 @@ const extensions = getNoteEditorExtensions()
 
 /**
  * Build a standalone, print-ready HTML string from Tiptap JSON content.
- * Vault-relative images are inlined as base64 data URIs.
+ * Vault images are inlined as base64 data URIs, found as the editor finds
+ * them: in the note's folder (`noteDir`), the attachment folder, then from
+ * the vault's root.
  */
 export async function buildExportHtml(
   doc: JSONContent,
   title: string,
   vaultFs?: FileSystemAdapter,
+  noteDir = '',
+  assetsDir?: string,
 ): Promise<string> {
   let html = generateHTML(doc, extensions)
 
   if (vaultFs) {
-    html = await inlineVaultImages(html, vaultFs)
+    html = await inlineVaultImages(html, vaultFs, noteDir, assetsDir)
   }
 
   return `<!DOCTYPE html>
@@ -44,7 +49,12 @@ const MIME: Record<string, string> = {
   bmp: 'image/bmp',
 }
 
-async function inlineVaultImages(html: string, fs: FileSystemAdapter): Promise<string> {
+async function inlineVaultImages(
+  html: string,
+  fs: FileSystemAdapter,
+  noteDir: string,
+  assetsDir?: string,
+): Promise<string> {
   const imgRe = /<img([^>]*)\ssrc="([^"]+)"([^>]*)>/g
   const matches = [...html.matchAll(imgRe)]
   let result = html
@@ -53,7 +63,9 @@ async function inlineVaultImages(html: string, fs: FileSystemAdapter): Promise<s
     const src = m[2]!
     if (src.startsWith('http') || src.startsWith('data:') || !isImagePath(src)) continue
     try {
-      const data = await fs.readFile(src)
+      const path = await findVaultMedia(fs, src, noteDir, assetsDir)
+      if (!path) continue
+      const data = await fs.readFile(path)
       const ext = src.split('.').pop()?.toLowerCase() ?? 'png'
       const mime = MIME[ext] ?? 'image/png'
       const b64 = uint8ToBase64(data)

@@ -4,6 +4,7 @@ import TurndownService from 'turndown'
 import { getSchema, type JSONContent } from '@tiptap/core'
 import { DOMParser as PMDOMParser } from '@tiptap/pm/model'
 import { getNoteEditorExtensions } from '@/lib/editor/tiptap-extensions'
+import { encodeMediaSrc } from '@/core/render/resolve-images'
 
 const extensions = getNoteEditorExtensions()
 const schema = getSchema(extensions)
@@ -12,6 +13,10 @@ marked.setOptions({ gfm: true, breaks: true })
 
 const PDF_EMBED_RE = /!\[\[([^\]]+\.pdf)#page=(\d+(?:-\d+)?)\]\]/g
 const VIDEO_EMBED_RE = /!\[\[([^\]]+\.(mp4|webm|ogg|mov|mkv|avi))\]\]/gi
+// An image whose path has a bare space, which markdown does not read as an
+// image. Notes hold these from before such paths were saved encoded.
+const SPACED_IMAGE_RE =
+  /(!\[[^\]\n]*\]\()([^()<>"\n]* [^()<>"\n]*\.(?:png|jpe?g|gif|webp|svg|bmp|ico))(?=\))/gi
 const WIKI_IN_MD_RE = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g
 const MATH_BLOCK_RE = /\$\$([\s\S]+?)\$\$/g
 // Pandoc-style inline math: opening `$` must be followed by a non-space,
@@ -121,6 +126,8 @@ function preprocessTaskLists(md: string): string {
 function preprocessCustomSyntax(md: string): string {
   const { shielded, restore } = shieldCodeRegions(md)
   let out = shielded.replace(RAW_HTML_RE, (html) => html.replace(/</g, '&lt;'))
+
+  out = out.replace(SPACED_IMAGE_RE, (_, open, src) => open + encodeMediaSrc(String(src).trim()))
 
   out = preprocessTaskLists(out)
 
@@ -325,7 +332,7 @@ function createTurndown(): TurndownService {
       const width = el.getAttribute('width')
       const title = el.getAttribute('title')
       const altOut = width ? `${alt}|${width}` : alt
-      return `![${altOut}](${src}${title ? ` "${title}"` : ''})`
+      return `![${altOut}](${encodeMediaSrc(src)}${title ? ` "${title}"` : ''})`
     },
   })
 

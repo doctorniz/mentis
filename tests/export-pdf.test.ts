@@ -59,6 +59,16 @@ describe('buildExportHtml', () => {
     expect(html).toContain('_assets/pic.png')
   })
 
+  it("inlines an image linked from the note's folder", async () => {
+    const doc = markdownToTiptapJSON('![photo](My%20Files/pic.png)')
+    const fs = {
+      exists: async (p: string) => p === 'Work/My Files/pic.png',
+      readFile: async () => new Uint8Array([1, 2, 3]),
+    } as never
+    expect(await buildExportHtml(doc, 'Images', fs, 'Work')).toContain('data:image/png;base64,AQID')
+    expect(await buildExportHtml(doc, 'Images', fs)).toContain('src="My%20Files/pic.png"')
+  })
+
   it('renders task lists', async () => {
     const doc = markdownToTiptapJSON('- [ ] todo\n- [x] done')
     const html = await buildExportHtml(doc, 'Tasks')

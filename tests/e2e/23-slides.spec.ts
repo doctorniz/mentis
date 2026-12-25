@@ -38,4 +38,14 @@ test.describe('23 — Slides', () => {
     )
     expect(page.workers().some((w) => w.url().includes('slides-worker'))).toBe(true)
   })
+
+  test("23.4 An image linked from the deck's folder shows", async ({ vaultPage: page }) => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>'
+    await writeVaultFile(page, 'Talks/Attachments/dot.svg', svg)
+    await writeVaultFile(page, 'Talks/Deck.slides.md', `${DECK}\n![A dot](Attachments/dot.svg)\n`)
+    await openVaultFile(page, 'Talks/Deck.slides.md')
+    await expect(
+      page.getByTestId('slides-preview').getByRole('img', { name: 'A dot' }),
+    ).toHaveJSProperty('naturalWidth', 8, { timeout: 15_000 })
+  })
 })

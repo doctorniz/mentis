@@ -347,6 +347,37 @@ describe('tiptapJSONToMarkdown', () => {
     expect(md).toContain('![photo|400](_assets/pic.png)')
   })
 
+  it('writes an image path with spaces or brackets as one that parses back', () => {
+    const image = (src: string) => ({
+      type: 'doc',
+      content: [{ type: 'image', attrs: { src, alt: 'photo', width: null, title: null } }],
+    })
+    // As pasted with "My Files" as the attachment folder.
+    const md = tiptapJSONToMarkdown(image('My Files/pic (1).png'))
+    expect(md).toBe('![photo](My%20Files/pic%20%281%29.png)')
+
+    const doc = markdownToTiptapJSON(md)
+    expect(doc.content).toContainEqual(image('My%20Files/pic%20%281%29.png').content[0])
+    expect(tiptapJSONToMarkdown(doc)).toBe(md)
+    expect(markdownToTiptapJSON(tiptapJSONToMarkdown(doc))).toEqual(doc)
+  })
+
+  it('reads an image saved with bare spaces in its path', () => {
+    const image = (md: string) =>
+      markdownToTiptapJSON(md).content!.find((n) => n.type === 'image')?.attrs
+    expect(image('![photo](My Files/pic.png)')?.src).toBe('My%20Files/pic.png')
+    // A title is not part of the path, and code is left alone.
+    expect(image('![a](b.png "c d")')).toMatchObject({ src: 'b.png', title: 'c d' })
+    expect(tiptapJSONToMarkdown(markdownToTiptapJSON('`![a](b c.png)`'))).toBe('`![a](b c.png)`')
+  })
+
+  it('keeps spaces as they are in a video embed', () => {
+    const md = '![[My Files/clip one.mp4]]'
+    const doc = markdownToTiptapJSON(md)
+    expect(doc.content![0]!.attrs?.src).toBe('My Files/clip one.mp4')
+    expect(tiptapJSONToMarkdown(doc)).toBe(md)
+  })
+
   it('serializes a width set in the editor even with empty alt', () => {
     const md = tiptapJSONToMarkdown({
       type: 'doc',

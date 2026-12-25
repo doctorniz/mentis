@@ -54,6 +54,7 @@ export function getNoteEditorExtensions(
   wiki?: NoteEditorWikiOptions,
   options?: { liveEditor?: boolean },
 ): Extensions {
+  const media = { currentNotePath: wiki?.currentNotePath }
   const ex: Extensions = [
     StarterKit.configure({
       // Schema accepts the full range so H4-H6 from externally-created
@@ -78,8 +79,8 @@ export function getNoteEditorExtensions(
     WikiLinkNode,
     MathInline,
     MathBlock,
-    options?.liveEditor ? VaultImageExtension : VaultImage,
-    options?.liveEditor ? VaultVideoExtension : VaultVideo,
+    options?.liveEditor ? VaultImageExtension.configure(media) : VaultImage,
+    options?.liveEditor ? VaultVideoExtension.configure(media) : VaultVideo,
     options?.liveEditor ? PdfEmbedExtension : PdfEmbedNode,
     Placeholder.configure({ placeholder }),
     inkSlashCommands,

@@ -23,7 +23,7 @@ import { useAutoSave } from '@/hooks/use-auto-save'
 import { InlineFileTitle } from '@/components/shell/inline-file-title'
 import { inkEditorTheme, inkHighlightStyle } from '@/lib/code/codemirror-theme'
 import { renderSlidesInWorker } from '@/core/render/slides-client'
-import { createImageResolver, type ImageResolver } from '@/core/render/resolve-images'
+import { createImageResolver, folderOfFile, type ImageResolver } from '@/core/render/resolve-images'
 import { reindexFilePath } from '@/lib/search/build-vault-index'
 import { awaitPendingMarkdownSave } from '@/lib/notes/pending-saves'
 import { saveOnLeaving } from '@/lib/notes/save-on-leaving'
@@ -121,7 +121,11 @@ export default function SlidesFileEditor({
 
     let destroyed = false
     let view: EditorView | null = null
-    const images = createImageResolver(vaultFs, attachmentsDir(useVaultStore.getState().config))
+    const images = createImageResolver(
+      vaultFs,
+      attachmentsDir(useVaultStore.getState().config),
+      folderOfFile(path),
+    )
 
     void (async () => {
       let text: string

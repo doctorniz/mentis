@@ -18,6 +18,7 @@ describe('board vault export helpers', () => {
 
   it('extractBoardVaultImagePaths skips http URLs', () => {
     expect(extractBoardVaultImagePaths('![](https://x/y.png)')).toEqual([])
+    expect(extractBoardVaultImagePaths('![](My%20Files/a.png)')).toEqual(['My Files/a.png'])
     expect(extractBoardVaultImagePaths('![](_mentis/_thoughts/_assets/a.png)')).toEqual([
       '_mentis/_thoughts/_assets/a.png',
     ])

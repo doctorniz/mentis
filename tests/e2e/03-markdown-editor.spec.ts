@@ -4,9 +4,14 @@ import {
   navigateTo,
   createMarkdownNote,
   waitForAutoSave,
+  readVaultFile,
   writeVaultFile,
   openVaultFile,
 } from './fixtures'
+
+/** One red pixel. */
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
 
 test.describe('Markdown Editor', () => {
   test.beforeEach(async ({ vaultPage: page }) => {
@@ -467,6 +472,67 @@ This is the body after frontmatter.`
         // But the body content should be visible
         await expect(editor).toContainText('Body Content')
       }
+    })
+  })
+
+  // ── 3.9 Links to media ────────────────────────────────────────────
+
+  test.describe('3.9 Links to media', () => {
+    test("3.9.1 A note's links are found in its own folder", async ({ vaultPage: page }) => {
+      await writeVaultFile(page, 'Work/Attachments/pic.png', PNG, { base64: true })
+      await writeVaultFile(page, 'Work/Attachments/clip.mp4', 'not really a video')
+      await writeVaultFile(page, 'Work/Attachments/memo.mp3', 'not really a recording')
+      await writeVaultFile(
+        page,
+        'Work/Trip.md',
+        '---\naudioPath: Attachments/memo.mp3\n---\n\n![photo](Attachments/pic.png)\n\n![[Attachments/clip.mp4]]\n',
+      )
+      await openVaultFile(page, 'Work/Trip.md')
+
+      const editor = page.locator('.tiptap').first()
+      await expect(editor.getByRole('img', { name: 'photo' })).toHaveJSProperty('naturalWidth', 1)
+      await expect(editor.locator('video')).toHaveAttribute('src', /^blob:/)
+      await expect(page.getByText('Recording', { exact: true })).toBeVisible()
+    })
+
+    test('3.9.2 An image pasted into an attachment folder with a space shows after a reload', async ({
+      vaultPage: page,
+    }) => {
+      const config = JSON.parse(await readVaultFile(page, '_mentis/config.json'))
+      await writeVaultFile(
+        page,
+        '_mentis/config.json',
+        JSON.stringify({ ...config, attachmentFolder: 'My Files' }),
+      )
+      await writeVaultFile(page, 'Work/Trip.md', 'Before\n')
+      const reload = async () => {
+        await page.reload()
+        await page.waitForSelector('[data-testid="main-sidebar"]:visible, nav:visible', {
+          timeout: 30_000,
+        })
+        await openVaultFile(page, 'Work/Trip.md')
+      }
+      await reload()
+
+      const editor = page.locator('.tiptap').first()
+      await expect(editor).toContainText('Before')
+      await editor.click()
+      await editor.evaluate((el, png) => {
+        const clipboardData = new DataTransfer()
+        const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0))
+        clipboardData.items.add(new File([bytes], 'photo.png', { type: 'image/png' }))
+        el.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+        )
+      }, PNG)
+      const image = editor.getByRole('img', { name: 'photo.png' })
+      await expect(image).toHaveJSProperty('naturalWidth', 1)
+      await expect
+        .poll(() => readVaultFile(page, 'Work/Trip.md'))
+        .toMatch(/!\[photo\.png\]\(My%20Files\/photo-\w+\.png\)/)
+
+      await reload()
+      await expect(image).toHaveJSProperty('naturalWidth', 1)
     })
   })
 })

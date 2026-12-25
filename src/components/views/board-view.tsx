@@ -7,6 +7,7 @@ import { BAR_CLEARANCE, ThoughtsBar } from '@/components/shell/phone/phone-bar'
 import { MOBILE_NAV_MEDIA_QUERY } from '@/lib/browser/breakpoints'
 import { useMediaQuery } from '@/lib/browser/use-media-query'
 import { saveAsset } from '@/lib/notes/assets'
+import { encodeMediaSrc } from '@/core/render/resolve-images'
 import { attachmentsDir } from '@/lib/vault/attachments-dir'
 import { useBoardStore } from '@/stores/board'
 import { usePhoneHomeStore } from '@/stores/phone-home'
@@ -118,7 +119,11 @@ export function BoardView() {
       )
 
       const titleLine = file.name.replace(/\.[^.]+$/, '')
-      await addThought(vaultFs, 'white', `\n# ${titleLine}\n\n![${titleLine}](${assetPath})\n`)
+      await addThought(
+        vaultFs,
+        'white',
+        `\n# ${titleLine}\n\n![${titleLine}](${encodeMediaSrc(assetPath)})\n`,
+      )
       setActiveItem(null)
     },
     [vaultFs, addThought, setActiveItem],
