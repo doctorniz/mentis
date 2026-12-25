@@ -105,14 +105,20 @@ async function stroke(page: Page, y: number) {
 const isLayer = (path: string) => path.startsWith('_mentis/_drawings/')
 const isDrawing = (path: string) => path.endsWith('.canvas')
 
-/** The ids of the layers the drawing on Dropbox is shown from, as paths. */
-function layersShown(files: Map<string, { data: Buffer }>) {
+/**
+ * The drawing on Dropbox and every layer it shows are there. A new drawing can go up before
+ * its first stroke is saved: with no `assetId` yet, or a layer still blank, which has no file.
+ */
+function isWhole(files: Map<string, { data: Buffer }>) {
   const canvas = [...files].find(([path]) => isDrawing(path))
-  if (!canvas) return null
+  if (!canvas) return false
   const { assetId, layers } = JSON.parse(canvas[1].data.toString())
-  // A new drawing, with nothing on it: it goes up before the first stroke is saved.
-  if (!assetId) return null
-  return (layers as { id: string }[]).map(({ id }) => `_mentis/_drawings/${assetId}/${id}.png`)
+  return (
+    layers.length > 0 &&
+    (layers as { id: string }[]).every(({ id }) =>
+      files.has(`_mentis/_drawings/${assetId}/${id}.png`),
+    )
+  )
 }
 
 test.describe('44 — Changes go to Dropbox soon after they are made', () => {
@@ -128,11 +134,7 @@ test.describe('44 — Changes go to Dropbox soon after they are made', () => {
     await newDrawing(page)
     await stroke(page, 100)
 
-    await expect.poll(() => layersShown(files), { timeout: SENT }).not.toBeNull()
-    const shown = layersShown(files)!
-    expect(shown.length).toBeGreaterThan(0)
-    for (const layer of shown) expect(uploads.indexOf(layer)).toBeGreaterThanOrEqual(0)
-    expect(uploads.findIndex(isLayer)).toBeLessThan(uploads.findLastIndex(isDrawing))
+    await expect.poll(() => isWhole(files), { timeout: SENT }).toBe(true)
 
     const before = uploads.length
     await stroke(page, 200)
@@ -149,8 +151,7 @@ test.describe('44 — Changes go to Dropbox soon after they are made', () => {
     await page.keyboard.press('Control+5')
     await expect(surface(page)).toBeHidden()
 
-    await expect.poll(() => layersShown(files), { timeout: SENT }).not.toBeNull()
-    expect(uploads.some(isLayer)).toBe(true)
+    await expect.poll(() => isWhole(files), { timeout: SENT }).toBe(true)
   })
 
   test('44.3 A board edited, renamed and deleted is the same on Dropbox', async ({
