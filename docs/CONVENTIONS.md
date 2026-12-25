@@ -74,6 +74,9 @@ export function FileTreeItem({ entry, depth, onSelect }: FileTreeItemProps) {
   close control, use a focusable `role="tab"` element and a separate button.
 - After a file rename, an editor's unmount cleanup still holds the old path:
   skip the flush when the tab's path has moved, or the old file is recreated.
+- An editor writes its unsaved edits in the cleanup that destroys it, before it
+  does: a later cleanup finds nothing left, and a closed tab is no longer in the
+  store to ask. `saveOnLeaving` lets the next open or a delete wait for the write.
 
 ## Stores
 
