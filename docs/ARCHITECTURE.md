@@ -387,7 +387,7 @@ fails, and a budget is raised only as a deliberate, separate commit.
 | Budget                     | Limit    | Checked by                                     |
 | -------------------------- | -------- | ---------------------------------------------- |
 | Initial JS (gzipped)       | ≤ 200 KB | `pnpm budgets` (enforced)                      |
-| Initial JS + CSS (ratchet) | ≤ 209 KB | `pnpm budgets` (enforced; lowered as it falls) |
+| Initial JS + CSS (ratchet) | ≤ 196 KB | `pnpm budgets` (enforced; lowered as it falls) |
 | Desktop binary             | < 15 MB  | `pnpm budgets:binary` (enforced)               |
 | First-PDF lazy chunk       | < 400 KB | `pnpm budgets` (report only)                   |
 | Desktop cold start         | < 1.0 s  | `pnpm budgets:cold-start` (report only)        |
