@@ -79,12 +79,8 @@ export const COLOR_SWATCHES = [
   '#a9e34b',
 ]
 
-/**
- * Blend modes that the PixiJS v8 WebGL renderer handles reliably on a
- * `Sprite.blendMode` — either GL-native (normal, multiply, screen) or via
- * the advanced-blend fragment-shader path.
- */
-export const STANDARD_BLEND_MODES = [
+/** Layer blend modes, in menu order. All but `normal` are drawn by `blend-filter.ts`. */
+export const BLEND_MODES = [
   'normal',
   'multiply',
   'screen',
@@ -97,23 +93,9 @@ export const STANDARD_BLEND_MODES = [
   'soft-light',
   'difference',
   'exclusion',
+  'luminosity',
+  'color',
+  'saturation',
 ] as const
 
-/**
- * HSL compositing modes. PixiJS v8 does *not* implement these on
- * `Sprite.blendMode` under all WebGL backends — applying one may silently
- * fall back to `normal`. We keep them in the selectable list so advanced
- * users who want to try them can, but the UI groups them under a
- * "may fall back to Normal" label so the silent-fallback surprise is
- * removed. A proper implementation requires a filter-backed composite
- * pass, which is deferred.
- */
-export const HSL_BLEND_MODES = ['luminosity', 'color', 'saturation'] as const
-
-/**
- * Legacy flat list — kept so callers that only need to validate stored
- * blend-mode strings don't have to know about the standard/HSL split.
- * UI that renders the dropdown should prefer `STANDARD_BLEND_MODES` +
- * `HSL_BLEND_MODES` to surface the fallback caveat to the user.
- */
-export const BLEND_MODES = [...STANDARD_BLEND_MODES, ...HSL_BLEND_MODES] as const
+export type BlendMode = (typeof BLEND_MODES)[number]

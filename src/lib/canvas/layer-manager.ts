@@ -5,6 +5,7 @@ import {
   Graphics,
   Texture,
   type Application,
+  type Filter,
 } from 'pixi.js'
 import type { CanvasLayerData, CanvasLayerMeta, SnapshotRegion } from '@/types/canvas'
 import {
@@ -13,6 +14,7 @@ import {
   MAX_LAYERS,
   FILL_TOLERANCE,
 } from '@/lib/canvas/constants'
+import { createBlendFilter } from '@/lib/canvas/blend-filter'
 import { floodFill } from '@/lib/canvas/flood-fill'
 
 /* ------------------------------------------------------------------ */
@@ -73,6 +75,9 @@ export class LayerManager {
    */
   private strokeClip: SnapshotRegion | null = null
   private strokeClipMask: Graphics | null = null
+
+  /** One filter per blend mode in use; null for `normal`. */
+  private blendFilters = new Map<string, Filter | null>()
 
   private _canvasWidth: number
   private _canvasHeight: number
@@ -269,17 +274,15 @@ export class LayerManager {
     const source = this.layers[index]
     const target = this.layers[index - 1]
 
-    const sprite = new Sprite(source.renderTexture)
-    sprite.alpha = source.opacity
-    // Pixi's Sprite.blendMode typing is a string union; stored modes come
-    // from the validated BLEND_MODES list.
-    sprite.blendMode = source.blendMode as Sprite['blendMode']
+    // The sprite must be a CHILD: a root's blend is ignored.
+    const container = new Container()
+    container.addChild(this.createLayerSprite(source))
     this.app.renderer.render({
-      container: sprite,
+      container,
       target: target.renderTexture,
       clear: false,
     })
-    sprite.destroy()
+    container.destroy({ children: true })
     target.lastSavedBase64 = null
 
     this.removeLayer(source.id)
@@ -442,7 +445,7 @@ export class LayerManager {
     const l = this.getLayer(id)
     if (l) {
       l.blendMode = mode
-      l.sprite.blendMode = mode as Sprite['blendMode']
+      this.syncBlendModes()
     }
   }
 
@@ -694,21 +697,8 @@ export class LayerManager {
   /* ---- Eyedropper ---- */
 
   /**
-   * Sample the composited RGB at canvas-space `(x, y)` by walking all
-   * visible layers back-to-front and compositing each sampled pixel
-   * onto a running accumulator initialized to `bgHex`.
-   *
-   * The composite uses the Porter-Duff "over" operator on straight
-   * (non-premultiplied) RGBA, which is what `getImageData` returns.
-   * Blend modes other than normal are *not* respected here — sampling
-   * a pixel inside a "multiply" or "screen" layer returns the layer's
-   * raw pixel blended as if it were normal. Users expect eyedropper
-   * to pick "what they see", so a follow-up should render the entire
-   * viewport container to a 1×1 RT and sample that instead; for now
-   * normal-mode correctness covers the common case.
-   *
-   * Returns `null` on out-of-bounds clicks so the caller can no-op
-   * rather than accidentally setting the brush to the background.
+   * The colour seen at canvas-space `(x, y)`: the visible layers over the
+   * background `bgHex`. Null out of bounds or when the GPU can't be read.
    */
   sampleCompositedPixel(
     x: number,
@@ -720,58 +710,15 @@ export class LayerManager {
     if (px < 0 || px >= this._canvasWidth) return null
     if (py < 0 || py >= this._canvasHeight) return null
 
-    // Seed the accumulator with the opaque canvas background — any
-    // layers above that are transparent at the click point leave this
-    // colour visible, matching the user's perception.
-    const bg = parseHexRgb(bgHex)
-    let rR = bg.r / 255
-    let rG = bg.g / 255
-    let rB = bg.b / 255
-    let rA = 1
-
-    for (const layer of this.layers) {
-      if (!layer.visible || layer.opacity <= 0) continue
-
-      let srcR = 0
-      let srcG = 0
-      let srcB = 0
-      let srcA = 0
-      try {
-        // Read back just the clicked pixel — a full-layer extract here
-        // costs a multi-MB GPU readback per layer per click. Must go
-        // through extractLayerCanvas: extract.canvas ignores `frame`
-        // for Texture targets, which used to make this sample pixel
-        // (0,0) of the layer instead of the clicked point.
-        const canvas = this.extractLayerCanvas(layer.id, { x: px, y: py, width: 1, height: 1 })
-        if (!canvas) continue
-        const ctx = canvas.getContext('2d')
-        if (!ctx) continue
-        const data = ctx.getImageData(0, 0, 1, 1).data
-        srcR = data[0] / 255
-        srcG = data[1] / 255
-        srcB = data[2] / 255
-        // Fold the layer's own opacity into the sample alpha so a
-        // 50% opacity layer contributes half as much as a 100% one.
-        srcA = (data[3] / 255) * layer.opacity
-      } catch {
-        continue
-      }
-
-      if (srcA <= 0) continue
-
-      // Porter-Duff "over" on straight-alpha RGBA.
-      const outA = srcA + rA * (1 - srcA)
-      if (outA <= 0) continue
-      rR = (srcR * srcA + rR * rA * (1 - srcA)) / outA
-      rG = (srcG * srcA + rG * rA * (1 - srcA)) / outA
-      rB = (srcB * srcA + rB * rA * (1 - srcA)) / outA
-      rA = outA
-    }
-
-    return {
-      r: Math.round(rR * 255),
-      g: Math.round(rG * 255),
-      b: Math.round(rB * 255),
+    try {
+      const ctx = this.extractVisibleLayers({ x: px, y: py, width: 1, height: 1 }).getContext('2d')
+      if (!ctx) return null
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+      const bg = parseHexRgb(bgHex)
+      const over = (top: number, below: number) => Math.round(below + ((top - below) * a) / 255)
+      return { r: over(r, bg.r), g: over(g, bg.g), b: over(b, bg.b) }
+    } catch {
+      return null
     }
   }
 
@@ -903,18 +850,20 @@ export class LayerManager {
 
   /**
    * The visible layers combined as the screen shows them (order, opacity and
-   * blend mode), at full size on a transparent ground. Throws if the GPU
-   * cannot do it.
+   * blend mode), on a transparent ground: all of the canvas, or `region`.
+   * Throws if the GPU cannot do it.
    */
-  extractVisibleLayers(): HTMLCanvasElement {
-    const target = RenderTexture.create({ width: this._canvasWidth, height: this._canvasHeight })
-    // The sprites must be CHILDREN: a root's blend mode is ignored.
+  extractVisibleLayers(region?: SnapshotRegion): HTMLCanvasElement {
+    const target = RenderTexture.create({
+      width: region?.width ?? this._canvasWidth,
+      height: region?.height ?? this._canvasHeight,
+    })
+    // The sprites must be CHILDREN: a root's blend is ignored.
     const container = new Container()
     for (const layer of this.layers) {
       if (!layer.visible) continue
-      const sprite = new Sprite(layer.renderTexture)
-      sprite.alpha = layer.opacity
-      sprite.blendMode = layer.blendMode as Sprite['blendMode']
+      const sprite = this.createLayerSprite(layer)
+      if (region) sprite.position.set(-region.x, -region.y)
       container.addChild(sprite)
     }
     try {
@@ -1153,7 +1102,40 @@ export class LayerManager {
     for (const l of this.layers) {
       l.container.visible = l.visible
       l.container.alpha = l.opacity
-      l.sprite.blendMode = l.blendMode as Sprite['blendMode']
+    }
+    this.syncBlendModes()
+  }
+
+  /** A sprite of a layer as it is shown (opacity and blend mode), for a one-off render. */
+  private createLayerSprite(layer: LayerRuntime): Sprite {
+    const sprite = new Sprite(layer.renderTexture)
+    sprite.alpha = layer.opacity
+    this.setBlend(sprite, layer.blendMode)
+    return sprite
+  }
+
+  private setBlend(target: Container, mode: string): void {
+    let filter = this.blendFilters.get(mode)
+    if (filter === undefined) {
+      filter = createBlendFilter(mode)
+      this.blendFilters.set(mode, filter)
+    }
+    if ((target.filters?.[0] ?? null) !== filter) target.filters = filter ? [filter] : []
+  }
+
+  /** Show each layer, and the stroke being drawn on the active one, in its blend mode. */
+  private syncBlendModes(): void {
+    for (const l of this.layers) this.setBlend(l.container, l.blendMode)
+    this.setBlend(this.scratchpadContainer, this.getActiveLayer()?.blendMode ?? 'normal')
+
+    // Blending reads what is already drawn, which on screen takes Pixi's back
+    // buffer. It costs an extra pass a frame, so it is on only when needed
+    // (not through the init option, which also turns off antialiasing).
+    const { renderer } = this.app
+    if ('backBuffer' in renderer) {
+      renderer.backBuffer.useBackBuffer = this.layers.some((l) =>
+        this.blendFilters.get(l.blendMode),
+      )
     }
   }
 
@@ -1190,6 +1172,7 @@ export class LayerManager {
       // Active is topmost or none — scratchpad on very top
       this.viewport.addChild(this.scratchpadContainer)
     }
+    this.syncBlendModes()
   }
 
   /** Clean up all GPU resources. */
@@ -1203,6 +1186,8 @@ export class LayerManager {
     this.scratchpadRT.destroy(true)
     this.scratchpadSprite.destroy()
     this.scratchpadContainer.destroy()
+    for (const filter of this.blendFilters.values()) filter?.destroy()
+    this.blendFilters.clear()
   }
 }
 

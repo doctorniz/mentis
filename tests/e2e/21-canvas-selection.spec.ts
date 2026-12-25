@@ -672,3 +672,168 @@ test.describe('5.9 Export', () => {
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
   })
 })
+
+/* ================================================================== */
+/*  5.10  Blend modes                                                  */
+/* ================================================================== */
+
+test.describe('5.10 Blend modes', () => {
+  /**
+   * Two layers: four coloured bars (the last half see-through), and across
+   * them, running on over bare paper, a solid and a half see-through band.
+   * `points` covers every combination.
+   */
+  async function paintTwoLayers(page: Page) {
+    await page.evaluate(() => {
+      const hooks = (window as any).__mentisTest
+      const layers = hooks.canvasEngine.layerManager
+      const paint = (rects: [string, number, number, number, number][]) => {
+        const canvas = document.createElement('canvas')
+        canvas.width = layers.canvasWidth
+        canvas.height = layers.canvasHeight
+        const ctx = canvas.getContext('2d')!
+        for (const [color, ...rect] of rects) {
+          ctx.fillStyle = color
+          ctx.fillRect(...rect)
+        }
+        layers.restoreLayerFromCanvas(layers.getActiveLayer().id, canvas)
+        return canvas
+      }
+      hooks.below = paint([
+        ['rgb(200, 60, 40)', 100, 100, 60, 200],
+        ['rgb(40, 90, 160)', 160, 100, 60, 200],
+        ['rgb(230, 220, 90)', 220, 100, 60, 200],
+        ['rgba(60, 160, 90, 0.5)', 280, 100, 60, 200],
+      ])
+      layers.addLayer()
+      hooks.above = paint([
+        ['rgb(90, 170, 210)', 100, 120, 300, 60],
+        ['rgba(220, 120, 60, 0.5)', 100, 200, 300, 60],
+      ])
+      hooks.points = [150, 230].flatMap((y) => [130, 190, 250, 310, 370].map((x) => [x, y]))
+      /** The browser's own blending of the two layers, on `paper` if given. */
+      hooks.expected = (mode: string, opacity: number, paper?: string) => {
+        const group = document.createElement('canvas')
+        group.width = 400
+        group.height = 300
+        const ctx = group.getContext('2d')!
+        ctx.drawImage(hooks.below, 0, 0)
+        ctx.globalAlpha = opacity
+        ctx.globalCompositeOperation = mode === 'normal' ? 'source-over' : mode
+        ctx.drawImage(hooks.above, 0, 0)
+        if (paper) {
+          ctx.globalAlpha = 1
+          ctx.globalCompositeOperation = 'destination-over'
+          ctx.fillStyle = paper
+          ctx.fillRect(0, 0, 400, 300)
+        }
+        return ctx
+      }
+      /** The largest difference in any channel between two reads of the points. */
+      hooks.worst = (a: (x: number, y: number) => number[], b: typeof a) =>
+        Math.max(
+          ...hooks.points.flatMap(([x, y]: [number, number]) => {
+            const other = b(x, y)
+            return [...a(x, y)].map((value, i) => Math.abs(value - other[i]))
+          }),
+        )
+    })
+  }
+
+  test.beforeEach(async ({ vaultPage: page }) => {
+    test.slow()
+    await navigateTo(page, 'vault')
+    await createCanvasWithHooks(page)
+    await paintTwoLayers(page)
+  })
+
+  test('5.10.1 Every mode blends as the browser does, and merges the same', async ({
+    vaultPage: page,
+  }) => {
+    const modes = await page
+      .locator('select', { has: page.locator('option[value="multiply"]') })
+      .locator('option')
+      .evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value))
+    expect(modes).toHaveLength(15)
+
+    const off = await page.evaluate((modes) => {
+      const hooks = (window as any).__mentisTest
+      const layers = hooks.canvasEngine.layerManager
+      const read = (ctx: CanvasRenderingContext2D) => (x: number, y: number) => [
+        ...ctx.getImageData(x, y, 1, 1).data,
+      ]
+      const above = layers.getActiveLayer()
+      const result: Record<string, number[]> = {}
+      for (const mode of modes) {
+        for (const opacity of [1, 0.6]) {
+          layers.setLayerBlendMode(above.id, mode)
+          layers.setLayerOpacity(above.id, opacity)
+          const expected = read(hooks.expected(mode, opacity))
+          const shown = read(layers.extractVisibleLayers().getContext('2d'))
+          const onPaper = read(hooks.expected(mode, opacity, '#ffffff'))
+          result[`${mode} ${opacity}`] = [
+            hooks.worst(expected, shown),
+            hooks.worst((x: number, y: number) => {
+              const { r, g, b } = layers.sampleCompositedPixel(x, y, '#ffffff')
+              return [r, g, b]
+            }, onPaper),
+          ]
+        }
+      }
+      return result
+    }, modes)
+    for (const [mode, worst] of Object.entries(off)) {
+      expect(Math.max(...worst), `${mode}: ${worst}`).toBeLessThanOrEqual(4)
+    }
+
+    const merged = await page.evaluate(() => {
+      const hooks = (window as any).__mentisTest
+      const layers = hooks.canvasEngine.layerManager
+      const above = layers.getActiveLayer()
+      layers.setLayerBlendMode(above.id, 'difference')
+      layers.setLayerOpacity(above.id, 0.6)
+      const target = layers.mergeLayerDown(above.id)
+      const ctx = layers.extractLayerCanvas(target).getContext('2d')
+      const expected = hooks.expected('difference', 0.6)
+      return hooks.worst(
+        (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data],
+        (x: number, y: number) => [...expected.getImageData(x, y, 1, 1).data],
+      )
+    })
+    expect(merged).toBeLessThanOrEqual(4)
+  })
+
+  test('5.10.2 The screen shows the blend', async ({ vaultPage: page }) => {
+    for (const mode of ['normal', 'multiply', 'overlay', 'luminosity', 'normal']) {
+      await page.evaluate((mode) => {
+        const layers = (window as any).__mentisTest.canvasEngine.layerManager
+        layers.setLayerBlendMode(layers.getActiveLayer().id, mode)
+      }, mode)
+      await page.waitForTimeout(200)
+      const shot = (await canvasLocator(page).screenshot()).toString('base64')
+      const worst = await page.evaluate(
+        async ({ shot, mode }) => {
+          const hooks = (window as any).__mentisTest
+          const image = new Image()
+          image.src = `data:image/png;base64,${shot}`
+          await image.decode()
+          const canvas = document.createElement('canvas')
+          canvas.width = image.width
+          canvas.height = image.height
+          const ctx = canvas.getContext('2d')!
+          ctx.drawImage(image, 0, 0)
+          const { x: left, y: top, scale } = hooks.canvasEngine.viewport
+          const expected = hooks.expected(mode, 1, '#ffffff')
+          return hooks.worst(
+            (x: number, y: number) => [
+              ...ctx.getImageData(left + x * scale.x, top + y * scale.y, 1, 1).data,
+            ],
+            (x: number, y: number) => [...expected.getImageData(x, y, 1, 1).data],
+          )
+        },
+        { shot, mode },
+      )
+      expect(worst, mode).toBeLessThanOrEqual(4)
+    }
+  })
+})
