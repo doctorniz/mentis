@@ -221,4 +221,41 @@ test.describe('7 — Tasks', () => {
       await expect(row(page, 'Standup')).toBeVisible()
     })
   })
+
+  // ─── 7.5 While the vault is still being listed ─────────────────────────────
+
+  test('7.5.1 A task added while the app is still listing the vault stays', async ({
+    vaultPage: page,
+  }) => {
+    // Hold the listing at the Tutorials folder: the vault's own folder, without
+    // a Tasks folder in it, is listed by then.
+    await page.addInitScript(() => {
+      const w = window as unknown as { letListingGo: () => void; reconciled: boolean }
+      const held = new Promise<void>((resolve) => (w.letListingGo = resolve))
+      window.addEventListener('ink:search-index-reconciled', () => (w.reconciled = true))
+      const proto = FileSystemDirectoryHandle.prototype as unknown as {
+        entries: (this: FileSystemDirectoryHandle) => AsyncIterableIterator<unknown>
+      }
+      const entries = proto.entries
+      proto.entries = async function* (this: FileSystemDirectoryHandle) {
+        if (this.name === 'Tutorials') await held
+        yield* entries.call(this)
+      }
+    })
+    await page.reload()
+    await expect(page.getByRole('navigation', { name: 'Main views' })).toBeVisible({
+      timeout: 30_000,
+    })
+    await waitForView(page, 'tasks')
+    await addTask(page, 'Water the ferns', 'Water the ferns')
+    const reconciled = () =>
+      page.evaluate(() => (window as unknown as { reconciled?: boolean }).reconciled ?? false)
+    expect(await reconciled()).toBe(false)
+
+    await page.evaluate(() => (window as unknown as { letListingGo: () => void }).letListingGo())
+    await expect.poll(reconciled).toBe(true)
+    // The list reads the index again a moment after it changes.
+    await page.waitForTimeout(500)
+    await expect(row(page, 'Water the ferns')).toBeVisible()
+  })
 })

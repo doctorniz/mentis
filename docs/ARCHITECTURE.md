@@ -213,7 +213,8 @@ keeps the name, so nothing is rewritten.
   Drawing every page at once ran an iPad out of memory.
 - **Launch:** the tree and search answer from the index at once; a background
   reconcile then lists the vault (metadata only) and re-extracts only new or
-  changed files. On the desktop a watcher (`watch.rs`) reports changes; on
+  changed files. A file saved, moved or deleted while it runs is left as that
+  change recorded it, not as the listing had it. On the desktop a watcher (`watch.rs`) reports changes; on
   Android the vault is reconciled whenever the app returns to the front.
 
 ---

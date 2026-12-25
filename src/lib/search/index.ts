@@ -2,6 +2,7 @@ import type { SearchFilters, SearchResult } from '@/types/search'
 import type { TaskItem } from '@/types/tasks'
 import { toIndexFilters } from './filters'
 import { callIndex, indexWorkerStarted } from '@/core/index/client'
+import { noteIndexEdits } from './index-edits'
 import type {
   FileHash,
   IndexDocument,
@@ -107,6 +108,7 @@ export function getIndexLinks(): Promise<LinkRow[]> {
 
 export function upsertSearchDocuments(docs: IndexDocument[]): Promise<void> {
   if (!activeVaultId || docs.length === 0) return Promise.resolve()
+  noteIndexEdits(docs.map((d) => d.path))
   return callIndex('upsert', { vaultId: activeVaultId, docs })
 }
 
@@ -116,6 +118,7 @@ export function upsertSearchDocument(doc: IndexDocument): Promise<void> {
 
 export function removeSearchDocuments(paths: string[]): Promise<void> {
   if (!activeVaultId || paths.length === 0) return Promise.resolve()
+  noteIndexEdits(paths)
   return callIndex('remove', { vaultId: activeVaultId, paths })
 }
 
