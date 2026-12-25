@@ -18,6 +18,7 @@ import { useCanvasStore } from '@/stores/canvas'
 import { toast } from '@/stores/toast'
 import type { CanvasEngine } from '@/lib/canvas/engine'
 import { COLOR_SWATCHES, BLEND_MODES } from '@/lib/canvas/constants'
+import { commitSelectionMove } from './selection-ops'
 import { DEFAULT_PRESSURE, DEFAULT_TAPER } from '@/lib/canvas/brush-shaping'
 import { cn } from '@/utils/cn'
 
@@ -92,9 +93,21 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
     useCanvasStore.getState().setActiveLayerId(engine.layerManager.activeLayerId)
   }
 
-  function handleAddLayer() {
+  /**
+   * The engine, with any selection still floating from an arrow-key nudge
+   * put down first. A float lands in whichever layer is active when it
+   * commits, so changing layers under it would drop it in the wrong one.
+   */
+  function settledEngine(): CanvasEngine | null {
     const engine = engineRef.current
-    if (!engine?.initialized) return
+    if (!engine?.initialized) return null
+    if (engine.selectionTool.isMoving) commitSelectionMove(engine)
+    return engine
+  }
+
+  function handleAddLayer() {
+    const engine = settledEngine()
+    if (!engine) return
     engine.layerManager.addLayer()
     syncLayersToStore()
     useCanvasStore.getState().markDirty()
@@ -111,13 +124,16 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
    * rather than deleting something we can't bring back. That surfaces
    * via the toast; the user can retry.
    *
+   * It waits for `undoPushChain` first, as the other undoable layer actions
+   * do, so its entry lands after a stroke or move still being encoded.
+   *
    * The capture is async (extract.base64 is async) but `removeLayer`
    * is synchronous, so we sequence them in an IIFE and only update the
    * store / mark dirty once the whole thing has succeeded.
    */
   function handleRemoveLayer(id: string) {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
 
     // Guard against deleting the last layer — the engine already no-ops
     // in this case, but returning early here avoids the async snapshot
@@ -126,6 +142,7 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
 
     void (async () => {
       try {
+        await engine.undoPushChain
         const index = engine.layerManager.getAllLayers().findIndex((l) => l.id === id)
         if (index === -1) return
 
@@ -161,8 +178,8 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
   }
 
   function handleDuplicateLayer(id: string) {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
     engine.layerManager.duplicateLayer(id)
     syncLayersToStore()
     useCanvasStore.getState().markDirty()
@@ -216,13 +233,14 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
   }
 
   function handleMergeDown() {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
     const id = engine.layerManager.activeLayerId
     if (!id) return
 
     void (async () => {
       try {
+        await engine.undoPushChain
         if (await mergeDown(engine, id)) afterLayerOp(engine)
       } catch (err) {
         console.error('Merge down failed:', err)
@@ -233,11 +251,12 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
 
   /** Flatten = merge the top layer down until one remains (N undo steps). */
   function handleFlatten() {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
 
     void (async () => {
       try {
+        await engine.undoPushChain
         let merged = false
         while (engine.layerManager.getAllLayers().length > 1) {
           const layers = engine.layerManager.getAllLayers()
@@ -254,13 +273,14 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
   }
 
   function handleClearLayer() {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
     const id = engine.layerManager.activeLayerId
     if (!id) return
 
     void (async () => {
       try {
+        await engine.undoPushChain
         // Full-layer snapshot BEFORE clearing (sync readback inside)
         const canvas = engine.layerManager.extractLayerCanvas(id)
         if (!canvas) {
@@ -290,15 +310,15 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
   }
 
   function handleSelectLayer(id: string) {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
     engine.layerManager.setActiveLayer(id)
     setActiveLayerId(id)
   }
 
   function handleToggleVisibility(id: string) {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
     const layer = engine.layerManager.getLayer(id)
     if (!layer) return
     engine.layerManager.setLayerVisibility(id, !layer.visible)
@@ -307,8 +327,8 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
   }
 
   function handleToggleLock(id: string) {
-    const engine = engineRef.current
-    if (!engine?.initialized) return
+    const engine = settledEngine()
+    if (!engine) return
     const layer = engine.layerManager.getLayer(id)
     if (!layer) return
     engine.layerManager.setLayerLocked(id, !layer.locked)
@@ -400,12 +420,12 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
 
   function handleLayerDrop(e: React.DragEvent, targetId: string) {
     e.preventDefault()
-    const engine = engineRef.current
+    const engine = settledEngine()
     const draggedId = draggedLayerId
     setDropIndicator(null)
     setDraggedLayerId(null)
 
-    if (!engine?.initialized || !draggedId || draggedId === targetId) return
+    if (!engine || !draggedId || draggedId === targetId) return
 
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const midpoint = rect.top + rect.height / 2
@@ -426,17 +446,20 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
     if (arraysEqual(before, after)) return
 
     engine.layerManager.reorderLayers(after)
-    engine.undoManager.push({
-      kind: 'reorder-layers',
-      description: 'Reorder layers',
-      before,
-      after,
-    })
     engine.render()
     syncLayersToStore()
     const store = useCanvasStore.getState()
     store.markDirty()
-    store.setUndoState(engine.undoManager.canUndo, engine.undoManager.canRedo)
+    // Queued, so it lands after a stroke or move whose snapshot is still encoding.
+    engine.undoPushChain = engine.undoPushChain.then(() => {
+      engine.undoManager.push({
+        kind: 'reorder-layers',
+        description: 'Reorder layers',
+        before,
+        after,
+      })
+      store.setUndoState(engine.undoManager.canUndo, engine.undoManager.canRedo)
+    })
   }
 
   function handleLayerDragEnd() {
