@@ -1,8 +1,8 @@
 import type { FileSystemAdapter } from '@/lib/fs/types'
 import type { RemoteSyncProvider, RemoteFileEntry, SyncManifestEntry, SyncStatus } from './types'
 import { SyncState } from './sync-state'
-import { detectLocalChanges, hashBytes, type HashCache } from './change-detector'
-import { buildSyncExcludeMatcher } from './excludes'
+import { detectLocalChanges, hashBytes, walkDir, type HashCache } from './change-detector'
+import { buildSyncExcludeMatcher, isSyncExcluded } from './excludes'
 import { foldersOf, localNames, sameName } from './local-names'
 import {
   conflictCopyPath,
@@ -19,7 +19,10 @@ import {
   canvasRefs,
   drawingAssetOf,
   isCanvasPath,
+  isDamagedCanvas,
   isDrawingPath,
+  layerPaths,
+  type CanvasRefs,
 } from './canvas-conflict'
 import { uniqueVaultPath } from '@/lib/fs/unique-path'
 import { fileTypes } from '@/core/registries'
@@ -377,7 +380,20 @@ export class SyncManager {
       for (const path of pullBack) await this.pullFile(path, remoteMap.get(path)!)
 
       // Deleted here: trash the remote copy, or (kept) download it again.
+      const changedThere = new Set<string>()
+      for (const [path, remote] of remoteMap) {
+        const asset = drawingAssetOf(path)
+        if (asset && manifestMap.get(path)?.remoteHash !== remote.hash) changedThere.add(asset)
+      }
+      const back = keep
+        ? new Set<string>()
+        : await this.bringBackDrawings(
+            trashRemote,
+            changedThere,
+            async (path) => remoteMap.get(path) ?? null,
+          )
       for (const path of trashRemote) {
+        if (back.has(path)) continue
         if (keep) {
           await this.pullFile(path, remoteMap.get(path)!)
         } else {
@@ -387,8 +403,12 @@ export class SyncManager {
       }
 
       // Deleted remotely: trash the local file, or (kept) upload it again.
+      const drawnHere = new Set([...locallyChanged].map(drawingAssetOf))
+      const stays = keep
+        ? () => true
+        : await this.drawingsStaying(trashLocal, async ({ assetId }) => drawnHere.has(assetId))
       for (const path of trashLocal) {
-        if (keep) {
+        if (stays(path)) {
           await this.pushFileInternal(path, null)
         } else {
           await moveToLocalTrash(this.fs, path)
@@ -739,8 +759,18 @@ export class SyncManager {
       }
     }
 
+    if (this.pulledDrawings.size > 0) await this.bringBackPulled()
+
+    const stays = keep
+      ? () => true
+      : await this.drawingsStaying(toTrash, async (refs) => {
+          const layers = await this.layersDrawnHere(refs)
+          // The rest of a drawing that stays is sent below.
+          for (const path of layers) if (!deletes.has(path)) await this.pushFileInternal(path)
+          return layers.length > 0
+        })
     for (const [path, action] of deletes) {
-      if (action === 'push-local' || (action === 'delete-local' && keep)) {
+      if (action === 'push-local' || (action === 'delete-local' && stays(path))) {
         // Local edit wins over remote delete (full sync's re-upload rule),
         // or the user chose to keep the files.
         await this.pushFileInternal(path, null)
@@ -918,6 +948,135 @@ export class SyncManager {
       }
       for (const fn of this.conflictListeners) fn({ path: canvasPath, winner, copyPath })
     }
+  }
+
+  // --------------- Deleted drawings ---------------
+  //
+  // A drawing is several files (canvas-conflict.ts), so whether to delete them is one
+  // decision: an edit to any of them keeps them all, and a layer goes only with the last
+  // drawing that shows it. A renamed drawing keeps its layers, so its old name can go.
+
+  /**
+   * Every drawing here, by path, with the layers it is shown from, and the damaged ones.
+   * Folders kept out of sync count too: the layers of a drawing there still sync.
+   */
+  private async drawingsHere(): Promise<{ drawings: Map<string, CanvasRefs>; damaged: string[] }> {
+    const drawings = new Map<string, CanvasRefs>()
+    const damaged: string[] = []
+    for (const { path } of await walkDir(this.fs, '', isSyncExcluded)) {
+      if (!isCanvasPath(path)) continue
+      const bytes = await this.fs.readFile(path)
+      const refs = canvasRefs(bytes)
+      if (refs) drawings.set(path, refs)
+      else if (isDamagedCanvas(bytes)) damaged.push(path)
+    }
+    return { drawings, damaged }
+  }
+
+  /** The layers of a drawing that changed here since they were last synced. */
+  private async layersDrawnHere(refs: CanvasRefs): Promise<string[]> {
+    const layers: string[] = []
+    for (const path of layerPaths(refs)) {
+      const hash = await this.currentLocalHash(path)
+      if (hash !== null && hash !== (await this.state.getEntry(path))?.localHash) layers.push(path)
+    }
+    return layers
+  }
+
+  /**
+   * Which of the files deleted on Dropbox stay here: a drawing `edited` here or with unsaved
+   * strokes, and the layers of any drawing that stays. Asked before each file goes, since
+   * strokes can be drawn meanwhile and saving them writes the whole drawing again.
+   */
+  private async drawingsStaying(
+    deletedThere: string[],
+    edited: (refs: CanvasRefs) => Promise<boolean>,
+  ): Promise<(path: string) => boolean> {
+    if (!deletedThere.some(isDrawingPath)) return () => false
+    const going = new Map<string, CanvasRefs>()
+    const staying = new Map<string, CanvasRefs>()
+    const deleted = new Set(deletedThere)
+    const { drawings, damaged } = await this.drawingsHere()
+    // Any layer could be one that a damaged drawing shows.
+    const keepLayers = damaged.some((path) => !deleted.has(path))
+    for (const [path, refs] of drawings) {
+      ;(deleted.has(path) ? going : staying).set(path, refs)
+    }
+    const assets = new Set([...staying.values()].map((refs) => refs.assetId))
+    for (const [path, refs] of going) {
+      if (assets.has(refs.assetId) || !(await edited(refs))) continue
+      staying.set(path, refs)
+      going.delete(path)
+    }
+    const kept = new Set([...staying].flatMap(([path, refs]) => [path, ...layerPaths(refs)]))
+    return (path) =>
+      kept.has(path) ||
+      (keepLayers && drawingAssetOf(path) !== null) ||
+      [...going].some(
+        ([canvas, refs]) =>
+          (path === canvas || layerPaths(refs).includes(path)) && this.hasUnsavedEdits(canvas),
+      )
+  }
+
+  /**
+   * Bring back the drawings deleted here that were edited on Dropbox (`changedThere`, by asset
+   * id), and any layer missing from a drawing here. `there` finds a file on Dropbox. Resolves
+   * to the files brought back.
+   */
+  private async bringBackDrawings(
+    deletedHere: string[],
+    changedThere: Set<string>,
+    there: (path: string) => Promise<RemoteFileEntry | null>,
+  ): Promise<Set<string>> {
+    const back = new Set<string>()
+    if (!deletedHere.some(isDrawingPath)) return back
+    const bringBack = async (path: string) => {
+      const remote = await there(path)
+      if (!remote) return
+      await this.pullFile(path, remote)
+      back.add(path)
+    }
+    const { drawings: here } = await this.drawingsHere()
+    const assets = new Set([...here.values()].map((refs) => refs.assetId))
+    const gone = [...changedThere].some((asset) => !assets.has(asset))
+    for (const path of gone ? deletedHere.filter(isCanvasPath) : []) {
+      if (!(await there(path))) continue
+      const refs = canvasRefs(await this.provider.download(path))
+      if (!refs || !changedThere.has(refs.assetId) || assets.has(refs.assetId)) continue
+      await bringBack(path)
+      here.set(path, refs)
+    }
+    const deleted = new Set(deletedHere)
+    for (const layer of new Set([...here.values()].flatMap(layerPaths))) {
+      if (deleted.has(layer)) await bringBack(layer)
+    }
+    return back
+  }
+
+  /** After a pull brought in drawing files: the rest of their drawings, where deleted here. */
+  private async bringBackPulled(): Promise<void> {
+    const changedThere = new Set<string>()
+    const pulled = new Set<string>()
+    for (const path of this.pulledDrawings.keys()) {
+      const asset = drawingAssetOf(path)
+      if (asset) changedThere.add(asset)
+      else if (await this.fs.exists(path)) {
+        const refs = canvasRefs(await this.fs.readFile(path))
+        if (refs) pulled.add(refs.assetId)
+      }
+    }
+    const deletedHere: string[] = []
+    for (const { path } of await this.state.getAllEntries()) {
+      if (this.isExcluded(path)) continue
+      const asset = drawingAssetOf(path)
+      // Only the drawings pulled: looking for every layer file is slow on a phone.
+      if (asset ? !changedThere.has(asset) && !pulled.has(asset) : !isCanvasPath(path)) continue
+      if (!(await this.fs.exists(path))) deletedHere.push(path)
+    }
+    await this.bringBackDrawings(deletedHere, changedThere, async (path) => {
+      const remote = await this.provider.stat(path)
+      return remote && { ...remote, path }
+    })
   }
 
   /** Create the local parent folders of `path`. */

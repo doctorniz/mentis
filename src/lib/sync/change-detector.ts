@@ -27,7 +27,7 @@ export async function hashBytes(data: Uint8Array): Promise<string> {
 }
 
 /** Every non-excluded file with the size and mtime `readdir` reports — no reads. */
-async function walkDir(
+export async function walkDir(
   fs: FileSystemAdapter,
   dir: string,
   isExcluded: (path: string) => boolean,
