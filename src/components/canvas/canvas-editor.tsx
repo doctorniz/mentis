@@ -10,7 +10,9 @@ import { pendingCanvasSaves } from '@/lib/canvas/pending-saves'
 import { hasSelectionClipboard, computePasteRect } from '@/lib/canvas/selection'
 import { captureSelectionMoveStart, commitSelectionMove } from '@/components/canvas/selection-ops'
 import { readCanvasFile, writeCanvasFile } from '@/lib/canvas/canvas-file-io'
+import { exportCanvas, type CanvasExportFormat } from '@/lib/canvas/export-canvas'
 import { toast } from '@/stores/toast'
+import { CanvasExportMenu } from '@/components/canvas/canvas-export-menu'
 import { CanvasViewport } from '@/components/canvas/canvas-viewport'
 import { CanvasToolStrip } from '@/components/canvas/canvas-tool-strip'
 import { CanvasPropertiesPanel } from '@/components/canvas/canvas-properties-panel'
@@ -356,6 +358,20 @@ export function CanvasEditor({ tabId, path, onRename, onPersisted }: CanvasEdito
     }
   }, [vaultFs, tabId, onPersisted])
 
+  async function handleExport(format: CanvasExportFormat) {
+    const engine = engineRef.current
+    if (!engine?.initialized) return
+    // A selection being moved leaves a hole in its layer until it lands.
+    if (engine.selectionTool.isMoving) commitSelectionMove(engine)
+    try {
+      const saved = await exportCanvas(engine, vaultFs, pathRef.current, format)
+      if (saved) toast.success(`Created ${saved.split('/').pop()}`)
+    } catch (err) {
+      console.error('Canvas export failed:', err)
+      toast.error('Failed to export canvas')
+    }
+  }
+
   const isDirty = useCanvasStore((s) => s.hasUnsavedChanges)
 
   useAutoSave({
@@ -584,6 +600,7 @@ export function CanvasEditor({ tabId, path, onRename, onPersisted }: CanvasEdito
           onRename={(oldPath, newStem) => onRename?.(tabId, oldPath, newStem, '.canvas')}
         />
         <span className="text-fg-muted font-mono text-xs">.canvas</span>
+        {!loading && <CanvasExportMenu onExport={handleExport} />}
       </div>
 
       <div ref={layoutRef} className="relative flex min-h-0 flex-1">

@@ -88,3 +88,4 @@ export const mergePages: PdfOps['mergePages'] = (...a) => call('mergePages', ...
 export const extractPages: PdfOps['extractPages'] = (...a) => call('extractPages', ...a)
 export const getFormFields: PdfOps['getFormFields'] = (...a) => call('getFormFields', ...a)
 export const fillFormFields: PdfOps['fillFormFields'] = (...a) => call('fillFormFields', ...a)
+export const imageToPdf: PdfOps['imageToPdf'] = (...a) => call('imageToPdf', ...a)

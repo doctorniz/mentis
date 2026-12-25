@@ -6,17 +6,20 @@ export function downloadTextFile(
   text: string,
   mimeType = 'text/plain;charset=utf-8',
 ) {
-  const safeName = sanitizeDownloadFilename(filename)
-  const blob = new Blob([text], { type: mimeType })
+  downloadBlob(filename, new Blob([text], { type: mimeType }))
+}
+
+export function downloadBlob(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = safeName
+  a.download = sanitizeDownloadFilename(filename)
   a.rel = 'noopener'
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
+  // Not at once: Safari may still be reading a large file.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
 export function sanitizeDownloadFilename(name: string): string {

@@ -17,6 +17,7 @@ import {
   extractPages,
   getFormFields,
   fillFormFields,
+  imageToPdf,
 } from './page-operations'
 import type { PdfOpMessage, PdfOpResponse, PdfOps } from './pdf-ops-protocol'
 
@@ -31,6 +32,7 @@ const OPS: PdfOps = {
   extractPages,
   getFormFields,
   fillFormFields,
+  imageToPdf,
 }
 
 const scope = self as unknown as DedicatedWorkerGlobalScope
