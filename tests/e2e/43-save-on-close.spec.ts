@@ -85,3 +85,56 @@ for (const [i, { kind, path, text, edit }] of KINDS.entries()) {
     })
   })
 }
+
+test.describe('43 — Leaving during an autosave', () => {
+  for (const [i, { path, text, editor }] of [
+    { path: 'tool.py', text: 'x = 1\n', editor: '.cm-content' },
+    { path: 'Plain.md', text: 'Start\n', editor: '.ProseMirror' },
+  ].entries()) {
+    test(`43.4${'ab'[i]} What was typed last is kept: ${path}`, async ({ vaultPage: page }) => {
+      await writeVaultFile(page, path, text)
+      await writeVaultFile(page, 'Other.md', 'Other.\n')
+      await page.reload()
+      await expect(tree(page)).toBeVisible()
+      await openVaultFile(page, 'Other.md')
+      const stem = path.split('.')[0]
+      await tree(page)
+        .getByRole('button', { name: new RegExp(`^${stem}`) })
+        .first()
+        .click()
+      await expect(page.locator(editor)).toContainText(text.trim())
+      // The first save of this file takes a while to finish.
+      await page.evaluate((name) => {
+        const w = window as unknown as { slowSave?: 'started' | 'done' }
+        const open = FileSystemFileHandle.prototype.createWritable
+        FileSystemFileHandle.prototype.createWritable = async function (...args) {
+          const writable = await open.apply(this, args)
+          if (this.name !== name || w.slowSave) return writable
+          w.slowSave = 'started'
+          const close = writable.close.bind(writable)
+          writable.close = async () => {
+            await new Promise((r) => setTimeout(r, 1500))
+            await close()
+            w.slowSave = 'done'
+          }
+          return writable
+        }
+      }, path)
+      const slowSave = () => page.evaluate(() => (window as { slowSave?: string }).slowSave)
+
+      await page.locator(editor).click()
+      await page.keyboard.press('Control+End')
+      await page.keyboard.type('First')
+      await expect.poll(slowSave, { timeout: 6000, intervals: [50] }).toBe('started')
+      await page.keyboard.type('Last')
+      const tab = page.getByRole('tab').filter({ hasText: stem })
+      await tab.getByRole('button').click()
+      await expect(tab).toHaveCount(0)
+      expect(await slowSave()).toBe('started')
+
+      await expect.poll(slowSave).toBe('done')
+      await page.waitForTimeout(500)
+      expect(await readVaultFile(page, path)).toContain('FirstLast')
+    })
+  }
+})

@@ -143,6 +143,10 @@ FsapiAdapter ┼─→ ScopedAdapter (vault root) ─→ vaultFs ─→ features
 TauriAdapter ┘   (the shell's vault_* commands: a folder path, or a content:// tree on Android)
 ```
 
+The open vault's `vaultFs` is wrapped once more (`src/lib/fs/track.ts`): writes
+to one file land in the order they were made, and stars follow renames and
+deletes.
+
 The Rust `vault_*` commands resolve every path inside a root the user chose
 (no `..`, no symlinks out). On Android a root is a picked SAF tree; reads and
 writes hand Rust a file descriptor (§9).
