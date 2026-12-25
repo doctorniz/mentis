@@ -14,6 +14,7 @@ import {
   FILL_TOLERANCE,
 } from '@/lib/canvas/constants'
 import { floodFill } from '@/lib/canvas/flood-fill'
+import { unpremultiply } from '@/lib/canvas/unpremultiply'
 
 /* ------------------------------------------------------------------ */
 /*  Runtime layer: GPU resources for one layer                         */
@@ -647,14 +648,9 @@ export class LayerManager {
     if (px < 0 || px >= this._canvasWidth) return false
     if (py < 0 || py >= this._canvasHeight) return false
 
-    // extract.canvas returns an ICanvas (HTMLCanvas-compatible). We
-    // guard against environments where getContext('2d') is null
-    // (shouldn't happen in the real app, but keeps the function total).
     let extracted: HTMLCanvasElement
     try {
-      extracted = this.app.renderer.extract.canvas({
-        target: layer.renderTexture,
-      }) as HTMLCanvasElement
+      extracted = this.readTexture(layer.renderTexture)
     } catch {
       return false
     }
@@ -777,14 +773,32 @@ export class LayerManager {
 
   /* ---- Pixel extraction ---- */
 
+  /**
+   * Read a texture back into a canvas. Every read-back goes through here, not
+   * Pixi's `extract.canvas` or `extract.base64`: those leave the colours
+   * multiplied by their alpha, so see-through ink came back darker each time.
+   */
+  private readTexture(target: RenderTexture): HTMLCanvasElement {
+    const { pixels, width, height } = this.app.renderer.extract.pixels({ target })
+    unpremultiply(pixels)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('No 2D context')
+    const image = ctx.createImageData(width, height)
+    image.data.set(pixels)
+    ctx.putImageData(image, 0, 0)
+    return canvas
+  }
+
   async extractLayerBase64(id: string): Promise<string | null> {
     const layer = this.getLayer(id)
     if (!layer) return null
     try {
-      const base64 = await this.app.renderer.extract.base64({
-        target: layer.renderTexture,
-        format: 'png',
-      })
+      const blob = await this.extractLayerBlob(id)
+      if (!blob) return layer.lastSavedBase64
+      const base64 = await blobToDataUrl(blob)
       layer.lastSavedBase64 = base64
       return base64
     } catch {
@@ -818,8 +832,7 @@ export class LayerManager {
    * Used by the stroke undo path — see `LayerSnapshot` for the rationale
    * for preferring Blobs over base64 strings for undo storage.
    *
-   * Pipeline: `extract.canvas` returns an ICanvas (HTMLCanvasElement in
-   * the real renderer), which we encode via `canvas.toBlob('image/png')`.
+   * Pipeline: the read-back canvas is encoded via `canvas.toBlob('image/png')`.
    * `toBlob` is async and may return `null` if the browser can't encode
    * (e.g. the canvas is tainted, or running out of memory) — we translate
    * that into a resolved `null` so callers can decide whether to skip the
@@ -834,9 +847,8 @@ export class LayerManager {
   /**
    * Synchronously read a layer's pixels back into an offscreen canvas.
    *
-   * The GPU readback (`extract.canvas`) completes before this returns,
-   * so the caller can start mutating the layer immediately afterwards —
-   * critical for pre-stroke undo snapshots, where eraser stamps begin
+   * The GPU readback completes before this returns, so the caller can
+   * start mutating the layer immediately afterwards — critical for pre-stroke undo snapshots, where eraser stamps begin
    * subtracting from the layer on pointerdown.
    *
    * Pass `region` to read back only a rect of the layer (dirty-region
@@ -848,14 +860,11 @@ export class LayerManager {
     if (!layer) return null
     try {
       if (!region) {
-        return this.app.renderer.extract.canvas({
-          target: layer.renderTexture,
-        }) as HTMLCanvasElement
+        return this.readTexture(layer.renderTexture)
       }
-      // extract.canvas SILENTLY IGNORES `frame` when the target is a
-      // Texture (Pixi v8 goes straight to generateCanvas(texture)), so a
-      // frame-based extract returns the full layer with content at
-      // absolute coords — every region consumer would then restore
+      // Pixi's extract SILENTLY IGNORES `frame` when the target is a
+      // Texture, so a frame-based extract returns the full layer with
+      // content at absolute coords — every region consumer would then restore
       // shifted by +region origin. Crop on the GPU instead: render the
       // layer into a region-sized temp RT offset back to the origin,
       // and read that back.
@@ -864,7 +873,7 @@ export class LayerManager {
       sprite.position.set(-region.x, -region.y)
       try {
         this.app.renderer.render({ container: sprite, target: temp, clear: true })
-        return this.app.renderer.extract.canvas({ target: temp }) as HTMLCanvasElement
+        return this.readTexture(temp)
       } finally {
         sprite.destroy()
         temp.destroy(true)
@@ -919,7 +928,7 @@ export class LayerManager {
     }
     try {
       this.app.renderer.render({ container, target, clear: true })
-      return this.app.renderer.extract.canvas({ target }) as HTMLCanvasElement
+      return this.readTexture(target)
     } finally {
       container.destroy({ children: true })
       target.destroy(true)
@@ -1220,6 +1229,15 @@ function extractLayerSuffix(name: string): number | null {
   if (!m) return null
   const n = parseInt(m[1], 10)
   return Number.isFinite(n) && n > 0 ? n : null
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
 }
 
 /**
