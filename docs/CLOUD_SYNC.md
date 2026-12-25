@@ -131,6 +131,14 @@ edit saved here stays, and the other device's goes to a conflict copy
 (`SyncManager.refused`, `tests/sync-newer-edit.test.ts`). A drawing is settled
 as below.
 
+## Sending a drawing
+
+An open drawing is saved every few seconds, so it is sent once its saves have
+paused for 5 seconds, or at once when the app is hidden. Dropbox is checked
+first, then only the files that changed go up: the layers, then the `.canvas`
+that shows them. One that could not be sent is tried again at the next check
+(`SyncManager.sendDrawings`, `tests/sync-drawing-saves.test.ts`).
+
 ## Conflicting drawings
 
 A drawing is its `.canvas` file plus one PNG per layer under

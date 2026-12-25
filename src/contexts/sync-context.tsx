@@ -79,7 +79,7 @@ export function SyncProvider({
   useEffect(() => {
     setCanManualSync(false)
     if (syncConfig?.provider !== 'dropbox') {
-      managerRef.current?.stopPolling()
+      managerRef.current?.stop()
       managerRef.current = null
       setStatus('idle')
       setStatusMessage(null)
@@ -172,7 +172,7 @@ export function SyncProvider({
         q?.answer(false)
         return null
       })
-      managerRef.current?.stopPolling()
+      managerRef.current?.stop()
       managerRef.current = null
       setCanManualSync(false)
       prevStatusRef.current = 'idle'
@@ -188,11 +188,24 @@ export function SyncProvider({
     signInTick,
   ])
 
-  const pushFile = useCallback((path: string) => {
-    managerRef.current?.pushFile(path).catch(() => {
-      // fire-and-forget; status listener handles error display
-    })
+  // A phone may stop the app soon after it is left, so drawings do not wait then.
+  const sendDrawingsIfLeft = useCallback(() => {
+    if (document.visibilityState === 'hidden') managerRef.current?.sendDrawings().catch(() => {})
   }, [])
+  useEffect(() => {
+    document.addEventListener('visibilitychange', sendDrawingsIfLeft)
+    return () => document.removeEventListener('visibilitychange', sendDrawingsIfLeft)
+  }, [sendDrawingsIfLeft])
+
+  const pushFile = useCallback(
+    (path: string) => {
+      managerRef.current?.pushFile(path).catch(() => {
+        // fire-and-forget; status listener handles error display
+      })
+      sendDrawingsIfLeft()
+    },
+    [sendDrawingsIfLeft],
+  )
 
   const triggerFullSync = useCallback(() => {
     const mgr = managerRef.current
