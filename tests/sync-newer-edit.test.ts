@@ -332,13 +332,6 @@ describe('saves with nothing changed elsewhere', () => {
     expect(copies).toEqual([])
   })
 
-  it('one renamed only in case goes in place of the file Dropbox has', async () => {
-    const { cloud, save } = await device({ 'todo.md': 'base' })
-    const upload = vi.spyOn(cloud.provider, 'upload')
-    await save('Todo.md', 'mine')
-    expect(upload.mock.calls[0][2]).toBe('rev-1')
-  })
-
   it('a file synced before versions were kept is sent, unless it has changed there', async () => {
     const { cloud, copies, save } = await device({ 'a.md': 'base', 'b.md': 'base' })
     for (const entry of manifest.values()) delete entry.remoteRev

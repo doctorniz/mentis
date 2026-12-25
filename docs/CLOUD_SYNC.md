@@ -94,6 +94,16 @@ no record of — after Disconnect, or a second device using the same folder —
 is compared by content: the same, it is just recorded; different, this
 device's version stays and Dropbox's is kept as a conflict copy.
 
+## Names that differ only in case
+
+Dropbox has one file for `todo.md` and `Todo.md`, and keeps the name it was
+first given. Sync therefore matches files ignoring case and calls each one by
+its name here (`lib/sync/local-names.ts`): a file or folder renamed only in
+case goes on syncing under its new name, and the other devices and Dropbox keep
+theirs. Two files here whose names differ only in case cannot both be on
+Dropbox: the one saved last is, the other's text is kept in a conflict copy,
+and neither file is deleted here (`tests/sync-case-rename.test.ts`).
+
 ## A file that is open here
 
 A file Dropbox changed is shown in its open editor as soon as it is written
