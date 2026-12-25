@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { toast } from '@/stores/toast'
 import {
@@ -32,7 +32,6 @@ import { listFolder } from '@/lib/notes/tree-listing'
 import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
 import { createUntitledNote } from '@/lib/notes/new-note'
 import { showEditor } from '@/lib/notes/show-editor'
-import { collectFilePaths, moveOnDisk } from '@/lib/notes/folder-ops'
 import { calendarDir } from '@/lib/calendar/folder'
 import { chatDir } from '@/lib/chat/vault-chat-ui'
 import { DEFAULT_TASK_INBOX } from '@/lib/tasks/index'
@@ -40,7 +39,6 @@ import { THOUGHTS_DIR, type VaultConfig } from '@/types/vault'
 import type { ViewId } from '@/core/registries/views'
 import { useUiStore } from '@/stores/ui'
 import { useVaultStore } from '@/stores/vault'
-import { awaitPendingMarkdownSave } from '@/lib/notes/pending-saves'
 import { reindexFilePath, isIndexableTextPath } from '@/lib/search/build-vault-index'
 import { useFileTreeStore } from '@/stores/file-tree'
 import { updateLinksAfterRename } from '@/lib/links/rename'
@@ -55,6 +53,10 @@ const DND_TYPE = 'application/x-ink-tree-path'
 /** Row actions stay out of the way until hover, focus, or a selected file. */
 const ROW_ACTION =
   'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'
+
+/** Loaded by the action that needs it: imported here, it would add to what startup loads. */
+const fileActions = () => import('@/lib/notes/file-actions')
+const AttachmentsOption = lazy(() => import('@/components/notes/attachments-option'))
 
 /** Folders shown in the tree as a way to a page, not as a folder of files. */
 const FOLDER_VIEWS = {
@@ -139,6 +141,8 @@ export function NotesFileTree({
   const dragEnterCount = useRef(0)
   const [deletePath, setDeletePath] = useState<string | null>(null)
   const [deleteIsFolder, setDeleteIsFolder] = useState(false)
+  /** Files to delete with the note; null until it is known what there is. */
+  const [attachments, setAttachments] = useState<string[] | null>(null)
   const [folderEdit, setFolderEdit] = useState<FolderEdit | null>(null)
   const config = useRegistryConfig()
   const selectedPath = useFileTreeStore((s) => s.selectedPath)
@@ -262,13 +266,7 @@ export function NotesFileTree({
       return
     }
     try {
-      await vaultFs.rename(srcPath, newPath)
-      removeSearchDocument(srcPath)
-      if (isIndexableTextPath(newPath)) await reindexFilePath(vaultFs, newPath)
-      const { tabs, retargetTabPath } = useEditorStore.getState()
-      const tab = tabs.find((t) => t.path === srcPath)
-      if (tab) retargetTabPath(tab.id, newPath, fileTitleFromPath(newPath))
-      if (selectedPath === srcPath) setSelectedPath(newPath)
+      await (await fileActions()).moveVaultFile(vaultFs, srcPath, destFolder)
       void refresh()
       onNoteCreated?.()
       toast.success(`Moved to ${destFolder || 'root'}`)
@@ -320,31 +318,9 @@ export function NotesFileTree({
   async function handleDelete() {
     if (!deletePath) return
     try {
-      // Close affected tabs FIRST and wait for their unmount flush-saves.
-      // Removing the file before the flush lets the closing editor write
-      // the note back from memory — a deleted-but-resurrected file.
-      const { tabs, closeTab } = useEditorStore.getState()
-      const affected = tabs.filter(
-        (t) => t.path === deletePath || t.path.startsWith(deletePath + '/'),
-      )
-      for (const tab of affected) closeTab(tab.id)
-      if (affected.length > 0) {
-        // Let React commit the unmount so the flush promise is registered.
-        await new Promise((r) => setTimeout(r, 50))
-        await Promise.all(affected.map((t) => awaitPendingMarkdownSave(t.path)))
-      }
-
-      if (deleteIsFolder) {
-        const files = await collectFilePaths(vaultFs, deletePath)
-        for (const f of files) removeSearchDocument(f)
-        await vaultFs.removeDir(deletePath)
-        toast.success('Folder deleted')
-      } else {
-        await vaultFs.remove(deletePath)
-        removeSearchDocument(deletePath)
-        toast.success('Note deleted')
-      }
-      if (selectedPath?.startsWith(deletePath)) setSelectedPath(null)
+      const { deleteVaultPath } = await fileActions()
+      await deleteVaultPath(vaultFs, deletePath, deleteIsFolder, attachments ?? [])
+      toast.success(deleteIsFolder ? 'Folder deleted' : 'Note deleted')
       setDeletePath(null)
       void refresh()
       onNoteCreated?.()
@@ -396,26 +372,7 @@ export function NotesFileTree({
     if (vaultPathsPointToSameFile(newPath, currentPath)) return null
     if (await vaultFs.exists(newPath)) return 'A folder with that name already exists.'
     try {
-      const oldFiles = await collectFilePaths(vaultFs, currentPath)
-      await moveOnDisk(vaultFs, currentPath, newPath)
-
-      const { tabs, retargetTabPath } = useEditorStore.getState()
-      for (const tab of tabs) {
-        if (tab.path.startsWith(currentPath + '/')) {
-          const updated = newPath + tab.path.slice(currentPath.length)
-          retargetTabPath(
-            tab.id,
-            updated,
-            updated.replace(/\.md$/i, '').split('/').pop() ?? updated,
-          )
-        }
-      }
-      for (const f of oldFiles) removeSearchDocument(f)
-
-      const sel = useFileTreeStore.getState().selectedPath
-      if (sel?.startsWith(currentPath + '/') || sel === currentPath) {
-        setSelectedPath(sel === currentPath ? newPath : newPath + sel.slice(currentPath.length))
-      }
+      await (await fileActions()).moveVaultFolder(vaultFs, currentPath, newPath)
       onNoteCreated?.()
       void refresh()
       return null
@@ -491,6 +448,11 @@ export function NotesFileTree({
               Are you sure you want to delete <strong>{deletePath.split('/').pop()}</strong>
               {deleteIsFolder ? ' and all its contents' : ''}? This cannot be undone.
             </p>
+            {!deleteIsFolder && (
+              <Suspense fallback={null}>
+                <AttachmentsOption fs={vaultFs} paths={[deletePath]} onChange={setAttachments} />
+              </Suspense>
+            )}
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
@@ -501,7 +463,8 @@ export function NotesFileTree({
               </button>
               <button
                 type="button"
-                className="bg-danger text-accent-fg rounded-md px-3 py-1.5 text-sm font-medium hover:opacity-90"
+                className="bg-danger text-accent-fg rounded-md px-3 py-1.5 text-sm font-medium hover:opacity-90 disabled:opacity-50"
+                disabled={!deleteIsFolder && attachments === null}
                 onClick={() => void handleDelete()}
               >
                 Delete

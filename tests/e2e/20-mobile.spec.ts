@@ -210,6 +210,46 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await expect(sheet(page).getByRole('button', { name: /^(Calendar|Thoughts)/ })).toHaveCount(0)
   })
 
+  test('20.4c A photo note moves with its photo, and is deleted with it', async ({
+    vaultPage: page,
+  }) => {
+    await seed(page, { 'Recipes/Soup.md': '# Soup\n', 'Travel/Lisbon.md': '# Lisbon\n' })
+    await list(page, 'Notebooks')
+      .getByRole('button', { name: /^Recipes/ })
+      .tap()
+    await givePhoto(page, bar(page).getByRole('button', { name: 'Photo' }))
+    const note = list(page, 'Notes').getByRole('button', { name: /^Photo \d{4}/ })
+    await expect(note).toBeVisible({ timeout: 10_000 })
+    const options = page.getByRole('button', { name: /^Options for Photo/ })
+    const title = (await options.getAttribute('aria-label'))!.replace('Options for ', '')
+    const photo = /\]\((Attachments\/.+)\)/.exec(
+      await readVaultFile(page, `Recipes/${title}.md`),
+    )![1]!
+
+    await options.tap()
+    await sheet(page).getByRole('button', { name: 'Move', exact: true }).tap()
+    await sheet(page).getByRole('button', { name: 'Travel', exact: true }).tap()
+    await expect.poll(() => readVaultFile(page, `Travel/${title}.md`)).toContain(`](${photo})`)
+    expect(await readVaultFile(page, `Travel/${photo}`)).not.toBe('')
+    expect(await readVaultFile(page, photo)).toBe('')
+
+    await phoneHome(page)
+    await list(page, 'Notebooks')
+      .getByRole('button', { name: /^Travel/ })
+      .tap()
+    await note.tap()
+    await expect(page.locator('.tiptap img')).toHaveJSProperty('naturalWidth', 1)
+    await back(page)
+
+    await options.tap()
+    await sheet(page).getByRole('button', { name: 'Delete' }).tap()
+    await expect(sheet(page).getByLabel('Also delete its attachment')).toBeChecked()
+    await sheet(page).getByRole('button', { name: 'Delete' }).tap()
+    await expect(options).toHaveCount(0)
+    await expect.poll(() => readVaultFile(page, `Travel/${photo}`)).toBe('')
+    expect(await readVaultFile(page, `Travel/${title}.md`)).toBe('')
+  })
+
   test('20.5 Bookmark categories drawer works with touch', async ({ vaultPage: page }) => {
     await phoneGoTo(page, 'Bookmarks')
 

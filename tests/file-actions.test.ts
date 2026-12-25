@@ -20,6 +20,7 @@ const index = vi.hoisted(() => ({
   links: [] as (readonly (readonly [string, string])[])[],
 }))
 vi.mock('@/lib/search/index', () => ({
+  isSearchIndexOpen: () => true,
   removeSearchDocument: (p: string) => void index.removed.push(p),
   removeSearchDocuments: async (ps: string[]) => void index.removed.push(...ps),
 }))
@@ -161,6 +162,18 @@ describe('renaming and moving a file', () => {
     expect(ids()).toEqual({ 'Cooking/Baking/Scan.pdf': { id: 'c1' } })
   })
 
+  it('takes its attachments, and the tab one is open in', async () => {
+    files.set('Recipes/Soup.md', '![](Recipes/Attachments/a.png)')
+    files.set('Recipes/Attachments/a.png', 'a')
+    openTab('Recipes/Soup.md')
+    openTab('Recipes/Attachments/a.png')
+    await moveVaultFile(fs, 'Recipes/Soup.md', 'Travel')
+    expect(files.get('Travel/Soup.md')).toBe('![](Attachments/a.png)')
+    expect(files.get('Travel/Attachments/a.png')).toBe('a')
+    expect(files.has('Recipes/Attachments/a.png')).toBe(false)
+    expect(tabPaths()).toEqual(['Travel/Soup.md', 'Travel/Attachments/a.png'])
+  })
+
   it('waits for an open editor to save first', async () => {
     openTab('Recipes/Soup.md', true)
     const moved = moveVaultFile(fs, 'Recipes/Soup.md', 'Travel')
@@ -175,6 +188,21 @@ describe('renaming and moving a file', () => {
 })
 
 describe('deleting', () => {
+  it('takes the attachments it is given, and closes their tabs', async () => {
+    files.set('Attachments/a.png', 'a')
+    openTab('Attachments/a.png')
+    await deleteVaultPath(fs, 'Recipes/Soup.md', false, [
+      'Attachments/a.png',
+      'Attachments/gone.png',
+    ])
+    expect([...files.keys()]).toEqual([
+      'Recipes/Baking/Bread.md',
+      'Recipes/Scan.pdf',
+      'Travel/Lisbon.md',
+    ])
+    expect(tabPaths()).toEqual([])
+  })
+
   it('waits for the last save of a closing editor, so the file stays gone', async () => {
     openTab('Recipes/Soup.md')
     let saved = () => {}

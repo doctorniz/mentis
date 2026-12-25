@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { FilePlus2, FolderInput, FolderPlus, PenLine, Star, StarOff, Trash2 } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { views } from '@/core/registries'
@@ -22,33 +22,47 @@ import { MoveSheet } from './move-sheet'
 import { NameSheet } from './name-sheet'
 import { Sheet, SheetRow } from './sheet'
 
+const AttachmentsOption = lazy(() => import('@/components/notes/attachments-option'))
+
 type Step = 'menu' | 'rename' | 'move' | 'section' | 'delete'
 
 function DeleteDialog({
+  path,
   name,
   isFolder,
   onConfirm,
   onClose,
 }: {
+  path: string
   name: string
   isFolder: boolean
-  onConfirm: () => Promise<void>
+  onConfirm: (attachments: string[]) => Promise<void>
   onClose: () => void
 }) {
+  const { vaultFs } = useVaultSession()
+  /** Files to delete with the note; null until it is known what there is. */
+  const [attachments, setAttachments] = useState<string[] | null>(null)
   return (
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && onClose()}
       title={`Delete ${name}?`}
       description={`${isFolder ? 'Everything in it is deleted too. ' : ''}This cannot be undone.`}
+      busy={!isFolder && attachments === null}
       onConfirm={() => {
         onClose()
-        onConfirm().catch((err: unknown) => {
+        onConfirm(attachments ?? []).catch((err: unknown) => {
           console.error('Delete failed:', err)
           toast.error(`Could not delete ${name}`)
         })
       }}
-    />
+    >
+      {!isFolder && (
+        <Suspense fallback={null}>
+          <AttachmentsOption fs={vaultFs} paths={[path]} onChange={setAttachments} />
+        </Suspense>
+      )}
+    </ConfirmDialog>
   )
 }
 
@@ -74,13 +88,14 @@ export function NoteOptions({ path, onClose }: { path: string; onClose: () => vo
   if (step === 'delete') {
     return (
       <DeleteDialog
+        path={path}
         name={title}
         isFolder={false}
         onClose={onClose}
-        onConfirm={async () => {
+        onConfirm={async (attachments) => {
           // Leave it first, or the next open file would flash up in its place.
           if (views.resolve(useUiStore.getState().activeView)?.def.id !== 'tree') stepBack()
-          await deleteVaultPath(vaultFs, path, false)
+          await deleteVaultPath(vaultFs, path, false, attachments)
         }}
       />
     )
@@ -146,6 +161,7 @@ export function NotebookOptions({
   if (step === 'delete') {
     return (
       <DeleteDialog
+        path={folder}
         name={name}
         isFolder
         onClose={onClose}

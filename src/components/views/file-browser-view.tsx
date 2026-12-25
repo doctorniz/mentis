@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   ArrowDownAZ,
@@ -38,6 +38,9 @@ import { MoveToFolderDialog } from '@/components/file-browser/move-to-folder-dia
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { cn } from '@/utils/cn'
 import { detectEditorTabType, titleFromVaultPath } from '@/lib/notes/editor-tab-from-path'
+import { deleteVaultPath, moveVaultFile, moveVaultFolder } from '@/lib/notes/file-actions'
+
+const AttachmentsOption = lazy(() => import('@/components/notes/attachments-option'))
 
 /* ------------------------------------------------------------------ */
 /* Constants and helpers                                               */
@@ -133,6 +136,8 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
   const [editingPath, setEditingPath] = useState<string | null>(null)
   const [movePaths, setMovePaths] = useState<string[] | null>(null)
   const [deletePaths, setDeletePaths] = useState<string[] | null>(null)
+  /** Files to delete with the notes; null until it is known what there is. */
+  const [attachments, setAttachments] = useState<string[] | null>(null)
 
   // Search bar state
   const [searchQuery, setSearchQuery] = useState('')
@@ -386,6 +391,11 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
       return
     }
     try {
+      if (item.isDirectory) {
+        await moveVaultFolder(vaultFs, item.path, newPath)
+        setRefreshKey((n) => n + 1)
+        return
+      }
       await vaultFs.rename(item.path, newPath)
       removeSearchDocument(item.path)
       if (isIndexableTextPath(newPath)) await reindexFilePath(vaultFs, newPath)
@@ -429,12 +439,7 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
       return
     }
     try {
-      await vaultFs.rename(srcPath, newPath)
-      removeSearchDocument(srcPath)
-      if (isIndexableTextPath(newPath)) await reindexFilePath(vaultFs, newPath)
-      const tab = useEditorStore.getState().tabs.find((t) => t.path === srcPath)
-      if (tab)
-        useEditorStore.getState().retargetTabPath(tab.id, newPath, titleFromVaultPath(newPath))
+      await moveVaultFile(vaultFs, srcPath, destFolder)
       setRefreshKey((n) => n + 1)
       toast.success(`Moved to ${destFolder || 'current folder'}`)
     } catch (e) {
@@ -474,14 +479,17 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
   async function executeDelete() {
     const paths = deletePaths
     if (!paths) return
+    const files: string[] = []
     for (const p of paths) {
       const f = rawFiles.find((x) => x.path === p)
       if (!f) continue
       if (f.isDirectory) await vaultFs.removeDir(p)
-      else {
-        removeSearchDocument(p)
-        await vaultFs.remove(p)
-      }
+      else files.push(p)
+    }
+    // Attachments go last: the notes may share them.
+    for (const [i, p] of files.entries()) {
+      const last = i === files.length - 1
+      await deleteVaultPath(vaultFs, p, false, last ? (attachments ?? []) : [])
     }
     clearSelection()
     setRefreshKey((n) => n + 1)
@@ -509,23 +517,10 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
           taken.push(name)
           continue
         }
-        const item = rawFiles.find((f) => f.path === p)
-        await vaultFs.rename(p, newPath)
-
-        if (item?.isDirectory) {
-          const { tabs, retargetTabPath } = useEditorStore.getState()
-          for (const tab of tabs) {
-            if (tab.path.startsWith(p + '/')) {
-              const updated = newPath + tab.path.slice(p.length)
-              retargetTabPath(tab.id, updated, titleFromVaultPath(updated))
-            }
-          }
+        if (rawFiles.find((f) => f.path === p)?.isDirectory) {
+          await moveVaultFolder(vaultFs, p, newPath)
         } else {
-          removeSearchDocument(p)
-          if (isIndexableTextPath(newPath)) await reindexFilePath(vaultFs, newPath)
-          const tab = useEditorStore.getState().tabs.find((t) => t.path === p)
-          if (tab)
-            useEditorStore.getState().retargetTabPath(tab.id, newPath, titleFromVaultPath(newPath))
+          await moveVaultFile(vaultFs, p, folder)
         }
       }
     } catch (e) {
@@ -749,8 +744,15 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
         description="This action cannot be undone. The file(s) will be permanently removed from the vault."
         confirmLabel="Delete"
         variant="danger"
+        busy={attachments === null}
         onConfirm={() => void executeDelete()}
-      />
+      >
+        {deletePaths && (
+          <Suspense fallback={null}>
+            <AttachmentsOption fs={vaultFs} paths={deletePaths} onChange={setAttachments} />
+          </Suspense>
+        )}
+      </ConfirmDialog>
 
       {/* Search results overlay â€” shown when query is active */}
       {searchDebounced.trim() ? (

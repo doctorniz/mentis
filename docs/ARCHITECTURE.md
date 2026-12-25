@@ -173,6 +173,26 @@ not followed. New files still go to the attachment folder, linked from the root.
 In markdown an image path with a space, or anything else a link cannot hold
 bare, is percent-encoded; `![[…]]` embeds keep the path as it is.
 
+**A note's attachments go where it goes** (`src/lib/notes/note-attachments.ts`,
+loaded only by the move or delete that needs it). An attachment is an image,
+video or recording the note shows that is in an attachment folder (the vault's,
+or any folder named `Attachments`), or a voice note's recording. What a note
+names is read with the editor's own patterns and marked
+(`src/lib/notes/media-refs.ts`), so it matches what the editor shows.
+
+- **Move** (phone ⋯, the tree, Files): attachments go to `Attachments/` in the
+  note's new folder, or to the vault's attachment folder for the root and
+  Thoughts. One another note uses is copied; a taken name is numbered. The
+  note's links are rewritten, and if any step fails everything is put back.
+- **Delete**: the dialog offers, ticked, to delete the attachments no other note
+  uses. Deleting a folder takes only what is in it.
+- **Used by another note** is decided by reading the vault's text files and
+  templates, not the index, which has no markdown images and may be behind. If a
+  file cannot be read, a move copies and a delete does not offer.
+- **Rename**: relative links need nothing. When an image, video or recording, or
+  a folder holding some, is renamed or moved, `src/lib/links/rename.ts` also
+  rewrites the markdown images and `audioPath`s that go to it.
+
 **Markdown notes** load into the editor through marked and save through
 turndown (`src/lib/editor/markdown-bridge.ts`). Opening and saving a note
 without edits leaves it byte-for-byte the same for what the editor writes

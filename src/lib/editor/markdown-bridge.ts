@@ -5,19 +5,22 @@ import { getSchema, type JSONContent } from '@tiptap/core'
 import { DOMParser as PMDOMParser } from '@tiptap/pm/model'
 import { getNoteEditorExtensions } from '@/lib/editor/tiptap-extensions'
 import { encodeMediaSrc } from '@/core/render/resolve-images'
+import {
+  CODE_FENCE_RE,
+  CODE_SPAN_RE,
+  MARKED_OPTIONS,
+  RAW_HTML_RE,
+  SPACED_IMAGE_RE,
+  WIKI_LINK_RE,
+} from '@/lib/markdown/parse'
 
 const extensions = getNoteEditorExtensions()
 const schema = getSchema(extensions)
 
-marked.setOptions({ gfm: true, breaks: true })
+marked.setOptions(MARKED_OPTIONS)
 
 const PDF_EMBED_RE = /!\[\[([^\]]+\.pdf)#page=(\d+(?:-\d+)?)\]\]/g
 const VIDEO_EMBED_RE = /!\[\[([^\]]+\.(mp4|webm|ogg|mov|mkv|avi))\]\]/gi
-// An image whose path has a bare space, which markdown does not read as an
-// image. Notes hold these from before such paths were saved encoded.
-const SPACED_IMAGE_RE =
-  /(!\[[^\]\n]*\]\()([^()<>"\n]* [^()<>"\n]*\.(?:png|jpe?g|gif|webp|svg|bmp|ico))(?=\))/gi
-const WIKI_IN_MD_RE = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g
 const MATH_BLOCK_RE = /\$\$([\s\S]+?)\$\$/g
 // Pandoc-style inline math: opening `$` must be followed by a non-space,
 // non-`$` char; closing `$` must be preceded by a non-space char and not
@@ -25,13 +28,7 @@ const MATH_BLOCK_RE = /\$\$([\s\S]+?)\$\$/g
 // being misread as a math span.
 const MATH_INLINE_RE = /\$(?!\s|\$)([^$\n]+?)(?<!\s)\$(?!\d)/g
 const HIGHLIGHT_RE = /==([^=\n]+?)==/g
-const CODE_FENCE_RE = /^([ \t]{0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\1\2[ \t]*$/gm
-const CODE_SPAN_RE = /(`+)([\s\S]*?)\1(?!`)/g
 const SHIELD_RE = /\0(?:CODEBLOCK|CODESPAN)(\d+)\0/g
-// HTML written in a note: comments, and tags other than <u> (the editor's
-// underline). The editor has no node for it, so it is shown and saved as the
-// text it is rather than dropped or reinterpreted.
-const RAW_HTML_RE = /<!--[\s\S]*?-->|<\/?(?!u>)[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -154,7 +151,7 @@ function preprocessCustomSyntax(md: string): string {
     return `<div data-type="pdf-embed" data-file="${esc(f)}" data-page="${esc(p)}">![[${esc(f)}#page=${esc(p)}]]</div>`
   })
 
-  out = out.replace(WIKI_IN_MD_RE, (_, target, alias) => {
+  out = out.replace(WIKI_LINK_RE, (_, target, alias) => {
     const t = String(target).trim()
     const display = String(alias ?? target).trim()
     return `<span data-type="wiki-link" data-target="${esc(t)}" data-label="${esc(display)}">${display}</span>`

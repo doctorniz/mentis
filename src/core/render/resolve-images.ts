@@ -44,7 +44,7 @@ export function imageCandidates(
  * written comes last: a file whose own name reads as encoded (`a%20b.png`).
  */
 export async function findVaultMedia(
-  fs: FileSystemAdapter,
+  fs: Pick<FileSystemAdapter, 'exists'>,
   src: string,
   noteDir: string,
   assetsDir = DEFAULT_ASSETS_DIR,
