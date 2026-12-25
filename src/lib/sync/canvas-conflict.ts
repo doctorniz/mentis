@@ -55,6 +55,16 @@ export function canvasRefs(bytes: Uint8Array): CanvasRefs | null {
   }
 }
 
+/** Whether a `.canvas` file cannot be read at all, so which layers it shows is unknown. */
+export function isDamagedCanvas(bytes: Uint8Array): boolean {
+  try {
+    const json: unknown = JSON.parse(new TextDecoder().decode(bytes))
+    return !json || typeof json !== 'object'
+  } catch {
+    return true
+  }
+}
+
 /** The layer files a drawing is shown from. */
 export function layerPaths({ assetId, layerIds }: CanvasRefs): string[] {
   return layerIds.map((id) => canvasDrawingsLayerPath(assetId, id))

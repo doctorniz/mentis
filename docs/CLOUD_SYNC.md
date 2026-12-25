@@ -96,8 +96,9 @@ device's version stays and Dropbox's is kept as a conflict copy.
 
 A drawing is several files, and they stay or go together. Drawn on, on one
 side, since it was deleted on the other: the whole drawing stays, on both. A
-layer file goes only when no drawing left here shows it. A drawing renamed on
-one side and drawn on on the other keeps the new name and gets the strokes
+layer file goes only when no drawing left here shows it, counting those in
+folders kept out of sync; while a `.canvas` file here is damaged, none go. A
+drawing renamed on one side and drawn on on the other keeps the new name and gets the strokes
 (`SyncManager.drawingsStaying`, `bringBackDrawings`,
 `tests/sync-canvas-conflict.test.ts`).
 

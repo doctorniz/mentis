@@ -474,6 +474,7 @@ describe('a drawing deleted on one side and drawn on the other', () => {
     gone: string[],
     before: (local: Map<string, Uint8Array>, remote: Map<string, Uint8Array>) => void,
     unsaved: () => boolean = () => false,
+    exclude: string[] = [],
   ) {
     manifest.clear()
     const { local, remote } = await syncedDrawing()
@@ -481,7 +482,13 @@ describe('a drawing deleted on one side and drawn on the other', () => {
     for (const path of gone) remote.delete(path)
     before(local, remote)
     const added = [...remote.keys()].filter((p) => !manifest.has(p))
-    const mgr = new SyncManager(fakeDropbox(remote, added, gone), memoryFs(local), 'v')
+    const mgr = new SyncManager(
+      fakeDropbox(remote, added, gone),
+      memoryFs(local),
+      'v',
+      30_000,
+      exclude,
+    )
     mgr.onCheckUnsaved((path) => path === CANVAS && unsaved())
     await mgr[run]()
     return { local, remote }
@@ -548,6 +555,42 @@ describe('a drawing deleted on one side and drawn on the other', () => {
       const { local, remote } = await runWithDeletedThere(run, [png('l2')], () => {})
       expect(dec(local.get(png('l2'))!), run).toBe('l2 synced')
       expect(dec(remote.get(png('l2'))!), run).toBe('l2 synced')
+    }
+  })
+
+  it('layers of a drawing in a folder kept out of sync stay', async () => {
+    for (const run of ['pull', 'fullSync'] as const) {
+      const { local, remote } = await runWithDeletedThere(
+        run,
+        [png('l1'), png('l2')],
+        (_, there) => {
+          there.delete(CANVAS)
+          manifest.delete(CANVAS)
+        },
+        () => false,
+        ['Art'],
+      )
+      expect(drawingIn(local), run).toEqual([canvasJson(0), 'l1 synced', 'l2 synced'])
+      expect(remote.has(CANVAS), run).toBe(false)
+    }
+  })
+
+  it('no layer goes while a drawing here is damaged, unless it goes too', async () => {
+    const cut = enc('{"version":5,"assetId":"')
+    for (const run of ['pull', 'fullSync'] as const) {
+      const layers = [png('l1'), png('l2')]
+      const kept = await runWithDeletedThere(run, layers, (local) => local.set(CANVAS, cut))
+      expect(
+        layers.map((p) => kept.local.has(p)),
+        run,
+      ).toEqual([true, true])
+
+      const row = { path: CANVAS, localHash: await hashBytes(cut), remoteHash: 'x' }
+      const all = await runWithDeletedThere(run, FILES, (local) => {
+        local.set(CANVAS, cut)
+        manifest.set(CANVAS, { ...row, lastSyncedAt: '2026-10-01T00:00:00.000Z' })
+      })
+      expect(drawingIn(all.local), run).toEqual([null, null, null])
     }
   })
 
