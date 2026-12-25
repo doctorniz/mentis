@@ -46,17 +46,6 @@ export class CanvasEngine {
   onCanvasResized: (() => void) | null = null
 
   /**
-   * Pre-stroke pixels of the active layer, captured on pointerdown for
-   * ERASER strokes only (they mutate the layer from the first stamp;
-   * brush strokes live in the scratchpad until commit, so their undo
-   * region is read at pointerup instead — no per-stroke-start readback).
-   * Kept as a raw canvas, not a PNG: pointerup crops it to the stroke's
-   * dirty rect before encoding, and stroke-cancel restores from it with
-   * no decode round-trip.
-   */
-  pendingPreStrokeCanvas: { layerId: string; canvas: HTMLCanvasElement } | null = null
-
-  /**
    * Pre-float full-layer readback for the in-flight selection move —
    * captured just before `selectionTool.beginMove` erases the source
    * region, cropped to the source∪dest union at commit for the undo
@@ -218,22 +207,11 @@ export class CanvasEngine {
     this.onCanvasResized?.()
   }
 
-  /**
-   * Abort the stroke currently being drawn (Escape). Brush strokes are
-   * discarded from the scratchpad; eraser strokes have already mutated
-   * the layer, so its pixels are restored from the pre-stroke readback
-   * captured on pointerdown — no PNG decode involved.
-   */
+  /** Abort the stroke currently being drawn (Escape), leaving the layer as it was. */
   cancelActiveStroke(): void {
     if (!this._initialized || !this.strokeEngine.isDrawing) return
 
-    const pixelsMutated = this.strokeEngine.cancelStroke()
-    const pre = this.pendingPreStrokeCanvas
-    this.pendingPreStrokeCanvas = null
-
-    if (pixelsMutated && pre) {
-      this.layerManager.restoreLayerFromCanvas(pre.layerId, pre.canvas)
-    }
+    this.strokeEngine.cancelStroke()
     this.render()
   }
 

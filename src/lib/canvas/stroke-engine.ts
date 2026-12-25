@@ -163,6 +163,10 @@ export class StrokeEngine {
     const active = this.layerManager.getActiveLayer()
     if (!active || active.locked) return
 
+    // Eraser stamps change the layer itself from the first one: keep a copy
+    // for undo and cancel.
+    if (isEraser) this.layerManager.holdActiveLayer()
+
     this._isDrawing = true
     this._isEraser = isEraser
     this._settings = settings
@@ -265,14 +269,15 @@ export class StrokeEngine {
 
     this._lastStrokeEnd = this.currentPoints[this.currentPoints.length - 1] ?? null
 
-    if (!this._isEraser) {
+    if (this._isEraser) {
+      // Already rendered directly into the layer: only drop the copy.
+      this.layerManager.clearScratchpad()
+    } else {
       if (this._taperLen > 0) this.redrawTapered()
       // Normal strokes: commit the accumulated scratchpad to the active
       // layer with normal blend.
       this.layerManager.commitScratchpad(false)
     }
-    // Eraser strokes have already been rendered directly into the active
-    // layer — nothing to commit, nothing to clear.
 
     this.currentPoints = []
     this._isEraser = false
@@ -287,25 +292,18 @@ export class StrokeEngine {
    *
    * Brush strokes only live in the scratchpad until commit, so
    * discarding the scratchpad fully reverts them. Eraser stamps have
-   * already subtracted alpha from the layer itself and CANNOT be
-   * reverted here — the return value tells the caller the layer was
-   * mutated so it can restore from the pre-stroke undo snapshot (see
-   * `CanvasEngine.cancelActiveStroke`).
-   *
-   * @returns true when layer pixels were already mutated (eraser).
+   * already subtracted alpha from the layer itself, so it is put back
+   * from the copy the scratchpad holds.
    */
-  cancelStroke(): boolean {
-    if (!this._isDrawing) return false
+  cancelStroke(): void {
+    if (!this._isDrawing) return
     this._isDrawing = false
 
-    const wasEraser = this._isEraser
-    if (!wasEraser) {
-      this.layerManager.clearScratchpad()
-    }
+    if (this._isEraser) this.layerManager.restoreHeldLayer()
+    this.layerManager.clearScratchpad()
     this.currentPoints = []
     this._isEraser = false
     this._settings = null
     this._taperLen = 0
-    return wasEraser
   }
 }

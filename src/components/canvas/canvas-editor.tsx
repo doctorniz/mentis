@@ -263,7 +263,7 @@ export function CanvasEditor({ tabId, path, onRename, onPersisted }: CanvasEdito
       // already been torn down (or are mid-teardown) that render throws
       // "Cannot read properties of null (reading 'geometry')".
       // Stopping the ticker here closes that window.  `flushSave` uses
-      // `renderer.extract.base64()` directly — it does not need the ticker.
+      // `renderer.extract` directly — it does not need the ticker.
       if (engine.initialized) {
         try {
           engine.app.ticker.stop()
@@ -301,7 +301,7 @@ export function CanvasEditor({ tabId, path, onRename, onPersisted }: CanvasEdito
         }
       }
 
-      // Sequence save → destroy so extract.base64 finishes touching the
+      // Sequence save → destroy so the read-back finishes touching the
       // live renderer before app.destroy() tears it down. Previously
       // flushSave was fire-and-forget and the extracts raced with
       // destroy(), falling back to stale lastSavedBase64 — silently
