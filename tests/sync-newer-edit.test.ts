@@ -226,6 +226,24 @@ describe('a save when another device has changed the file since the last check',
     expect(copies.map(cloud.text)).toEqual(['theirs'])
   })
 
+  it('and that edit is brought in here while the save is on its way: it is not replaced', async () => {
+    const { cloud, local, mgr, copies, save } = await device({ 'a/note.md': 'base' })
+    let goOn = () => {}
+    const held = new Promise<void>((r) => (goOn = r))
+    const mkdir = vi.spyOn(cloud.provider, 'mkdir').mockImplementationOnce(() => held)
+    const saved = save('a/note.md', 'mine')
+    await vi.waitFor(() => expect(mkdir).toHaveBeenCalled())
+    // Later than the last sync by the clock, so theirs stays and this one is copied.
+    await new Promise((r) => setTimeout(r, 5))
+    cloud.put('a/note.md', 'theirs')
+    await mgr.pull()
+    goOn()
+    await saved
+    expect(cloud.text('a/note.md')).toBe('theirs')
+    expect(dec(local.get('a/note.md'))).toBe('theirs')
+    expect(copies.map(cloud.text)).toEqual(['mine'])
+  })
+
   it('with the connection gone right after: nothing is replaced, and the next check settles it', async () => {
     const { cloud, mgr, copies, save } = await device({ 'note.md': 'base' })
     const list = cloud.provider.listChanges
@@ -261,6 +279,48 @@ describe('a save when another device has changed the file since the last check',
       ['l1 theirs', 'l2 theirs'],
     ])
   })
+})
+
+describe('a drawing whose files disagree on which edit is later, by a clock that is off', () => {
+  const [l1, l2] = ['l1', 'l2'].map((l) => `_mentis/_drawings/a/${l}.png`)
+  const files = {
+    'D.canvas': JSON.stringify({ version: 5, assetId: 'a', layers: [{ id: 'l1' }, { id: 'l2' }] }),
+    [l1]: 'l1',
+    [l2]: 'l2',
+  }
+
+  for (const run of ['pull', 'fullSync'] as const) {
+    for (const ahead of [l1, l2]) {
+      it(`${run}, ${ahead.slice(-6)} synced later: one side whole, the other whole beside it`, async () => {
+        const { cloud, local, mgr, copies } = await device(files)
+        for (const layer of [l1, l2]) {
+          const at = Date.now() + (layer === ahead ? 60_000 : -60_000)
+          manifest.set(layer, {
+            ...manifest.get(layer)!,
+            lastSyncedAt: new Date(at).toISOString(),
+          })
+          cloud.put(layer, `${layer.slice(-6, -4)} theirs`)
+          local.set(layer, enc(`${layer.slice(-6, -4)} mine`))
+        }
+        await mgr[run]()
+
+        expect(copies).toHaveLength(1)
+        const both = (read: (path: string) => string | undefined) =>
+          ['D.canvas', copies[0]]
+            .map((canvas) => {
+              const id = JSON.parse(dec(local.get(canvas))!).assetId as string
+              return ['l1', 'l2'].map((l) => read(`_mentis/_drawings/${id}/${l}.png`))
+            })
+            .sort()
+        const whole = [
+          ['l1 mine', 'l2 mine'],
+          ['l1 theirs', 'l2 theirs'],
+        ]
+        expect(both(cloud.text)).toEqual(whole)
+        expect(both((path) => dec(local.get(path)))).toEqual(whole)
+      })
+    }
+  }
 })
 
 describe('saves with nothing changed elsewhere', () => {

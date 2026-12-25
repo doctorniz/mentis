@@ -129,7 +129,8 @@ A drawing is its `.canvas` file plus one PNG per layer under
 `_mentis/_drawings/<assetId>/`, and sync moves each file on its own. When both
 sides changed any of a drawing's files, the losing side is saved whole before
 any of them is transferred: `Drawing (conflict <date>).canvas` with a new
-asset id, and every layer PNG copied under that id. One toast per drawing; no
+asset id, and every layer PNG copied under that id. The same side stays for all
+of its conflicting files, whatever the time of each. One toast per drawing; no
 per-layer copies, which the orphan reaper would delete. An open drawing writes
 all its layers back when it saves, so one with unsaved strokes, or drawn on
 while its files are being brought in, counts as changed whichever of its files
