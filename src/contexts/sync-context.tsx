@@ -110,6 +110,8 @@ export function SyncProvider({
         if (!authenticated || cancelled) return
 
         const { SyncManager } = await import('@/lib/sync/sync-manager')
+        // Cleaned up while that loaded: nothing would ever stop this manager.
+        if (cancelled) return
         const mgr = new SyncManager(
           provider,
           vaultFs.quiet,
@@ -163,7 +165,7 @@ export function SyncProvider({
           mgr.changedHere(change)
           sendIfLeft()
         })
-        if (!cancelled) setCanManualSync(true)
+        setCanManualSync(true)
 
         await mgr.fullSync()
         mgr.startPolling()
