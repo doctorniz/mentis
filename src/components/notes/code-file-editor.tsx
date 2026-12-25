@@ -8,7 +8,7 @@ import {
   drawSelection,
   rectangularSelection,
 } from '@codemirror/view'
-import { EditorState, type Extension } from '@codemirror/state'
+import { EditorState, type Extension, type Text } from '@codemirror/state'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from '@codemirror/language'
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
@@ -22,6 +22,8 @@ import { toast } from '@/stores/toast'
 import { languageFromExtension, extFromPath } from '@/lib/code/language-support'
 import { inkEditorTheme, inkHighlightStyle } from '@/lib/code/codemirror-theme'
 import { reindexFilePath } from '@/lib/search/build-vault-index'
+import { awaitPendingMarkdownSave } from '@/lib/notes/pending-saves'
+import { saveOnLeaving } from '@/lib/notes/save-on-leaving'
 
 export function CodeFileEditor({
   tabId,
@@ -38,28 +40,35 @@ export function CodeFileEditor({
   const isDirty = useEditorStore((s) => s.tabs.find((t) => t.id === tabId)?.isDirty ?? false)
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
+  const savedDocRef = useRef<Text | null>(null)
   const pathRef = useRef(path)
   const [loaded, setLoaded] = useState(false)
 
   pathRef.current = path
 
   // ---- Save handler ----
-  const handleSave = useCallback(async () => {
-    const view = viewRef.current
-    if (!view) return
-    const { doc } = view.state
-    try {
-      const encoder = new TextEncoder()
-      await vaultFs.writeFile(pathRef.current, encoder.encode(doc.toString()))
+  const write = useCallback(
+    async (view: EditorView) => {
+      const { doc } = view.state
+      await vaultFs.writeFile(pathRef.current, new TextEncoder().encode(doc.toString()))
+      savedDocRef.current = doc
       // Typed meanwhile: still unsaved.
       if (view.state.doc === doc) markDirty(tabId, false)
       void reindexFilePath(vaultFs, pathRef.current)
       window.dispatchEvent(new CustomEvent('ink:vault-changed'))
+    },
+    [vaultFs, markDirty, tabId],
+  )
+
+  const handleSave = useCallback(async () => {
+    if (!viewRef.current) return
+    try {
+      await write(viewRef.current)
     } catch (e) {
       console.error('Code file save failed', e)
       toast.error('Failed to save file')
     }
-  }, [vaultFs, markDirty, tabId])
+  }, [write])
 
   useAutoSave({
     intervalMs: 3_000,
@@ -88,6 +97,7 @@ export function CodeFileEditor({
     let view: EditorView | null = null
 
     async function init() {
+      await awaitPendingMarkdownSave(path)
       const raw = await vaultFs.readFile(path)
       if (destroyed) return
       const text = new TextDecoder().decode(raw)
@@ -141,6 +151,7 @@ export function CodeFileEditor({
         parent: containerRef.current,
       })
       viewRef.current = view
+      savedDocRef.current = state.doc
       setLoaded(true)
     }
 
@@ -149,26 +160,16 @@ export function CodeFileEditor({
     return () => {
       destroyed = true
       if (view) {
-        view.destroy()
+        const left = view
+        if (left.state.doc !== savedDocRef.current) {
+          saveOnLeaving(pathRef.current, () => write(left))
+        }
+        left.destroy()
         viewRef.current = null
       }
     }
     // Intentional: we only re-create the editor when tabId changes (new file).
     // path changes via rename are handled by pathRef.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tabId])
-
-  // ---- Flush save on unmount ----
-  useEffect(() => {
-    return () => {
-      const view = viewRef.current
-      if (!view) return
-      const tab = useEditorStore.getState().tabs.find((t) => t.id === tabId)
-      if (!tab?.isDirty) return
-      const text = view.state.doc.toString()
-      const encoder = new TextEncoder()
-      void vaultFs.writeFile(pathRef.current, encoder.encode(text)).catch(() => {})
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabId])
 

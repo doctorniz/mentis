@@ -22,6 +22,8 @@ import { GitBranch, Plus, RotateCcw } from 'lucide-react'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import { useEditorStore } from '@/stores/editor'
 import { useAutoSave } from '@/hooks/use-auto-save'
+import { awaitPendingMarkdownSave } from '@/lib/notes/pending-saves'
+import { saveOnLeaving } from '@/lib/notes/save-on-leaving'
 import { InlineFileTitle } from '@/components/shell/inline-file-title'
 import { cn } from '@/utils/cn'
 import {
@@ -209,6 +211,7 @@ function MindmapEditorInner({ path, tabId, initialFile, onRename, onPersisted }:
   const pathRef = useRef(path)
   pathRef.current = path
   const editsRef = useRef(0)
+  const savedEditsRef = useRef(0)
 
   function markDirty() {
     editsRef.current++
@@ -216,47 +219,46 @@ function MindmapEditorInner({ path, tabId, initialFile, onRename, onPersisted }:
     useEditorStore.getState().markDirty(tabId, true)
   }
 
+  const write = useCallback(async () => {
+    const edits = editsRef.current
+    const file: MindmapFile = {
+      version: 1,
+      nodes: libNodesRef.current,
+      edges: libEdgesRef.current,
+      viewport: viewportRef.current,
+    }
+    await vaultFs.writeTextFile(pathRef.current, serializeMindmap(file))
+    savedEditsRef.current = edits
+    // Edited meanwhile: still unsaved.
+    if (editsRef.current === edits) {
+      setIsDirty(false)
+      useEditorStore.getState().markDirty(tabId, false)
+    }
+    onPersisted?.()
+  }, [tabId, vaultFs, onPersisted])
+  const writeRef = useRef(write)
+  writeRef.current = write
+
   const saveToVault = useCallback(async () => {
     if (!isDirty) return
-    const edits = editsRef.current
     try {
-      const file: MindmapFile = {
-        version: 1,
-        nodes: libNodesRef.current,
-        edges: libEdgesRef.current,
-        viewport: viewportRef.current,
-      }
-      await vaultFs.writeTextFile(pathRef.current, serializeMindmap(file))
-      // Edited meanwhile: still unsaved.
-      if (editsRef.current === edits) {
-        setIsDirty(false)
-        useEditorStore.getState().markDirty(tabId, false)
-      }
-      onPersisted?.()
+      await write()
     } catch (e) {
       console.error('Mindmap save failed', e)
       toast.error('Failed to save mindmap')
     }
-  }, [isDirty, tabId, vaultFs, onPersisted])
+  }, [isDirty, write])
 
   useAutoSave({ onSave: saveToVault, isDirty, enabled: isDirty, intervalMs: 3_000 })
 
   // Save on unmount
-  useEffect(() => {
-    return () => {
-      if (!isDirty) return
-      void (async () => {
-        const file: MindmapFile = {
-          version: 1,
-          nodes: libNodesRef.current,
-          edges: libEdgesRef.current,
-          viewport: viewportRef.current,
-        }
-        await vaultFs.writeTextFile(pathRef.current, serializeMindmap(file)).catch(console.error)
-      })()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  useEffect(
+    () => () => {
+      if (editsRef.current === savedEditsRef.current) return
+      saveOnLeaving(pathRef.current, () => writeRef.current())
+    },
+    [],
+  )
 
   // ── Node position drag ─────────────────────────────────────────────────────
   const handleNodesChange: OnNodesChange = useCallback(
@@ -643,8 +645,8 @@ export function MindmapEditor({ tabId, path, onRename, onPersisted }: MindmapEdi
 
   useEffect(() => {
     let cancelled = false
-    vaultFs
-      .readTextFile(path)
+    awaitPendingMarkdownSave(path)
+      .then(() => vaultFs.readTextFile(path))
       .then((raw) => {
         if (cancelled) return
         try {

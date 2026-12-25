@@ -7,7 +7,7 @@ import {
   keymap,
   lineNumbers,
 } from '@codemirror/view'
-import { EditorState } from '@codemirror/state'
+import { EditorState, type Text } from '@codemirror/state'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
 import { markdown } from '@codemirror/lang-markdown'
@@ -25,6 +25,8 @@ import { inkEditorTheme, inkHighlightStyle } from '@/lib/code/codemirror-theme'
 import { renderSlidesInWorker } from '@/core/render/slides-client'
 import { createImageResolver, type ImageResolver } from '@/core/render/resolve-images'
 import { reindexFilePath } from '@/lib/search/build-vault-index'
+import { awaitPendingMarkdownSave } from '@/lib/notes/pending-saves'
+import { saveOnLeaving } from '@/lib/notes/save-on-leaving'
 import { toast } from '@/stores/toast'
 import type { FileEditorProps } from '@/core/registries/file-types'
 
@@ -79,6 +81,7 @@ export default function SlidesFileEditor({
   const previewRef = useRef<HTMLDivElement>(null)
   const shadowRef = useRef<ShadowRoot | null>(null)
   const viewRef = useRef<EditorView | null>(null)
+  const savedDocRef = useRef<Text | null>(null)
   const renderTimerRef = useRef<number>(0)
   const pathRef = useRef(path)
   const [loaded, setLoaded] = useState(false)
@@ -86,21 +89,28 @@ export default function SlidesFileEditor({
   // After a rename the host retargets the tab; saves must follow the new path.
   pathRef.current = path
 
-  const handleSave = useCallback(async () => {
-    const view = viewRef.current
-    if (!view) return
-    const { doc } = view.state
-    try {
+  const write = useCallback(
+    async (view: EditorView) => {
+      const { doc } = view.state
       await vaultFs.writeTextFile(pathRef.current, doc.toString())
+      savedDocRef.current = doc
       // Typed meanwhile: still unsaved.
       if (view.state.doc === doc) markDirty(tabId, false)
       void reindexFilePath(vaultFs, pathRef.current)
       notifySaved()
+    },
+    [vaultFs, markDirty, tabId, notifySaved],
+  )
+
+  const handleSave = useCallback(async () => {
+    if (!viewRef.current) return
+    try {
+      await write(viewRef.current)
     } catch (e) {
       console.error('Slides save failed', e)
       toast.error('Failed to save slides')
     }
-  }, [vaultFs, markDirty, tabId, notifySaved])
+  }, [write])
 
   useAutoSave({ intervalMs: 3_000, saveOnBlur: true, enabled: true, onSave: handleSave, isDirty })
 
@@ -116,6 +126,7 @@ export default function SlidesFileEditor({
     void (async () => {
       let text: string
       try {
+        await awaitPendingMarkdownSave(path)
         text = await vaultFs.readTextFile(path)
       } catch (e) {
         console.error('Slides load failed', e)
@@ -170,6 +181,7 @@ export default function SlidesFileEditor({
         }),
       })
       viewRef.current = view
+      savedDocRef.current = view.state.doc
       if (shadowRef.current) void renderInto(shadowRef.current, text, images, () => !destroyed)
       setLoaded(true)
     })()
@@ -177,21 +189,15 @@ export default function SlidesFileEditor({
     return () => {
       destroyed = true
       window.clearTimeout(renderTimerRef.current)
-      view?.destroy()
+      if (view) {
+        const left = view
+        if (left.state.doc !== savedDocRef.current) {
+          saveOnLeaving(pathRef.current, () => write(left))
+        }
+        left.destroy()
+      }
       viewRef.current = null
       images.dispose()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tabId])
-
-  // Flush unsaved edits when the tab closes or the editor unmounts.
-  useEffect(() => {
-    return () => {
-      const view = viewRef.current
-      if (!view) return
-      const tab = useEditorStore.getState().tabs.find((t) => t.id === tabId)
-      if (!tab?.isDirty) return
-      void vaultFs.writeTextFile(pathRef.current, view.state.doc.toString()).catch(() => {})
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabId])
