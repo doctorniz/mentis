@@ -437,4 +437,18 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await page.locator('.tiptap').getByText('02 Capture').tap()
     await expect(noteTitle(page)).toHaveValue('02 Capture')
   })
+
+  test.describe('before the vault is indexed', () => {
+    test.beforeEach(async ({ context }) => {
+      // The index's worker never arrives, as on a phone too slow to have it yet.
+      await context.route('**/assets/worker-*.js', () => {})
+    })
+
+    test('20.16 A link in a note opens', async ({ vaultPage: page }) => {
+      await list(page, 'Notebooks').getByText('Tutorials').tap()
+      await list(page, 'Notes').getByText('01 Start here').tap()
+      await page.locator('.tiptap').getByText('02 Capture').tap()
+      await expect(noteTitle(page)).toHaveValue('02 Capture')
+    })
+  })
 })
