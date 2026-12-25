@@ -206,6 +206,7 @@ export const MarkdownNoteEditor = forwardRef<
   const inlineTitleRef = useRef(inlineTitle)
   inlineTitleRef.current = inlineTitle
   const pathsRef = useRef(markdownPaths)
+  const lookingRef = useRef<Promise<string[]> | null>(null)
   const pathRef = useRef(path)
   const onOpenNotePathRef = useRef(onOpenNotePath)
   const onPersistedRef = useRef(onPersisted)
@@ -412,7 +413,11 @@ export const MarkdownNoteEditor = forwardRef<
               }
               // The known paths come from the index, which may not have reached this one yet.
               if (!open(pathsRef.current)) {
-                void collectMarkdownPaths(vaultFs)
+                // One look through the vault at a time, however often a dead link is tapped.
+                lookingRef.current ??= collectMarkdownPaths(vaultFs)
+                  .then((paths) => paths.sort())
+                  .finally(() => (lookingRef.current = null))
+                void lookingRef.current
                   .then((paths) => !view.isDestroyed && open(paths))
                   .catch(() => {})
               }
