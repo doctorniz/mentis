@@ -253,7 +253,7 @@ export class DropboxProvider implements RemoteSyncProvider {
     })
     if (!res.ok) {
       const text = await res.text()
-      if (res.status === 409 && text.includes('path/conflict/file')) return null
+      if (res.status === 409 && text.includes('path/conflict/file/')) return null
       throw new Error(`Dropbox upload failed (${res.status}): ${text}`)
     }
     const json = await res.json()

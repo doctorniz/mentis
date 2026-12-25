@@ -394,6 +394,9 @@ describe('what is asked of Dropbox', () => {
     expect(await dropbox.upload('n.md', enc('x'), 'r1')).toBeNull()
     vi.stubGlobal('fetch', answer(409, { error_summary: 'path/conflict/folder/..' }))
     await expect(dropbox.upload('n.md', enc('x'), 'r1')).rejects.toThrow('upload failed (409)')
+    // A file there has the name of this one's folder: no newer version to bring in.
+    vi.stubGlobal('fetch', answer(409, { error_summary: 'path/conflict/file_ancestor/..' }))
+    await expect(dropbox.upload('a/n.md', enc('x'), null)).rejects.toThrow('upload failed (409)')
   })
 
   it('looks a file up, and finds none', async () => {
