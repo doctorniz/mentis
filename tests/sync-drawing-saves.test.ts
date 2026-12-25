@@ -331,6 +331,48 @@ describe('sending a drawing when it is saved', () => {
     expect(remote.has('Private/D.canvas')).toBe(false)
   })
 
+  it('drawn on all through a send: no .canvas goes before a layer it shows', async () => {
+    const { mgr, local, remote, provider, draw } = await setUp()
+    const upload = provider.upload.bind(provider)
+    let added = 0
+    provider.upload = async (path, data, rev) => {
+      if (added < 8) {
+        const ids = ['l1', 'l2', ...Array.from({ length: ++added }, (_, i) => `x${i}`)]
+        local.set(png(`x${added - 1}`), enc(`pixels ${added}`))
+        const json = { ...JSON.parse(canvasJson(1)), layers: ids.map((id) => ({ id })) }
+        local.set(CANVAS, enc(JSON.stringify(json)))
+      }
+      const result = await upload(path, data, rev)
+      const { layers } = JSON.parse(dec(remote.get(CANVAS)!)) as { layers: { id: string }[] }
+      for (const { id } of layers) expect(remote.has(png(id))).toBe(true)
+      return result
+    }
+    await draw('one')
+    await mgr.sendDrawings()
+    // Not finished, so it goes on from there.
+    await mgr.sendDrawings()
+    await mgr.sendDrawings()
+    expect(remote.get(CANVAS)).toEqual(local.get(CANVAS))
+    expect(remote.has(png('x7'))).toBe(true)
+  })
+
+  it('stopped during a send: nothing more is sent, and it does not check again', async () => {
+    const { mgr, sent, provider, draw } = await setUp()
+    const upload = provider.upload.bind(provider)
+    provider.upload = async (path, data, rev) => {
+      mgr.stop()
+      return upload(path, data, rev)
+    }
+    await draw('one')
+    await mgr.sendDrawings()
+    expect(sent).toEqual([png('l1')])
+
+    const listChanges = vi.spyOn(provider, 'listChanges')
+    mgr.startPolling()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(listChanges).not.toHaveBeenCalled()
+  })
+
   it('sends nothing once stopped', async () => {
     const { mgr, sent, draw } = await setUp()
     await draw('one')
