@@ -529,6 +529,27 @@ test.describe('5.8 Selection', () => {
     })
     await page.keyboard.press('Control+z')
     await waitForLayer(page, before)
+
+    // Undo pressed while the clear is still being recorded takes back the clear, not the nudge.
+    await settleHistory(page)
+    for (const label of ['Clear layer', 'Merge down']) {
+      if (label === 'Merge down') await page.getByText('Layer 2', { exact: true }).click()
+      const [layers, history] = [await inkByLayer(), await selectionState(page)]
+      const floated = await page.evaluate((name) => {
+        const engine = (window as any).__mentisTest.canvasEngine
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+        const floating = engine.selectionTool.isMoving as boolean
+        document.querySelector<HTMLElement>(`[title="${name}"]`)!.click()
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }),
+        )
+        return floating
+      }, label)
+      await settleHistory(page)
+      expect(await inkByLayer(), label).toEqual(layers)
+      const after = await selectionState(page)
+      expect(after.undoDepth, label).toBe(history.undoDepth + (floated ? 1 : 0))
+    }
   })
 
   test('5.8.10 cursor shows move over the selection, crosshair elsewhere', async ({
