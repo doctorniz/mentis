@@ -137,7 +137,9 @@ Shared by the canvas and PDF ink (`src/lib/browser/pen.ts`):
 
 - **Palm rejection.** Settings › Editor › Pen › _Draw with_, kept on the
   device: _Automatic_ (fingers draw until a pen is used, then only scroll and
-  zoom for the session), _Pen only_, or _Pen and finger_. On a phone a pen also
+  zoom for the session), _Pen only_, or _Pen and finger_. On the canvas,
+  whatever lands while a pen or mouse is down is ignored, and a pen that lands
+  on top of a finger takes over from it. On a phone a pen also
   sends touch events; the PDF layer tells them from a finger (`touchType`,
   and the pen's pointerdown just before).
 - **Pressure** sets the canvas brush's size and strength, through a curve

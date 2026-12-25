@@ -30,6 +30,23 @@ interface CanvasViewportProps {
  * the tool changes — otherwise the inline `style.cursor` is frozen at
  * first-mount value. See BUG-06.
  */
+/** Drop whatever the pointer that is down began: a stroke, a selection or a pan. */
+function abortPointerAction(engine: CanvasEngine): void {
+  if (engine.strokeEngine.isDrawing) engine.cancelActiveStroke()
+  // Selection gestures: a mid-drag move returns its pixels to the source
+  // (keeping the selection); a mid-drag marquee is dropped (it was never
+  // finalized).
+  if (engine.selectionTool.isMoving) {
+    engine.pendingSelectionCapture = null
+    engine.selectionTool.cancelMove(engine.viewportController.state.zoom)
+    engine.render()
+  } else if (engine.selectionTool.isMarqueeing) {
+    engine.selectionTool.clearSelection(engine.viewportController.state.zoom)
+    engine.render()
+  }
+  if (engine.viewportController.isPanning) engine.viewportController.endPan()
+}
+
 /** Live positions of the touch pointers involved in a pinch gesture. */
 interface GestureState {
   lastDist: number
@@ -185,8 +202,25 @@ export function CanvasViewport({ engineRef, containerRef, ready }: CanvasViewpor
       if (!engine?.initialized) return
 
       const el = e.currentTarget
-      el.setPointerCapture(e.pointerId)
       notePointer(e.pointerType)
+
+      if (e.pointerType === 'pen' && touchPointsRef.current.size > 0) {
+        // The pen takes over from a finger, most likely a palm that landed
+        // first: drop what the touch began and stop following it.
+        abortPointerAction(engine)
+        touchPointsRef.current.clear()
+        gestureRef.current = null
+        suppressDrawingRef.current = false
+      } else {
+        // One pointer at a time: whatever else lands while one is down is
+        // ignored, except a second finger beside the first (a pinch). A
+        // pointer that is no longer down has lost its capture.
+        const active = activePointerRef.current
+        const busy = active !== null && active !== e.pointerId && el.hasPointerCapture(active)
+        const pinches = e.pointerType === 'touch' && touchPointsRef.current.has(active ?? -1)
+        if (busy && !pinches) return
+      }
+      el.setPointerCapture(e.pointerId)
 
       // ---- Two-finger pinch-zoom / pan (touch only) ----
       if (e.pointerType === 'touch') {
@@ -197,19 +231,7 @@ export function CanvasViewport({ engineRef, containerRef, ready }: CanvasViewpor
           // anything the first finger started and suppress drawing until
           // all fingers lift.
           suppressDrawingRef.current = true
-          if (engine.strokeEngine.isDrawing) engine.cancelActiveStroke()
-          // Abort selection gestures: a mid-drag move returns its pixels
-          // to the source (keeping the selection); a mid-drag marquee is
-          // dropped (it was never finalized).
-          if (engine.selectionTool.isMoving) {
-            engine.pendingSelectionCapture = null
-            engine.selectionTool.cancelMove(engine.viewportController.state.zoom)
-            engine.render()
-          } else if (engine.selectionTool.isMarqueeing) {
-            engine.selectionTool.clearSelection(engine.viewportController.state.zoom)
-            engine.render()
-          }
-          if (engine.viewportController.isPanning) engine.viewportController.endPan()
+          abortPointerAction(engine)
 
           const [a, b] = [...touchPointsRef.current.values()]
           gestureRef.current = {
