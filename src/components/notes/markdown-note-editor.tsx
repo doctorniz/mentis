@@ -20,6 +20,7 @@ import { parseNote, resolveWikiLinkPath, serializeNote } from '@/lib/markdown'
 import { reindexFilePath, reindexMarkdownPath } from '@/lib/search/build-vault-index'
 import { listPathForNote } from '@/lib/lists'
 import { updateLinksAfterRename } from '@/lib/links/rename'
+import { collectMarkdownPaths } from '@/lib/notes/collect-markdown-paths'
 import { detectEditorTabType } from '@/lib/notes/editor-tab-from-path'
 import { fileTypes, titleForPath } from '@/core/registries'
 import { removeSearchDocument } from '@/lib/search/index'
@@ -396,7 +397,7 @@ export const MarkdownNoteEditor = forwardRef<
         return true
       },
       handleDOMEvents: {
-        click(_view, event) {
+        click(view, event) {
           const el = (event.target as HTMLElement).closest('[data-type="wiki-link"]')
           if (el && event.button === 0) {
             event.preventDefault()
@@ -404,8 +405,17 @@ export const MarkdownNoteEditor = forwardRef<
             if (rawTarget) {
               const pageRef = rawTarget.match(/^(.*)#page=(\d+(?:-\d+)?)$/)
               const stem = pageRef ? pageRef[1]!.trim() : rawTarget
-              const resolved = resolveWikiLinkPath(stem, pathsRef.current)
-              if (resolved) onOpenNotePathRef.current(resolved)
+              const open = (paths: string[]) => {
+                const resolved = resolveWikiLinkPath(stem, paths)
+                if (resolved) onOpenNotePathRef.current(resolved)
+                return resolved !== null
+              }
+              // The known paths come from the index, which may not have reached this one yet.
+              if (!open(pathsRef.current)) {
+                void collectMarkdownPaths(vaultFs)
+                  .then((paths) => !view.isDestroyed && open(paths))
+                  .catch(() => {})
+              }
             }
             return true
           }
