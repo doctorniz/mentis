@@ -13,9 +13,9 @@ import { MAX_UNDO_ENTRIES } from '@/lib/canvas/constants'
 
 /**
  * Encode a rect of an already-extracted layer canvas into a region
- * snapshot. Used by the eraser undo path: the full pre-stroke readback
- * happens on pointerdown (the region isn't known yet), and once the
- * stroke ends only its dirty rect is cropped + PNG-encoded for storage.
+ * snapshot. Used by the selection-move undo path: the full readback
+ * happens as the move begins (the region isn't known yet), and once it
+ * ends only its dirty rect is cropped + PNG-encoded for storage.
  * Returns null when the rect doesn't intersect the source canvas.
  */
 export function encodeCanvasRegionSnapshot(
@@ -107,10 +107,29 @@ export class UndoManager {
     return this.captureSnapshot(active.id, region)
   }
 
+  /**
+   * The same for an eraser stroke, which has already changed the layer by
+   * pointerup: reads the copy held since the stroke began. Call it before the
+   * stroke ends, which drops that copy.
+   */
+  snapshotHeldLayerRegion(region: SnapshotRegion): Promise<LayerSnapshot | null> {
+    const held = this.layerManager.extractHeldLayer(region)
+    if (!held) return Promise.resolve(null)
+    return this.encodeSnapshot(held.layerId, held.canvas, region)
+  }
+
   /** Sync readback (optionally region-scoped) + deferred PNG encode. */
   private captureSnapshot(layerId: string, region?: SnapshotRegion): Promise<LayerSnapshot | null> {
     const canvas = this.layerManager.extractLayerCanvas(layerId, region)
     if (!canvas) return Promise.resolve(null)
+    return this.encodeSnapshot(layerId, canvas, region)
+  }
+
+  private encodeSnapshot(
+    layerId: string,
+    canvas: HTMLCanvasElement,
+    region?: SnapshotRegion,
+  ): Promise<LayerSnapshot | null> {
     return new Promise<LayerSnapshot | null>((resolve) => {
       canvas.toBlob((blob) => resolve(blob ? { layerId, blob, region } : null), 'image/png')
     })

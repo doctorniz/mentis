@@ -124,7 +124,7 @@ export function CanvasPropertiesPanel({ engineRef, onCollapse }: CanvasPropertie
    * rather than deleting something we can't bring back. That surfaces
    * via the toast; the user can retry.
    *
-   * The capture is async (extract.base64 is async) but `removeLayer`
+   * The capture is async (encoding the PNG is) but `removeLayer`
    * is synchronous, so we sequence them in an IIFE and only update the
    * store / mark dirty once the whole thing has succeeded.
    *

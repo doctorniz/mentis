@@ -3,7 +3,6 @@ import { Maximize, ZoomIn, ZoomOut } from 'lucide-react'
 import type { CanvasEngine } from '@/lib/canvas/engine'
 import { useCanvasStore } from '@/stores/canvas'
 import { hexToRgba, rgbToHex } from '@/lib/canvas/flood-fill'
-import { encodeCanvasRegionSnapshot } from '@/lib/canvas/undo-manager'
 import {
   captureSelectionMoveStart,
   commitSelectionMove,
@@ -279,18 +278,6 @@ export function CanvasViewport({ engineRef, containerRef, ready }: CanvasViewpor
         engine.layerManager.setStrokeClip(tool === 'brush' ? clip : null)
         engine.brushSystem.setClipRect(tool === 'eraser' ? clip : null)
 
-        // Eraser strokes mutate the layer from the very first stamp, so
-        // read the pre-stroke pixels back NOW (synchronously). The raw
-        // canvas is cropped to the stroke's dirty rect at pointerup for
-        // the undo entry, and used as-is by stroke-cancel. Brush strokes
-        // need nothing here — the layer is untouched until commit, so
-        // their undo region is captured at pointerup instead.
-        if (tool === 'eraser') {
-          const layerId = engine.layerManager.activeLayerId
-          const canvas = layerId ? engine.layerManager.extractLayerCanvas(layerId) : null
-          engine.pendingPreStrokeCanvas = layerId && canvas ? { layerId, canvas } : null
-        }
-
         engine.strokeEngine.beginStroke(
           {
             x: canvasPoint.x,
@@ -557,28 +544,21 @@ export function CanvasViewport({ engineRef, containerRef, ready }: CanvasViewpor
         const wasEraser = engine.strokeEngine.isEraserStroke
         const bounds = engine.strokeEngine.getStrokeBounds()
 
-        // Dirty-region undo capture. Brush: the layer is still pristine
-        // here (the stroke lives in the scratchpad until endStroke), so
-        // read back just the stroke's rect NOW — the readback inside
-        // snapshotActiveLayerRegion is synchronous. Eraser: the layer
-        // was mutated live; crop the pointerdown full-layer readback to
-        // the same rect and encode only that.
+        // Dirty-region undo capture: read back just the stroke's rect NOW,
+        // synchronously, before endStroke. Brush: the layer is still
+        // pristine here (the stroke lives in the scratchpad until then).
+        // Eraser: the layer was mutated live and the scratchpad holds the
+        // pristine copy.
         let pending: Promise<LayerSnapshot | null> | null = null
         const region = bounds ? clampRegion(bounds, engine.width, engine.height) : null
-        if (!wasEraser && region) {
-          pending = engine.undoManager.snapshotActiveLayerRegion(region)
+        if (region) {
+          pending = wasEraser
+            ? engine.undoManager.snapshotHeldLayerRegion(region)
+            : engine.undoManager.snapshotActiveLayerRegion(region)
         }
 
         engine.strokeEngine.endStroke()
         engine.render()
-
-        if (wasEraser) {
-          const pre = engine.pendingPreStrokeCanvas
-          engine.pendingPreStrokeCanvas = null
-          if (pre && region) {
-            pending = encodeCanvasRegionSnapshot(pre.layerId, pre.canvas, region)
-          }
-        }
 
         // Push the undo entry once the PNG encode resolves. Pushes are
         // chained so two quick strokes land in the stack in draw order
