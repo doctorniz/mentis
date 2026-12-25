@@ -16,7 +16,6 @@ import { trackPathChanges } from '@/lib/fs/track'
 import { isTauri } from '@/lib/fs/platform'
 import { clearSearchIndex } from '@/lib/search/index'
 import { clearVaultChatSession } from '@/lib/chat/vault-chat-session'
-import { useVaultChatStore } from '@/stores/vault-chat'
 import { Toaster } from '@/components/ui/toaster'
 
 // Shown only when asked for from the landing page, so not part of startup.
@@ -138,7 +137,10 @@ export function AppRoot() {
   const handleCloseVault = useCallback(() => {
     const path = useVaultStore.getState().activeVaultPath
     if (path) clearVaultChatSession(path)
-    useVaultChatStore.getState().reset()
+    // Loaded here, not at startup: it brings the whole of chat with it.
+    void import('@/stores/vault-chat')
+      .then((m) => m.useVaultChatStore.getState().reset())
+      .catch(() => {})
     void forgetLastVault()
     setSession(null)
     clearSearchIndex()
