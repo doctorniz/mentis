@@ -79,7 +79,7 @@ storage pressure.
 
 ## 7. Startup bundle
 
-Initial JS + CSS is ~206 of 209 KB (the ratchet); every always-loaded
+Initial JS + CSS is ~195 of 196 KB (the ratchet); every always-loaded
 component adds to it.
 
 - **In place:** the budget is enforced in CI; editors, views and most
