@@ -472,12 +472,6 @@ export function CanvasViewport({ engineRef, containerRef, ready }: CanvasViewpor
 
       if (engine.strokeEngine.isDrawing) {
         const rect = e.currentTarget.getBoundingClientRect()
-        const state = useCanvasStore.getState()
-        const tool = state.activeTool
-        const settings =
-          tool === 'eraser'
-            ? { ...state.brushSettings, size: state.eraserSize }
-            : state.brushSettings
 
         // High-Hz styluses (and 120 Hz screens) deliver multiple samples
         // per animation frame; the React event only carries the last
@@ -501,17 +495,14 @@ export function CanvasViewport({ engineRef, containerRef, ready }: CanvasViewpor
           // expandCanvas preserves scratchpad content so the stroke is seamless.
           engine.expandToFit(canvasPoint.x, canvasPoint.y)
 
-          engine.strokeEngine.continueStroke(
-            {
-              x: canvasPoint.x,
-              y: canvasPoint.y,
-              pressure: sample.pointerType === 'mouse' ? 1.0 : sample.pressure || 0.5,
-              tiltX: sample.tiltX,
-              tiltY: sample.tiltY,
-              timestamp: sample.timeStamp,
-            },
-            settings,
-          )
+          engine.strokeEngine.continueStroke({
+            x: canvasPoint.x,
+            y: canvasPoint.y,
+            pressure: sample.pointerType === 'mouse' ? 1.0 : sample.pressure || 0.5,
+            tiltX: sample.tiltX,
+            tiltY: sample.tiltY,
+            timestamp: sample.timeStamp,
+          })
         }
         engine.render()
       }
