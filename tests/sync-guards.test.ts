@@ -60,7 +60,7 @@ function memoryFs(files: Map<string, Uint8Array>): FileSystemAdapter {
     writeFile: async (p, d) => void files.set(p, d),
     writeTextFile: async (p, t) => void files.set(p, enc(t)),
     exists: async (p) => files.has(p) || [...files.keys()].some((k) => k.startsWith(p + '/')),
-    stat: async () => ({ size: 0, createdAt: new Date(), modifiedAt: new Date() }),
+    stat: async () => ({ size: 0, createdAt: new Date(0), modifiedAt: new Date(0) }),
     mkdir: async () => {},
     readdir: async (dir) => {
       const prefix = dir ? dir + '/' : ''
