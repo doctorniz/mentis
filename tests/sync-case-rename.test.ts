@@ -66,6 +66,11 @@ class Disk {
     writeFile: async (p: string, d: Uint8Array) => void this.files.set(this.find(p), dec(d)!),
     exists: async (p: string) =>
       this.files.has(this.find(p)) || [...this.files.keys()].some((k) => k.startsWith(p + '/')),
+    stat: async (p: string) => ({
+      size: this.files.get(this.find(p))!.length,
+      createdAt: new Date(0),
+      modifiedAt: new Date(0),
+    }),
     remove: async (p: string) => void this.files.delete(this.find(p)),
     mkdir: async () => {},
     rename: async (from: string, to: string) => this.rename(this.find(from), to),
