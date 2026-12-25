@@ -177,8 +177,17 @@ async function layerInk(page: Page): Promise<{ px: number; width: number }> {
   })
 }
 
-/** A pen stroke straight down from `from`, with the given tilt. */
-async function penStroke(page: Page, from: Point, length: number, tiltX = 0) {
+/**
+ * A pen stroke straight down from `from`, with the given tilt; `halfway` runs
+ * while the pen is still down.
+ */
+async function penStroke(
+  page: Page,
+  from: Point,
+  length: number,
+  tiltX = 0,
+  halfway?: () => Promise<void>,
+) {
   const cdp = await page.context().newCDPSession(page)
   const pen = { pointerType: 'pen' as const, force: 0.8, tiltX, tiltY: 0 }
   await cdp.send('Input.dispatchMouseEvent', {
@@ -191,6 +200,7 @@ async function penStroke(page: Page, from: Point, length: number, tiltX = 0) {
     ...pen,
   })
   for (let i = 1; i <= 12; i++) {
+    if (i === 6) await halfway?.()
     await cdp.send('Input.dispatchMouseEvent', {
       type: 'mouseMoved',
       x: from.x,
@@ -211,6 +221,22 @@ async function penStroke(page: Page, from: Point, length: number, tiltX = 0) {
   })
   await cdp.detach()
   await page.waitForTimeout(300)
+}
+
+/** Fingers that stay on the screen: `down` with every point touching, then `up`. */
+async function touches(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  return {
+    down: (points: Point[]) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: points.map((p, id) => ({ ...p, id })),
+      }),
+    up: async () => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await cdp.detach()
+    },
+  }
 }
 
 test.describe('30 — Pen', () => {
@@ -252,5 +278,48 @@ test.describe('30 — Pen', () => {
       { x: b.x + b.width * 0.6, y: b.y + 200 },
     )
     expect((await layerInk(page)).px).toBe(afterPen.px)
+  })
+
+  test('30.9 A palm that lands while the pen erases changes nothing', async ({
+    vaultPage: page,
+  }) => {
+    await openCanvas(page)
+    const b = await box(page, page.locator('[class*="overflow-hidden"] canvas').first())
+    const top = { x: b.x + b.width * 0.3, y: b.y + 40 }
+    await penStroke(page, top, 160)
+    const drawn = await layerInk(page)
+    expect(drawn.px).toBeGreaterThan(0)
+
+    await page.keyboard.press('e')
+    const palm = await touches(page)
+    await penStroke(page, top, 160, 0, async () => {
+      await palm.down([{ x: b.x + b.width * 0.6, y: b.y + 150 }])
+      await palm.down([
+        { x: b.x + b.width * 0.6, y: b.y + 150 },
+        { x: b.x + b.width * 0.7, y: b.y + 170 },
+      ])
+    })
+    await palm.up()
+    expect((await layerInk(page)).px).toBe(0)
+
+    // One undo brings back all of it, from before the palm as well as after.
+    await page.keyboard.press('Control+z')
+    await expect.poll(() => layerInk(page).then((s) => s.px)).toBe(drawn.px)
+  })
+
+  test('30.10 The pen draws while a palm rests on the screen', async ({ vaultPage: page }) => {
+    await openCanvas(page)
+    const b = await box(page, page.locator('[class*="overflow-hidden"] canvas').first())
+    const top = { x: b.x + b.width * 0.3, y: b.y + 40 }
+    await penStroke(page, top, 120)
+    const drawn = await layerInk(page)
+    await page.keyboard.press('Control+z')
+    await expect.poll(() => layerInk(page).then((s) => s.px)).toBe(0)
+
+    const palm = await touches(page)
+    await palm.down([{ x: b.x + b.width * 0.6, y: b.y + 150 }])
+    await penStroke(page, top, 120)
+    await palm.up()
+    expect((await layerInk(page)).px).toBe(drawn.px)
   })
 })
