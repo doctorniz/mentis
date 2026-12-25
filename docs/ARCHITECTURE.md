@@ -144,8 +144,8 @@ TauriAdapter ┘   (the shell's vault_* commands: a folder path, or a content://
 ```
 
 The open vault's `vaultFs` is wrapped once more (`src/lib/fs/track.ts`): writes
-to one file land in the order they were made, and stars follow renames and
-deletes.
+to one file land in the order they were made, renames and deletes wait for the
+writes ahead of them (30 s at most), and stars follow both.
 
 The Rust `vault_*` commands resolve every path inside a root the user chose
 (no `..`, no symlinks out). On Android a root is a picked SAF tree; reads and

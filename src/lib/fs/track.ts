@@ -7,25 +7,45 @@ export interface PathChangeListeners {
   onRemove?: (path: string) => void
 }
 
+/** How long a change that never ends (a lost native call) holds up the next. */
+const STUCK_MS = 30_000
+
+const overlap = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
+
 /**
  * Wraps an adapter so listeners hear about every successful rename and
  * delete made through it, whichever feature made them. Writes to one file land
  * in the order they were made: storage may finish two at once the other way
  * round, and an autosave would then replace the newer text saved on closing.
+ * Renames and deletes take their turn too, or a write still going would bring
+ * the old file back; and `stat` answers once the writes ahead of it are in.
  */
 export function trackPathChanges(
   inner: FileSystemAdapter,
   listeners: PathChangeListeners,
 ): FileSystemAdapter {
-  const writing = new Map<string, Promise<void>>()
-  const inTurn = (path: string, write: () => Promise<void>): Promise<void> => {
-    const mine = writing.get(path)?.then(write, write) ?? write()
-    writing.set(path, mine)
-    const done = () => {
-      if (writing.get(path) === mine) writing.delete(path)
+  const changes = new Set<{ paths: string[]; done: Promise<void> }>()
+  const ahead = (paths: string[]) =>
+    [...changes]
+      .filter((c) => c.paths.some((a) => paths.some((b) => overlap(a, b))))
+      .map((c) => c.done)
+  const inTurn = (paths: string[], change: () => Promise<void>): Promise<void> => {
+    const before = ahead(paths)
+    let free = () => {}
+    const mine = { paths, done: new Promise<void>((resolve) => (free = resolve)) }
+    changes.add(mine)
+    const end = () => {
+      changes.delete(mine)
+      free()
     }
-    mine.then(done, done)
-    return mine
+    const start = () => {
+      const stuck = setTimeout(end, STUCK_MS)
+      return change().finally(() => {
+        clearTimeout(stuck)
+        end()
+      })
+    }
+    return before.length > 0 ? Promise.all(before).then(start) : start()
   }
 
   return {
@@ -33,24 +53,27 @@ export function trackPathChanges(
     init: () => inner.init(),
     readFile: (path) => inner.readFile(path),
     readTextFile: (path) => inner.readTextFile(path),
-    writeFile: (path, data) => inTurn(path, () => inner.writeFile(path, data)),
-    writeTextFile: (path, content) => inTurn(path, () => inner.writeTextFile(path, content)),
+    writeFile: (path, data) => inTurn([path], () => inner.writeFile(path, data)),
+    writeTextFile: (path, content) => inTurn([path], () => inner.writeTextFile(path, content)),
     exists: (path) => inner.exists(path),
-    stat: (path) => inner.stat(path),
     mkdir: (path) => inner.mkdir(path),
     readdir: (path) => inner.readdir(path),
     copy: (from, to) => inner.copy(from, to),
 
+    async stat(path) {
+      await Promise.all(ahead([path]))
+      return inner.stat(path)
+    },
     async rename(from, to) {
-      await inner.rename(from, to)
+      await inTurn([from, to], () => inner.rename(from, to))
       listeners.onRename?.(from, to)
     },
     async remove(path) {
-      await inner.remove(path)
+      await inTurn([path], () => inner.remove(path))
       listeners.onRemove?.(path)
     },
     async removeDir(path) {
-      await inner.removeDir(path)
+      await inTurn([path], () => inner.removeDir(path))
       listeners.onRemove?.(path)
     },
 
