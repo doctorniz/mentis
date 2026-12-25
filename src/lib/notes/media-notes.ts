@@ -1,3 +1,4 @@
+import { encodeMediaSrc } from '@/core/render/resolve-images'
 import type { FileSystemAdapter } from '@/lib/fs'
 import { saveAsset, saveRecording } from '@/lib/notes/assets'
 import { join, openVaultFile } from '@/lib/notes/file-actions'
@@ -78,7 +79,7 @@ export async function savePhoto(
     attachments(),
   )
   const title = mediaNoteTitle('Photo')
-  const body = `![${title}](${image})`
+  const body = `![${title}](${encodeMediaSrc(image)})`
   if (notebook === null) {
     const item = await useBoardStore.getState().captureThought(fs, `# ${title}\n\n${body}`)
     return announceThought('Photo', item.path)

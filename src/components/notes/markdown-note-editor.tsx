@@ -24,7 +24,9 @@ import { collectMarkdownPaths } from '@/lib/notes/collect-markdown-paths'
 import { detectEditorTabType } from '@/lib/notes/editor-tab-from-path'
 import { fileTypes, titleForPath } from '@/core/registries'
 import { removeSearchDocument } from '@/lib/search/index'
-import { saveAsset, assetToBlobUrl } from '@/lib/notes/assets'
+import { mediaToBlobUrl } from '@/core/render/resolve-images'
+import { saveAsset } from '@/lib/notes/assets'
+import { attachmentsDir } from '@/lib/vault/attachments-dir'
 import type { FileEntry } from '@/types/files'
 import { buildExportHtml, printExportHtml } from '@/lib/notes/export-pdf'
 import { downloadTextFile } from '@/lib/browser/download-file'
@@ -86,17 +88,21 @@ function voiceAttachmentFromFrontmatter(
 
 function NoteVoiceAttachment({
   vaultPath,
+  noteDir,
   durationSec,
 }: {
+  /** As the note has it: from its own folder, or from the vault's root. */
   vaultPath: string
+  noteDir: string
   durationSec: number | null
 }) {
   const { vaultFs } = useVaultSession()
+  const assetsDir = useVaultStore((s) => attachmentsDir(s.config))
   const [blobUrl, setBlobUrl] = useState<string | null>(null)
 
   useEffect(() => {
     let url: string | null = null
-    assetToBlobUrl(vaultFs, vaultPath)
+    mediaToBlobUrl(vaultFs, vaultPath, noteDir, assetsDir)
       .then((u) => {
         url = u
         setBlobUrl(u)
@@ -107,7 +113,7 @@ function NoteVoiceAttachment({
     return () => {
       if (url) URL.revokeObjectURL(url)
     }
-  }, [vaultFs, vaultPath])
+  }, [vaultFs, vaultPath, noteDir, assetsDir])
 
   if (!blobUrl) return null
 
@@ -972,7 +978,13 @@ export const MarkdownNoteEditor = forwardRef<
     }
     const noteTitle = path.replace(/\.md$/i, '').split('/').pop() ?? 'note'
     try {
-      const html = await buildExportHtml(docJson, noteTitle, vaultFs)
+      const html = await buildExportHtml(
+        docJson,
+        noteTitle,
+        vaultFs,
+        parentDir(path),
+        attachmentsDir(useVaultStore.getState().config),
+      )
       printExportHtml(html)
     } catch (e) {
       console.error('Print preparation failed', e)
@@ -1075,6 +1087,7 @@ export const MarkdownNoteEditor = forwardRef<
             <div className="px-10">
               <NoteVoiceAttachment
                 vaultPath={voiceAttach.path}
+                noteDir={parentDir(path)}
                 durationSec={voiceAttach.duration}
               />
             </div>

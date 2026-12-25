@@ -81,7 +81,7 @@ export function stripBoardImageMarkdown(body: string): { stripped: string; image
   return { stripped, imageLines }
 }
 
-/** Paths from `![](path)` excluding http(s) and blob URLs. */
+/** Paths from `![](path)`, percent-decoded, excluding http(s) and blob URLs. */
 export function extractBoardVaultImagePaths(body: string): string[] {
   const paths: string[] = []
   for (const match of body.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) {
@@ -89,7 +89,11 @@ export function extractBoardVaultImagePaths(body: string): string[] {
     if (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('blob:')) {
       continue
     }
-    paths.push(src)
+    try {
+      paths.push(decodeURIComponent(src))
+    } catch {
+      paths.push(src)
+    }
   }
   return paths
 }

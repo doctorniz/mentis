@@ -6,6 +6,7 @@ import { Check, PencilLine } from 'lucide-react'
 import { VaultImageView } from '@/components/notes/vault-image-view'
 import { imageNodeAttributes } from '@/lib/editor/vault-image-node'
 import { cn } from '@/utils/cn'
+import { folderOfFile } from '@/core/render/resolve-images'
 import type { FileSystemAdapter } from '@/lib/fs'
 
 let _vaultFs: FileSystemAdapter | null = null
@@ -14,14 +15,21 @@ export function setImageVaultFs(fs: FileSystemAdapter) {
   _vaultFs = fs
 }
 
+/** Options of the image and video nodes in a live editor. */
+export interface VaultMediaOptions {
+  /** The note being edited: its links are first looked for in its own folder. */
+  currentNotePath?: () => string | null
+}
+
 const MIN_WIDTH_PX = 80
 
-function ImageNodeView({ node, selected, updateAttributes }: NodeViewProps) {
+function ImageNodeView({ node, extension, selected, updateAttributes }: NodeViewProps) {
   const { src, alt, width } = node.attrs as {
     src: string
     alt?: string | null
     width?: number | null
   }
+  const notePath = (extension.options as VaultMediaOptions).currentNotePath?.()
   /** Live width while dragging the handle; null when idle. */
   const [dragWidth, setDragWidth] = useState<number | null>(null)
   const [editingAlt, setEditingAlt] = useState(false)
@@ -80,6 +88,7 @@ function ImageNodeView({ node, selected, updateAttributes }: NodeViewProps) {
           src={src}
           alt={alt}
           vaultFs={_vaultFs}
+          noteDir={folderOfFile(notePath ?? '')}
           imgClassName={displayWidth ? 'w-full my-0' : 'my-0'}
         />
 
@@ -163,11 +172,15 @@ function ImageNodeView({ node, selected, updateAttributes }: NodeViewProps) {
   )
 }
 
-export const VaultImageExtension = Node.create({
+export const VaultImageExtension = Node.create<VaultMediaOptions>({
   name: 'image',
   group: 'block',
   draggable: true,
   atom: true,
+
+  addOptions() {
+    return { currentNotePath: undefined }
+  },
 
   addAttributes() {
     return imageNodeAttributes()

@@ -3,7 +3,10 @@ import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react'
 import type { NodeViewProps } from '@tiptap/react'
 import { useEffect, useRef, useState } from 'react'
 import type { FileSystemAdapter } from '@/lib/fs'
-import { assetToBlobUrl } from '@/lib/notes/assets'
+import { folderOfFile, mediaToBlobUrl } from '@/core/render/resolve-images'
+import type { VaultMediaOptions } from '@/lib/editor/vault-image-extension'
+import { attachmentsDir } from '@/lib/vault/attachments-dir'
+import { useVaultStore } from '@/stores/vault'
 
 let _vaultFs: FileSystemAdapter | null = null
 
@@ -11,8 +14,11 @@ export function setVideoVaultFs(fs: FileSystemAdapter) {
   _vaultFs = fs
 }
 
-function VideoNodeView({ node }: NodeViewProps) {
+function VideoNodeView({ node, extension }: NodeViewProps) {
   const { src, title } = node.attrs as { src: string; title?: string }
+  const notePath = (extension.options as VaultMediaOptions).currentNotePath?.()
+  const noteDir = folderOfFile(notePath ?? '')
+  const assetsDir = useVaultStore((s) => attachmentsDir(s.config))
   const [blobUrl, setBlobUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const urlRef = useRef<string | null>(null)
@@ -20,7 +26,7 @@ function VideoNodeView({ node }: NodeViewProps) {
   useEffect(() => {
     if (!_vaultFs || !src) return
     let revoked = false
-    void assetToBlobUrl(_vaultFs, src)
+    void mediaToBlobUrl(_vaultFs, src, noteDir, assetsDir)
       .then((url) => {
         if (revoked) {
           URL.revokeObjectURL(url)
@@ -41,7 +47,7 @@ function VideoNodeView({ node }: NodeViewProps) {
       }
       setBlobUrl(null)
     }
-  }, [src])
+  }, [src, noteDir, assetsDir])
 
   if (!_vaultFs) {
     return (
@@ -81,11 +87,15 @@ function VideoNodeView({ node }: NodeViewProps) {
   )
 }
 
-export const VaultVideoExtension = Node.create({
+export const VaultVideoExtension = Node.create<VaultMediaOptions>({
   name: 'vaultVideo',
   group: 'block',
   draggable: true,
   atom: true,
+
+  addOptions() {
+    return { currentNotePath: undefined }
+  },
 
   addAttributes() {
     return {

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { FileSystemAdapter } from '@/lib/fs'
 import { assetToBlobUrl, isImagePath } from '@/lib/notes/assets'
+import { mediaToBlobUrl } from '@/core/render/resolve-images'
+import { attachmentsDir } from '@/lib/vault/attachments-dir'
+import { useVaultStore } from '@/stores/vault'
 import { cn } from '@/utils/cn'
 
 /**
@@ -12,16 +15,20 @@ export function VaultImageView({
   src,
   alt,
   vaultFs,
+  noteDir,
   imgClassName,
 }: {
   src: string
   alt?: string | null
   vaultFs: FileSystemAdapter
+  /** The folder of the note `src` is a link in; left out, `src` is the file's own path. */
+  noteDir?: string
   /** Merged with default inline styles (e.g. centred preview: object-contain, max height). */
   imgClassName?: string
 }) {
   const [blobUrl, setBlobUrl] = useState<string | null>(null)
   const [error, setError] = useState(false)
+  const assetsDir = useVaultStore((s) => attachmentsDir(s.config))
 
   useEffect(() => {
     if (!src) return
@@ -35,7 +42,11 @@ export function VaultImageView({
     }
     let revoked = false
     let url: string | null = null
-    void assetToBlobUrl(vaultFs, src)
+    const loading =
+      noteDir === undefined
+        ? assetToBlobUrl(vaultFs, src)
+        : mediaToBlobUrl(vaultFs, src, noteDir, assetsDir)
+    void loading
       .then((u) => {
         if (revoked) {
           URL.revokeObjectURL(u)
@@ -50,7 +61,7 @@ export function VaultImageView({
       revoked = true
       if (url) URL.revokeObjectURL(url)
     }
-  }, [src, vaultFs])
+  }, [src, vaultFs, noteDir, assetsDir])
 
   if (error || !blobUrl) {
     return (

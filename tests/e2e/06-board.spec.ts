@@ -1,4 +1,4 @@
-import { test, expect, navigateTo } from './fixtures'
+import { test, expect, navigateTo, writeVaultFile } from './fixtures'
 
 /**
  * Board (quick capture) E2E tests — QA plan section 6.
@@ -278,6 +278,19 @@ test.describe('6.3 Layout & Edge Cases', () => {
     await expect(cardByText(page, 'Rapid 2')).toBeHidden()
     await expect(cardByText(page, 'Rapid 3')).toBeVisible()
   })
+})
+
+test('6.3.5 An image linked from the Thoughts folder shows on its card', async ({
+  vaultPage: page,
+}) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>'
+  await writeVaultFile(page, 'Thoughts/My Files/dot.svg', svg)
+  await writeVaultFile(page, 'Thoughts/Dot.md', '# Dot\n\n![A dot](My%20Files/dot.svg)\n')
+  await openBoard(page)
+  await expect(cardByText(page, 'Dot').getByRole('img', { name: 'A dot' })).toHaveJSProperty(
+    'naturalWidth',
+    8,
+  )
 })
 
 /* ================================================================== */

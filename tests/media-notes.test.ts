@@ -53,7 +53,8 @@ describe('photos and voice notes from the bottom bar', () => {
     expect(image).toMatch(/^Files: mine\/image-.+\.jpg$/)
     const [path, raw] = only(texts)
     expect(path).toMatch(/^Garden\/Beds\/Photo .+\.md$/)
-    expect(raw).toContain(`](${image})`)
+    // Encoded, or markdown would not read a path with a space as an image.
+    expect(raw).toContain(`](${image.replace('Files: mine', 'Files%3A%20mine')})`)
     expect(reindexed).toEqual([path])
     expect(useBoardStore.getState().items).toHaveLength(0)
   })

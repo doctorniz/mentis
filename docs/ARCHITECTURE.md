@@ -165,6 +165,14 @@ but `Calendar/` in the tree: there the Calendar folder opens the Calendar
 view and lists no files, as the Thoughts folder opens Thoughts and the tasks
 inbox's folder (`Tasks/` in a new vault) opens Tasks.
 
+**Links to images, video and recordings** may be relative to the note they are
+in. A link is looked for in the note's folder, then in the attachment folder,
+then as written from the vault's root (`src/core/render/resolve-images.ts`,
+shared by the note and journal editors, printing, thoughts and slides); `..` is
+not followed. New files still go to the attachment folder, linked from the root.
+In markdown an image path with a space, or anything else a link cannot hold
+bare, is percent-encoded; `![[…]]` embeds keep the path as it is.
+
 **Markdown notes** load into the editor through marked and save through
 turndown (`src/lib/editor/markdown-bridge.ts`). Opening and saving a note
 without edits leaves it byte-for-byte the same for what the editor writes

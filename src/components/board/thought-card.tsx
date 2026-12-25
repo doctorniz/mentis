@@ -10,9 +10,11 @@ import {
   boardMarkdownToJSON,
   boardJSONToMarkdown,
 } from '@/lib/editor/board-extensions'
-import { assetToBlobUrl } from '@/lib/notes/assets'
+import { findVaultMedia, folderOfFile, mediaToBlobUrl } from '@/core/render/resolve-images'
+import { attachmentsDir } from '@/lib/vault/attachments-dir'
 import { AudioPlayer } from '@/components/audio/audio-player'
 import { useBoardStore } from '@/stores/board'
+import { useVaultStore } from '@/stores/vault'
 import type { BoardItem, ThoughtColor } from '@/types/board'
 import { cn } from '@/utils/cn'
 import { useUiStore } from '@/stores/ui'
@@ -170,13 +172,22 @@ function EditContent({ item, onDone }: { item: BoardItem; onDone: () => void }) 
 }
 
 /** Image card with a blob URL loaded from the vault FS. */
-function ImagePreview({ vaultPath, alt }: { vaultPath: string; alt: string }) {
+function ImagePreview({
+  vaultPath,
+  noteDir,
+  alt,
+}: {
+  vaultPath: string
+  noteDir: string
+  alt: string
+}) {
   const { vaultFs } = useVaultSession()
+  const assetsDir = useVaultStore((s) => attachmentsDir(s.config))
   const [blobUrl, setBlobUrl] = useState<string | null>(null)
 
   useEffect(() => {
     let url: string | null = null
-    assetToBlobUrl(vaultFs, vaultPath)
+    mediaToBlobUrl(vaultFs, vaultPath, noteDir, assetsDir)
       .then((u) => {
         url = u
         setBlobUrl(u)
@@ -188,7 +199,7 @@ function ImagePreview({ vaultPath, alt }: { vaultPath: string; alt: string }) {
       if (url) URL.revokeObjectURL(url)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vaultPath])
+  }, [vaultPath, noteDir, assetsDir])
 
   if (!blobUrl) return null
 
@@ -211,13 +222,22 @@ function parseImageFromBody(body: string): { alt: string; vaultPath: string } | 
 }
 
 /** Audio player for board audio thoughts. */
-function AudioPreview({ audioPath, duration }: { audioPath: string; duration: number | null }) {
+function AudioPreview({
+  audioPath,
+  noteDir,
+  duration,
+}: {
+  audioPath: string
+  noteDir: string
+  duration: number | null
+}) {
   const { vaultFs } = useVaultSession()
+  const assetsDir = useVaultStore((s) => attachmentsDir(s.config))
   const [blobUrl, setBlobUrl] = useState<string | null>(null)
 
   useEffect(() => {
     let url: string | null = null
-    assetToBlobUrl(vaultFs, audioPath)
+    mediaToBlobUrl(vaultFs, audioPath, noteDir, assetsDir)
       .then((u) => {
         url = u
         setBlobUrl(u)
@@ -229,7 +249,7 @@ function AudioPreview({ audioPath, duration }: { audioPath: string; duration: nu
       if (url) URL.revokeObjectURL(url)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audioPath])
+  }, [audioPath, noteDir, assetsDir])
 
   if (!blobUrl) return null
 
@@ -265,7 +285,13 @@ function TranscribeButton({ item }: { item: BoardItem }) {
       if (!item.audioPath || transcribing) return
       setTranscribing(true)
       try {
-        const audioBytes = await vaultFs.readFile(item.audioPath)
+        const found = await findVaultMedia(
+          vaultFs,
+          item.audioPath,
+          folderOfFile(item.path),
+          attachmentsDir(useVaultStore.getState().config),
+        )
+        const audioBytes = await vaultFs.readFile(found ?? item.audioPath)
         const { transcribeAudio } = await import('@/lib/audio/transcribe')
         const { text } = await transcribeAudio(audioBytes)
         if (text) {
@@ -323,6 +349,7 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
   }, [highlighted])
   const colors = COLOR_CLASSES[item.color] ?? COLOR_CLASSES.yellow
 
+  const noteDir = folderOfFile(item.path)
   const imageInfo = useMemo(() => parseImageFromBody(item.body), [item.body])
 
   const handleDelete = useCallback(
@@ -376,7 +403,9 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
       }}
     >
       {/* Image always visible — even in edit mode — so it cannot be lost */}
-      {imageInfo && <ImagePreview vaultPath={imageInfo.vaultPath} alt={imageInfo.alt} />}
+      {imageInfo && (
+        <ImagePreview vaultPath={imageInfo.vaultPath} noteDir={noteDir} alt={imageInfo.alt} />
+      )}
 
       <div className="p-4">
         {/* Audio player for audio thoughts */}
@@ -388,7 +417,11 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
                 Voice Note
               </span>
             </div>
-            <AudioPreview audioPath={item.audioPath} duration={item.audioDuration} />
+            <AudioPreview
+              audioPath={item.audioPath}
+              noteDir={noteDir}
+              duration={item.audioDuration}
+            />
           </div>
         )}
 
