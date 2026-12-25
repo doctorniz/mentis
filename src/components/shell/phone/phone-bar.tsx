@@ -7,26 +7,32 @@ import {
   Lightbulb,
   Mic,
   NotebookPen,
+  PenTool,
   type LucideIcon,
 } from 'lucide-react'
 import { useVaultSession } from '@/contexts/vault-fs-context'
+import { useIsTablet } from '@/lib/browser/use-is-tablet'
 import { useKeyboardOpen } from '@/lib/browser/use-keyboard-open'
 import { createNoteIn } from '@/lib/notes/file-actions'
 import { usePhoneHomeStore } from '@/stores/phone-home'
 import { toast } from '@/stores/toast'
 import { cn } from '@/utils/cn'
+import { newDrawing } from './drawing'
 import { addPhoto } from './photo'
 
-function BarButton({
+export function BarButton({
   icon: Icon,
   label,
   onClick,
   accent = false,
+  small = false,
 }: {
   icon: LucideIcon
   label: string
   onClick: () => void
   accent?: boolean
+  /** A tablet's size. */
+  small?: boolean
 }) {
   return (
     <button
@@ -34,8 +40,9 @@ function BarButton({
       aria-label={label}
       onClick={onClick}
       className={cn(
+        'pointer-events-auto flex shrink-0 items-center justify-center rounded-full transition-transform active:scale-95',
         // Five of them fit the narrowest phone (320px) at a finger's size.
-        'pointer-events-auto flex size-[min(3.5rem,15vw)] shrink-0 items-center justify-center rounded-full transition-transform active:scale-95',
+        small ? 'size-12' : 'size-[min(3.5rem,15vw)]',
         accent ? 'bg-accent text-accent-fg' : 'bg-bg-tertiary text-fg',
       )}
     >
@@ -66,13 +73,15 @@ export const BAR_CLEARANCE = 'pb-[calc(8rem+env(safe-area-inset-bottom))]'
 
 /**
  * The bottom of Home and of each notebook: a photo, a voice note and a new
- * notebook; inside one, a new note and every other kind of file. What is added
+ * notebook; inside one, a new note and every other kind of file. On a tablet
+ * narrow enough for the phone's layout, a pen for a new canvas too. What is added
  * in a notebook stays in it; from Home, photos and voice notes are thoughts.
  */
 export function PhoneBar() {
   const { vaultFs } = useVaultSession()
   const folder = usePhoneHomeStore((s) => s.folder)
   const openSheet = usePhoneHomeStore((s) => s.openSheet)
+  const isTablet = useIsTablet()
 
   const addNote = () => {
     createNoteIn(vaultFs, folder ?? '').catch((err: unknown) => {
@@ -104,6 +113,13 @@ export function PhoneBar() {
             onClick={() => openSheet({ kind: 'new-file', folder })}
           />
         </>
+      )}
+      {isTablet && (
+        <BarButton
+          icon={PenTool}
+          label="New canvas"
+          onClick={() => void newDrawing(vaultFs, folder)}
+        />
       )}
     </Bar>
   )

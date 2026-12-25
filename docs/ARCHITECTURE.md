@@ -242,7 +242,8 @@ highlighted. Dates are read by
 chrono-node (loaded lazily, English only), never by AI. Capture is reachable
 from the capture bar, the floating button in the bottom right of a wide
 screen (`capture-fab.tsx`; not in Thoughts, Chat or on a canvas, whose own
-controls sit there), the command palette, the desktop's global hotkey and
+controls sit there; on a tablet the phone's bar takes its place, with a pen for
+a new canvas, `tablet-bar.tsx`), the command palette, the desktop's global hotkey and
 overlay window, and on the phone from Home's Mentis button, shares, app shortcuts, a
 widget and a Quick Settings tile.
 

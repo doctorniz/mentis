@@ -1,22 +1,14 @@
 import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { CaptureBar } from '@/modules/capture/capture-bar'
-import { useUiStore } from '@/stores/ui'
-
-/** What Capture starts with on each page: what that page shows. */
-const DESTINATION_FOR_VIEW: Record<string, string> = {
-  tasks: 'task',
-  calendar: 'calendar',
-  journal: 'journal',
-  bookmarks: 'bookmark',
-}
+import { destinationForView } from './view-destination'
 
 /**
  * Capture over whatever is showing, from the floating button: a card in the
- * bottom right. Phones have the Mentis sheet instead.
+ * bottom right. Phones and tablets have the Mentis sheet instead.
  */
 export default function CaptureSheet({ onClose }: { onClose: () => void }) {
-  const [initial] = useState(() => DESTINATION_FOR_VIEW[useUiStore.getState().activeView])
+  const [initial] = useState(destinationForView)
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
