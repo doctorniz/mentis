@@ -1,4 +1,5 @@
 import type { FileSystemAdapter } from '@/lib/fs/types'
+import type { VaultChange } from '@/lib/fs/track'
 import type { RemoteSyncProvider, RemoteFileEntry, SyncManifestEntry, SyncStatus } from './types'
 import { SyncState } from './sync-state'
 import { detectLocalChanges, hashBytes, walkDir, type HashCache } from './change-detector'
@@ -21,6 +22,7 @@ import {
   isCanvasPath,
   isDamagedCanvas,
   isDrawingPath,
+  isLayerPath,
   layerPaths,
   type CanvasRefs,
 } from './canvas-conflict'
@@ -60,12 +62,20 @@ export type DeleteConfirmer = (counts: { deletes: number; tracked: number }) => 
 export type PulledListener = (path: string, data: Uint8Array) => void
 
 /**
- * An open drawing is saved every few seconds, each time with whole layers, so it is sent
- * once its saves have paused for this long.
+ * A file changed here is sent once its changes have paused for this long: an open drawing
+ * is saved every few seconds, each time with whole layers.
  */
-export const DRAWING_PAUSE_MS = 5_000
+export const SEND_PAUSE_MS = 5_000
 /** How often one send looks again for files saved, or changed on Dropbox, meanwhile. */
 const DRAWING_SEND_ROUNDS = 5
+
+/** Whether `path` is one of `paths`, or in a folder that is. */
+function isUnder(path: string, paths: Set<string>): boolean {
+  for (let end = path.length; end > 0; end = path.lastIndexOf('/', end - 1)) {
+    if (paths.has(path.slice(0, end))) return true
+  }
+  return false
+}
 
 export class SyncManager {
   private state: SyncState
@@ -88,13 +98,23 @@ export class SyncManager {
   private refused = new Set<string>()
   /** The last send of each file still under way: one at a time, each onto the one before. */
   private sending = new Map<string, Promise<boolean>>()
-  /** Drawings saved here and not sent yet. */
-  private drawingsToSend = new Set<string>()
-  private drawingTimer: ReturnType<typeof setTimeout> | null = null
-  /** The full sync, pull or send of drawings in progress; a poll tick during it is skipped. */
+  /** Paths changed here a moment ago: the timer of the last change, and whether it left. */
+  private changing = new Map<string, { timer: ReturnType<typeof setTimeout>; gone: boolean }>()
+  /**
+   * Paths whose changes have paused and are not sent yet, and whether each was deleted or
+   * moved away. Asking the disk will not do: where case does not count, a file renamed only
+   * in case is still found under its old name.
+   */
+  private toSend = new Map<string, boolean>()
+  /**
+   * What was deleted or moved away in the app since the last full sync. That is no reason
+   * to ask before deleting it on Dropbox, as files that vanished some other way are.
+   */
+  private removedHere = new Set<string>()
+  /** The full sync, pull or send of changes in progress; a poll tick during it is skipped. */
   private inFlight: Promise<void> | null = null
-  /** The send of drawings, while that is what `inFlight` is. */
-  private sendingDrawings: Promise<void> | null = null
+  /** The send of changes, while that is what `inFlight` is. */
+  private sendingChanges: Promise<void> | null = null
   /** Set for good by `stop`: another manager may be using the manifest by now. */
   private stopped = false
   /** The remote trash is emptied of old days once per manager (per launch). */
@@ -219,7 +239,7 @@ export class SyncManager {
   // --------------- Full sync (vault open) ---------------
 
   fullSync(): Promise<void> {
-    const sending = this.sendingDrawings
+    const sending = this.sendingChanges
     if (this.inFlight && this.inFlight !== sending) return this.inFlight
     return this.exclusive(async () => {
       await sending?.catch(() => {})
@@ -233,6 +253,7 @@ export class SyncManager {
     this.remoteDrawingsKept.clear()
     this.drawingWinners.clear()
     const refused = this.takeRefused()
+    const removedBefore = [...this.removedHere]
     try {
       await this.provider.prepareRemoteRoot?.()
 
@@ -307,7 +328,8 @@ export class SyncManager {
         else forget.push(entry.path)
       }
 
-      const deletes = trashRemote.length + trashLocal.length
+      const unexplained = trashRemote.filter((path) => !isUnder(path, this.removedHere))
+      const deletes = unexplained.length + trashLocal.length
       const keep = !(await this.mayDelete(deletes, manifestMap.size))
       this.setStatus('syncing', 'Syncing…')
 
@@ -405,16 +427,15 @@ export class SyncManager {
         const asset = drawingAssetOf(path)
         if (asset && manifestMap.get(path)?.remoteHash !== remote.hash) changedThere.add(asset)
       }
-      const back = keep
-        ? new Set<string>()
-        : await this.bringBackDrawings(
-            trashRemote,
-            changedThere,
-            async (path) => remoteMap.get(path) ?? null,
-          )
+      const kept = new Set(keep ? unexplained : [])
+      const back = await this.bringBackDrawings(
+        trashRemote.filter((path) => !kept.has(path)),
+        changedThere,
+        async (path) => remoteMap.get(path) ?? null,
+      )
       for (const path of trashRemote) {
         if (back.has(path)) continue
-        if (keep) {
+        if (kept.has(path)) {
           await this.pullFile(path, remoteMap.get(path)!)
         } else {
           await this.trashRemoteFile(path)
@@ -437,6 +458,7 @@ export class SyncManager {
       }
 
       for (const path of forget) await this.state.removeEntry(path)
+      for (const path of removedBefore) this.removedHere.delete(path)
       await this.finishDrawings()
 
       if (result.cursor) {
@@ -459,19 +481,9 @@ export class SyncManager {
 
   // --------------- Push single file (after save) ---------------
 
-  /** A drawing is sent later, with its layers: see `DRAWING_PAUSE_MS`. */
+  /** Send a file at once. Any other change here is sent soon after: see `changedHere`. */
   async pushFile(path: string): Promise<void> {
     if (this.isExcluded(path)) return
-    if (isCanvasPath(path)) {
-      if (this.stopped) return
-      this.drawingsToSend.add(path)
-      if (this.drawingTimer) clearTimeout(this.drawingTimer)
-      this.drawingTimer = setTimeout(() => {
-        // `sendDrawing` reports a failure via setStatus.
-        this.sendDrawings().catch(() => {})
-      }, DRAWING_PAUSE_MS)
-      return
-    }
     if ((await this.isUntouchedTutorial(path)) && !(await this.state.getEntry(path))) return
     this.setStatus('syncing', `Pushing ${path}…`)
     try {
@@ -489,38 +501,118 @@ export class SyncManager {
     if (this.refused.has(path)) await this.pull()
   }
 
+  // --------------- Send what changed here ---------------
+
+  /** A file or folder was written, moved or deleted in the app: it is sent after a pause. */
+  changedHere({ here, gone }: VaultChange): void {
+    if (this.stopped) return
+    const paths = new Map<string, boolean>()
+    const note = (given: string | undefined, isGone: boolean) => {
+      const path = given?.replace(/^\/+/, '')
+      // A drawing's layers go with its `.canvas`, which is written after them.
+      if (path && !this.isExcluded(path) && !isLayerPath(path)) paths.set(path, isGone)
+    }
+    note(gone, true)
+    note(here, false)
+    if (paths.size === 0) return
+    const timer = setTimeout(() => {
+      for (const [path, isGone] of paths) {
+        // Changed again since: that change has its own timer.
+        if (this.changing.get(path)?.timer !== timer) continue
+        this.changing.delete(path)
+        this.toSend.set(path, isGone)
+      }
+      // A failure is reported via setStatus.
+      this.sendPaused().catch(() => {})
+    }, SEND_PAUSE_MS)
+    for (const [path, isGone] of paths) {
+      this.changing.set(path, { timer, gone: isGone })
+      if (isGone) this.removedHere.add(path)
+      else this.removedHere.delete(path)
+    }
+  }
+
+  /** Send everything changed here now, without waiting for a pause. */
+  async sendChanges(): Promise<void> {
+    for (const [path, { gone }] of this.changing) this.toSend.set(path, gone)
+    this.changing.clear()
+    await this.sendPaused()
+  }
+
   /**
-   * Send the drawings saved here now. It takes its turn with full syncs and pulls, which
-   * would otherwise see half a drawing arrive on Dropbox and take it for another device's.
+   * It takes its turn with full syncs and pulls, which would otherwise see half a drawing
+   * arrive on Dropbox and take it for another device's.
    */
-  async sendDrawings(): Promise<void> {
-    if (this.drawingTimer) clearTimeout(this.drawingTimer)
-    this.drawingTimer = null
+  private async sendPaused(): Promise<void> {
     while (this.inFlight) await this.inFlight.catch(() => {})
-    if (this.drawingsToSend.size === 0) return
-    const paths = [...this.drawingsToSend]
-    this.drawingsToSend.clear()
+    if (this.toSend.size === 0) return
+    const changes = [...this.toSend]
+    this.toSend.clear()
     const run = this.exclusive(async () => {
       let failure: unknown
-      for (const path of paths) {
+      const removed: string[] = []
+      const attempt = async (tried: [string, boolean][], send: () => Promise<void>) => {
         try {
-          await this.sendDrawing(path)
+          await send()
         } catch (err) {
           // Offline, say: the next check of Dropbox tries again.
-          this.drawingsToSend.add(path)
+          for (const [path, gone] of tried) {
+            if (!this.toSend.has(path)) this.toSend.set(path, gone)
+          }
           failure ??= err
         }
       }
+      for (const [path, gone] of changes) {
+        if (gone) removed.push(path)
+        else await attempt([[path, false]], () => this.sendPath(path))
+      }
+      await attempt(
+        removed.map((path) => [path, true]),
+        () => this.sendRemovals(removed),
+      )
       if (!failure) return
       this.setStatus('error', failure instanceof Error ? failure.message : String(failure))
       throw failure
     })
-    this.sendingDrawings = run
+    this.sendingChanges = run
     try {
       await run
     } finally {
-      if (this.sendingDrawings === run) this.sendingDrawings = null
+      if (this.sendingChanges === run) this.sendingChanges = null
     }
+  }
+
+  /** Send a file, or the files of a folder that was moved or copied here. */
+  private async sendPath(path: string): Promise<void> {
+    if (this.stopped || !(await this.fs.exists(path))) return
+    const bytes = await this.fs.readFile(path).catch(() => null)
+    if (!bytes) {
+      for (const file of await walkDir(this.fs, path, this.isExcluded)) {
+        await this.sendPath(file.path)
+      }
+      return
+    }
+    if (isCanvasPath(path)) return this.sendDrawing(path)
+    const entry = await this.entryOf(path)
+    if (entry ? entry.localHash === (await hashBytes(bytes)) : await this.isUntouchedTutorial(path))
+      return
+    this.setStatus('syncing', `Pushing ${path}…`)
+    if (await this.pushFileInternal(path)) this.setStatus('idle')
+    // Changed by another device: bring that in now.
+    else await this.runPull()
+  }
+
+  /** What was deleted or moved away here: a full sync works out what that means there. */
+  private async sendRemovals(paths: string[]): Promise<void> {
+    if (paths.length === 0 || this.stopped) return
+    const gone = new Set(paths)
+    for (const { path } of await this.state.getAllEntries()) {
+      if (this.isExcluded(path) || !isUnder(path, gone)) continue
+      if (await this.fs.exists(path)) continue
+      return this.runFullSync()
+    }
+    // Nothing there was ever sent.
+    for (const path of paths) this.removedHere.delete(path)
   }
 
   private async sendDrawing(path: string): Promise<void> {
@@ -547,7 +639,7 @@ export class SyncManager {
       if (!taken) await this.runPull()
     }
     // Still being drawn on: the next send goes on from here.
-    this.drawingsToSend.add(path)
+    this.toSend.set(path, false)
     this.setStatus('idle')
   }
 
@@ -1275,8 +1367,8 @@ export class SyncManager {
     if (this.stopped) return
     this.pollTimer = setInterval(() => {
       this.pull()
-        // Drawings that could not be sent before; one just saved waits for its pause.
-        .then(() => (this.drawingTimer ? undefined : this.sendDrawings()))
+        // What could not be sent before; a change just made waits for its pause.
+        .then(() => this.sendPaused())
         .catch(() => {
           // error already set via setStatus
         })
@@ -1290,13 +1382,12 @@ export class SyncManager {
     }
   }
 
-  /** No more checks, and no more of a drawing is sent: the next full sync finds the rest. */
+  /** No more checks, and no more changes are sent: the next full sync finds the rest. */
   stop(): void {
     this.stopped = true
     this.stopPolling()
-    if (this.drawingTimer) clearTimeout(this.drawingTimer)
-    this.drawingTimer = null
-    this.drawingsToSend.clear()
+    this.changing.clear()
+    this.toSend.clear()
   }
 
   async disconnect(): Promise<void> {

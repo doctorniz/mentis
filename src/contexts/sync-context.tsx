@@ -11,7 +11,7 @@ import {
 } from 'react'
 import type { SyncStatus } from '@/lib/sync/types'
 import type { SyncManager } from '@/lib/sync/sync-manager'
-import type { FileSystemAdapter } from '@/lib/fs/types'
+import type { TrackedFs } from '@/lib/fs/track'
 import type { VaultSyncConfig } from '@/types/vault'
 import { toast } from '@/stores/toast'
 import { SYNC_SIGNED_IN_EVENT } from '@/lib/sync/oauth-session'
@@ -47,7 +47,7 @@ export function SyncProvider({
   syncConfig,
   children,
 }: {
-  vaultFs: FileSystemAdapter
+  vaultFs: TrackedFs
   /** Stable vault key for IndexedDB tokens (e.g. OPFS scoped path or `fsapi:…`). */
   vaultId: string
   /** Display name for building the default remote path (`/Apps/Mentis/<name>` in Dropbox). */
@@ -71,6 +71,11 @@ export function SyncProvider({
     return () => window.removeEventListener(SYNC_SIGNED_IN_EVENT, onSignedIn)
   }, [])
 
+  // A phone may stop the app soon after it is left, so nothing waits then.
+  const sendIfLeft = useCallback(() => {
+    if (document.visibilityState === 'hidden') managerRef.current?.sendChanges().catch(() => {})
+  }, [])
+
   // Primitive dependency key: excludePaths is a fresh array identity on
   // every config save; keying on the joined string avoids re-creating
   // the manager (and re-running fullSync) for unrelated config edits.
@@ -87,6 +92,7 @@ export function SyncProvider({
     }
 
     let cancelled = false
+    let stopListening = () => {}
 
     void (async () => {
       try {
@@ -106,7 +112,7 @@ export function SyncProvider({
         const { SyncManager } = await import('@/lib/sync/sync-manager')
         const mgr = new SyncManager(
           provider,
-          vaultFs,
+          vaultFs.quiet,
           vaultId,
           syncConfig.pollIntervalMs,
           excludePathsKey ? excludePathsKey.split('\n') : undefined,
@@ -153,6 +159,10 @@ export function SyncProvider({
         })
 
         managerRef.current = mgr
+        stopListening = vaultFs.onChange((change) => {
+          mgr.changedHere(change)
+          sendIfLeft()
+        })
         if (!cancelled) setCanManualSync(true)
 
         await mgr.fullSync()
@@ -168,6 +178,7 @@ export function SyncProvider({
 
     return () => {
       cancelled = true
+      stopListening()
       setDeleteQuestion((q) => {
         q?.answer(false)
         return null
@@ -186,26 +197,19 @@ export function SyncProvider({
     vaultId,
     vaultLabel,
     signInTick,
+    sendIfLeft,
   ])
 
-  // A phone may stop the app soon after it is left, so drawings do not wait then.
-  const sendDrawingsIfLeft = useCallback(() => {
-    if (document.visibilityState === 'hidden') managerRef.current?.sendDrawings().catch(() => {})
-  }, [])
   useEffect(() => {
-    document.addEventListener('visibilitychange', sendDrawingsIfLeft)
-    return () => document.removeEventListener('visibilitychange', sendDrawingsIfLeft)
-  }, [sendDrawingsIfLeft])
+    document.addEventListener('visibilitychange', sendIfLeft)
+    return () => document.removeEventListener('visibilitychange', sendIfLeft)
+  }, [sendIfLeft])
 
-  const pushFile = useCallback(
-    (path: string) => {
-      managerRef.current?.pushFile(path).catch(() => {
-        // fire-and-forget; status listener handles error display
-      })
-      sendDrawingsIfLeft()
-    },
-    [sendDrawingsIfLeft],
-  )
+  const pushFile = useCallback((path: string) => {
+    managerRef.current?.pushFile(path).catch(() => {
+      // fire-and-forget; status listener handles error display
+    })
+  }, [])
 
   const triggerFullSync = useCallback(() => {
     const mgr = managerRef.current

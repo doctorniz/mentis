@@ -12,7 +12,7 @@ import { useFileTreeStore } from '@/stores/file-tree'
 import { HOME_VIEW } from '@/core/registries'
 import { applyStartView, rememberLastFile } from '@/lib/vault/start-view'
 import { forgetLastVault } from '@/lib/vault/session'
-import { trackPathChanges } from '@/lib/fs/track'
+import { trackPathChanges, type TrackedFs } from '@/lib/fs/track'
 import { isTauri } from '@/lib/fs/platform'
 import { clearSearchIndex } from '@/lib/search/index'
 import { clearVaultChatSession } from '@/lib/chat/vault-chat-session'
@@ -26,11 +26,13 @@ const AboutOverlay = lazy(() =>
 // Stars are not needed to draw the first screen.
 const loadStars = () => import('@/lib/vault/starred')
 
+type TrackedSession = VaultSessionValue & { vaultFs: TrackedFs }
+
 function SyncProviderBridge({
   session,
   children,
 }: {
-  session: VaultSessionValue
+  session: TrackedSession
   children: React.ReactNode
 }) {
   const syncConfig = useVaultStore((s) => s.config?.sync)
@@ -48,11 +50,11 @@ function SyncProviderBridge({
 }
 
 export function AppRoot() {
-  const [session, setSession] = useState<VaultSessionValue | null>(null)
+  const [session, setSession] = useState<TrackedSession | null>(null)
   const [showAbout, setShowAbout] = useState(false)
 
   const handleVaultReady = useCallback((opened: VaultSessionValue) => {
-    // Every rename and delete made in the app passes through here, so stars follow.
+    // Every change made in the app passes through here, so stars and sync follow.
     const next = {
       ...opened,
       vaultFs: trackPathChanges(opened.vaultFs, {
