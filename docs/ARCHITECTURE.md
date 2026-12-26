@@ -114,11 +114,21 @@ which are in the vault and sync. A pin follows a rename made in the app, through
 the same listener as stars (`lib/vault/starred.ts`); one whose folder is gone is
 forgotten once the disk has been read. Settings › Phone lists them, and there is
 no pinning outside the phone layout. The bottom bar (`phone-bar.tsx`) is on Home, in each
-notebook and on Thoughts, where it takes the place of the page's own buttons and
-docked capture bar. A photo or voice note from it is a note in the open notebook
-(its image or recording in `Attachments/` beside it), or a thought from Home and
-Thoughts (`lib/notes/media-notes.ts`). The phone shell
+notebook, on Thoughts, where it takes the place of the page's own buttons and
+docked capture bar, on Tasks and its lists, and on the Calendar's day (not its
+week, month or reminders). A photo or voice note from it is a note in the open notebook
+(its image or recording in `Attachments/` beside it), or a thought everywhere
+else (`lib/notes/media-notes.ts`). The phone shell
 (`components/shell/phone/`) loads only on a narrow screen.
+
+Calendar, Tasks and Thoughts follow Home on a phone: pill tabs with no ruled
+strips, flat rounded cards, and a ⋯ that opens a sheet wherever a mouse would
+hover (`lib/browser/use-no-hover.ts`). A task row is laid out like a note row in
+a notebook, with its checkbox in the icon's place. The event and task editors
+are one frame (`ui/editor-dialog.tsx`), a sheet on a phone and a dialog
+elsewhere. Deleting a task from its row or a thought offers Undo; deleting an
+event or a list, or anything inside an editor, asks first. Back closes an open
+list before it leaves Tasks (`onStepBack` in `lib/browser/view-history.ts`).
 
 **Opening a vault.** What a vault opens to is a choice for the device, not the
 vault (`lib/vault/start-view.ts`, kept in `localStorage` as `mentis.startView`;

@@ -382,6 +382,17 @@ export const checklist = {
           ],
         },
         {
+          id: 'm2-phone-audit',
+          title: 'Phone Calendar, Tasks and Thoughts',
+          steps: [
+            'Tap a task row at its right end: nothing is deleted. Its ⋯ has Edit and Delete, and Delete offers Undo; the same for a thought',
+            'Event and task editors are sheets, usable with the keyboard up; Delete asks first, and Cancel there leaves the sheet open',
+            'Open a list: Back returns to the lists, and again leaves Tasks',
+            'The bottom bar is on Tasks, Lists and Calendar › Day, not Week or Month; the last row scrolls clear of it',
+            'Light and dark: placeholders, dates, thought and event colours are readable',
+          ],
+        },
+        {
           id: 'm2-transcribe',
           title: 'Transcription',
           steps: [
