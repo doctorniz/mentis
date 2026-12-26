@@ -432,6 +432,44 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     ).toBeVisible()
   })
 
+  test('20.4h Only notebooks can be pinned, not their sections', async ({ vaultPage: page }) => {
+    await seed(page, { 'Work/Plan.md': '# Plan\n', 'Work/Receipts/Taxi.md': '# Taxi\n' })
+    const pinned = list(page, 'Pinned').getByRole('listitem')
+    const pinButton = page.getByRole('button', { name: /^(Pin|Unpin) notebook$/ })
+    await page.getByRole('button', { name: 'Options for Work' }).tap()
+    await sheet(page).getByRole('button', { name: 'Pin notebook', exact: true }).tap()
+    await expect(pinned).toHaveText([/^Work/])
+
+    // The section's ⋯, from its notebook's page.
+    await list(page, 'Pinned').getByRole('button', { name: /^Work/ }).tap()
+    await expect(pinButton).toHaveCount(1)
+    await page.getByRole('button', { name: 'Options for Receipts' }).tap()
+    await expect(sheet(page).getByRole('button', { name: 'Rename' })).toBeVisible()
+    await expect(sheet(page).getByRole('button', { name: /pin notebook/i })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(sheet(page)).toHaveCount(0)
+
+    // The section's own page.
+    await list(page, 'Sections')
+      .getByRole('button', { name: /^Receipts/ })
+      .tap()
+    await expect(home(page).getByRole('heading', { name: 'Receipts', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Notebook options' })).toBeVisible()
+    await expect(pinButton).toHaveCount(0)
+
+    // A section pinned back when it could be is not shown, and its pin is forgotten.
+    await page.evaluate(() => {
+      const key = 'ink-pinned-notebooks'
+      const pins = JSON.parse(localStorage.getItem(key)!) as Record<string, string[]>
+      for (const vault of Object.keys(pins)) pins[vault] = ['Work/Receipts', ...pins[vault]!]
+      localStorage.setItem(key, JSON.stringify(pins))
+    })
+    expect(await storedPins(page)).toEqual(['Work/Receipts', 'Work'])
+    await page.reload()
+    await expect(pinned).toHaveText([/^Work/], { timeout: 30_000 })
+    await expect.poll(() => storedPins(page)).toEqual(['Work'])
+  })
+
   test('20.5 Bookmark categories drawer works with touch', async ({ vaultPage: page }) => {
     await phoneGoTo(page, 'Bookmarks')
 

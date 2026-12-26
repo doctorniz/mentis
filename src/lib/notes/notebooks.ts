@@ -15,6 +15,9 @@ export const UNFILED = 'Unfiled'
 
 const trimSlashes = (s: string) => s.replace(/^\/+|\/+$/g, '')
 
+/** True for a folder inside another: a section, not a notebook. */
+export const isSection = (folder: string) => trimSlashes(folder).includes('/')
+
 /** Folders with a page of their own (Calendar, Tasks, …) or the app's own: not notebooks. */
 export function pageFolders(config: VaultConfig | null): string[] {
   const inbox = trimSlashes(config?.taskInbox?.trim() || DEFAULT_TASK_INBOX)

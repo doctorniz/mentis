@@ -106,8 +106,9 @@ folders in them as sections (`lib/notes/notebooks.ts`). Folders with a page of
 their own (Calendar, Tasks, Thoughts, Journal, saved chats while chat is on),
 attachments and `_` folders are left out. Counts and dates come from the
 index's file list, never a walk. Which notebook and which sheet are open is
-`stores/phone-home.ts`. A notebook or section pinned from its ⋯ or its own page
+`stores/phone-home.ts`. A notebook pinned from its ⋯ or its own page
 is a card under Pinned, above the other notebooks and not repeated among them.
+Sections cannot be pinned; the pin of a notebook that becomes one is forgotten.
 Pins are folder paths kept per vault in `localStorage`
 (`stores/pinned-notebooks.ts`): this device's, like the tiles and unlike stars,
 which are in the vault and sync. A pin follows a rename made in the app, through
