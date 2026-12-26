@@ -191,6 +191,13 @@ test.describe('35 — Folders in the tree', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(work.locator('svg.lucide-briefcase')).toBeVisible()
     expect(await readVaultFile(page, 'Work/_config.md')).toBe('---\nicon: briefcase\n---\n')
+    // Another pick shows without a relaunch.
+    await openPicker()
+    await choose('plane')
+    await expect(work.locator('svg.lucide-plane')).toBeVisible()
+    await openPicker()
+    await choose('briefcase')
+    await expect(work.locator('svg.lucide-briefcase')).toBeVisible()
 
     await page.reload()
     await expect(work.locator('svg.lucide-briefcase')).toBeVisible({ timeout: 30_000 })
