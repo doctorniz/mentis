@@ -1,10 +1,9 @@
 import type { FileSystemAdapter } from '@/lib/fs'
 import type { Carried } from '@/lib/notes/note-attachments'
 import { fileTypes } from '@/core/registries'
-import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
 import { updateLinksAfterMoves, updateLinksAfterRename } from '@/lib/links/rename'
 import { detectEditorTabType, titleFromVaultPath } from '@/lib/notes/editor-tab-from-path'
-import { collectFilePaths, moveOnDisk } from '@/lib/notes/folder-ops'
+import { collectFilePaths, isTaken, moveOnDisk } from '@/lib/notes/folder-ops'
 import { allocateUniqueFilePath, getDefaultNoteContent } from '@/lib/notes/new-note'
 import { pendingMarkdownSaves } from '@/lib/notes/pending-saves'
 import { showEditor } from '@/lib/notes/show-editor'
@@ -98,15 +97,6 @@ async function settleSaves(path: string): Promise<void> {
     })
   }
   await closedSaves(path)
-}
-
-/**
- * Whether something else has the name `to`. Where case does not count, a file
- * would find itself there, so then the folder is read for that very name.
- */
-async function isTaken(fs: FileSystemAdapter, from: string, to: string): Promise<boolean> {
-  if (!vaultPathsPointToSameFile(from, to)) return fs.exists(to)
-  return (await fs.readdir(parentFolder(to))).some((e) => e.name === baseName(to))
 }
 
 /** The conversation about a PDF is kept by its path, so it moves too. */
