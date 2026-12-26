@@ -117,7 +117,14 @@ test.describe('9 — Calendar', () => {
       dialog = page.locator('[role="dialog"]')
       await expect(dialog).toBeVisible({ timeout: 5_000 })
       await dialog.getByRole('button', { name: 'Delete' }).click()
-      await page.waitForTimeout(1_500)
+      const confirm = page.getByRole('dialog', { name: 'Delete “Event to Delete”?' })
+      await confirm.getByRole('button', { name: 'Cancel' }).click()
+      await expect(confirm).toBeHidden()
+      await expect(dialog.getByPlaceholder('Event title')).toHaveValue('Event to Delete')
+
+      await dialog.getByRole('button', { name: 'Delete' }).click()
+      await confirm.getByRole('button', { name: 'Delete' }).click()
+      await expect(page.locator('[role="dialog"]')).toHaveCount(0)
 
       // Event should be gone
       await expect(page.getByText('Event to Delete')).not.toBeVisible({ timeout: 5_000 })

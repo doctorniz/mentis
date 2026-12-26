@@ -125,10 +125,10 @@ export async function navigateTo(page: Page, view: ViewName) {
       break
     case 'calendar':
       await page.keyboard.press('Control+3')
-      // The view's own tab.
+      // The view's own tab, which a phone calls Events.
       await page
         .getByRole('main')
-        .getByRole('button', { name: 'Calendar', exact: true })
+        .getByRole('button', { name: /^(Calendar|Events)$/ })
         .first()
         .click()
       break

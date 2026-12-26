@@ -38,11 +38,11 @@ async function box(page: Page, locator: ReturnType<Page['locator']>) {
   return b
 }
 
-async function addTask(page: Page, title: string) {
+async function addTask(page: Page, title: string, tokens = '') {
   await phoneGoTo(page, 'Tasks')
   await page.getByRole('button', { name: 'All tasks', exact: true }).tap()
   const bar = page.getByPlaceholder('Add a task...')
-  await bar.fill(title)
+  await bar.fill(title + tokens)
   await bar.press('Enter')
   await expect(page.getByText(title, { exact: true })).toBeVisible({ timeout: 10_000 })
   await bar.blur()
@@ -93,6 +93,62 @@ test.describe('30 — Touch', () => {
     await expect(page.getByText('Water the ferns', { exact: true })).toBeVisible({
       timeout: 10_000,
     })
+  })
+
+  test('30.3b A task row has nothing hidden to tap: its actions are behind a ⋯', async ({
+    vaultPage: page,
+  }) => {
+    await addTask(page, 'Pay the rent', ' #home !1')
+    const row = page
+      .getByRole('main')
+      .getByRole('button', { name: /Pay the rent/ })
+      .first()
+    const options = row.getByRole('button', { name: /^Options for Pay the rent/ })
+    await expect(page.getByRole('button', { name: /^(Edit|Delete) task$/ })).toHaveCount(0)
+    await expect(row.getByText('#home')).toBeVisible()
+
+    // Just short of the ⋯, where the buttons used to be: the task opens.
+    const b = await box(page, row)
+    const o = await box(page, options)
+    expect(Math.min(o.width, o.height)).toBeGreaterThanOrEqual(44)
+    await page.touchscreen.tap(o.x - 12, b.y + b.height / 2)
+    const editor = page.getByRole('dialog', { name: 'Edit Task' })
+    await expect(editor).toBeVisible()
+    await editor.getByRole('button', { name: 'Cancel' }).tap()
+    // The very end is the ⋯.
+    await page.touchscreen.tap(b.x + b.width - 20, b.y + b.height / 2)
+    const menu = page.getByRole('dialog')
+    await expect(menu.getByRole('button', { name: 'Edit' })).toBeVisible()
+    await expect(page.getByText('Deleted “Pay the rent')).toHaveCount(0)
+
+    await menu.getByRole('button', { name: 'Delete' }).tap()
+    await expect(row).toBeHidden()
+    await page.getByRole('button', { name: 'Undo' }).tap()
+    await expect(row).toBeVisible()
+  })
+
+  test('30.3c A thought is deleted, brought back and moved from its ⋯', async ({
+    vaultPage: page,
+  }) => {
+    await phoneGoTo(page, 'Thoughts')
+    await page.getByRole('button', { name: 'New thought' }).tap()
+    await expect(page.locator('.board-editor')).toBeFocused()
+    await page.keyboard.type('Call the bank')
+
+    // Straight from the editor, with nothing saved yet.
+    const options = page.getByRole('button', { name: 'Thought options' })
+    const o = await box(page, options)
+    expect(Math.min(o.width, o.height)).toBeGreaterThanOrEqual(44)
+    await options.tap()
+    const menu = page.getByRole('dialog')
+    await menu.getByRole('button', { name: 'Delete' }).tap()
+    await expect(page.getByText(/board is empty/i)).toBeVisible()
+    await page.getByRole('button', { name: 'Undo' }).tap()
+    await expect(page.getByText('Call the bank')).toBeVisible()
+
+    await options.tap()
+    await menu.getByRole('button', { name: 'Move to Vault' }).tap()
+    await expect(page.locator('.tiptap').filter({ hasText: 'Call the bank' })).toBeVisible()
   })
 
   test('30.4 Swipe between days in the journal', async ({ vaultPage: page }) => {

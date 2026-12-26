@@ -172,6 +172,9 @@ test.describe('6.1 Thought CRUD', () => {
 
     // Card should be removed
     await expect(cardByText(page, 'Delete me')).toBeHidden()
+
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(cardByText(page, 'Delete me')).toBeVisible()
   })
 
   test('6.1.6 Auto-save on edit — content persists after navigation', async ({
