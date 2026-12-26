@@ -70,6 +70,9 @@ function queueSave(path: string, save: () => Promise<void>): Promise<void> {
   return queued
 }
 
+/** Resolves once what was typed in a thought is in its file. */
+export const thoughtSaved = async (path: string) => savesInFlight.get(path)
+
 export const useBoardStore = create<BoardState>()(
   immer((set, get) => ({
     items: [],

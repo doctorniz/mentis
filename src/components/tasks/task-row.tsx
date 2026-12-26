@@ -1,12 +1,15 @@
 import { useCallback, useState } from 'react'
-import { Check, ChevronDown, ChevronRight, Pencil, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Ellipsis, Pencil, Trash2 } from 'lucide-react'
+import { IconButton } from '@/components/shell/phone/icon-button'
+import { Sheet, SheetRow } from '@/components/shell/phone/sheet'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import { formatDueLabel, isDueToday, isOverdue } from '@/lib/tasks'
+import { useNoHover } from '@/lib/browser/use-no-hover'
 import { useSwipe } from '@/lib/browser/use-swipe'
 import { useTasksStore } from '@/stores/tasks'
-import { toast } from '@/stores/toast'
 import type { TaskItem } from '@/types/tasks'
 import { cn } from '@/utils/cn'
+import { useDeleteTask } from './use-delete-task'
 
 /** A note's name for showing beside its task: the file name without `.md`. */
 export const noteName = (path: string) => path.split('/').pop()!.replace(/\.md$/i, '')
@@ -33,7 +36,9 @@ export function TaskRow({
 }) {
   const { vaultFs } = useVaultSession()
   const toggleTask = useTasksStore((s) => s.toggleTask)
-  const removeTask = useTasksStore((s) => s.removeTask)
+  const deleteTask = useDeleteTask()
+  const noHover = useNoHover()
+  const [menuOpen, setMenuOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [hovered, setHovered] = useState(false)
 
@@ -52,9 +57,9 @@ export function TaskRow({
   const handleDelete = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
-      void removeTask(vaultFs, item)
+      void deleteTask(item)
     },
-    [vaultFs, item, removeTask],
+    [item, deleteTask],
   )
 
   const handleEdit = useCallback(
@@ -68,21 +73,9 @@ export function TaskRow({
   const priorityRing = PRIORITY_RING[item.priority] ?? 'border-border'
 
   // Touch: swipe right to complete (or reopen), left to delete with Undo.
-  const swipeDelete = useCallback(async () => {
-    // Undo puts the note back as it was.
-    const saved = await vaultFs.readTextFile(item.path).catch(() => null)
-    await removeTask(vaultFs, item)
-    toast.withAction(`Deleted “${item.title || 'Untitled'}”`, {
-      label: 'Undo',
-      run: () =>
-        void (async () => {
-          if (saved !== null) await useTasksStore.getState().restoreNote(vaultFs, item.path, saved)
-        })(),
-    })
-  }, [vaultFs, item, removeTask])
   const swipe = useSwipe({
     onRight: () => void toggleTask(vaultFs, item),
-    onLeft: () => void swipeDelete(),
+    onLeft: () => void deleteTask(item),
   })
 
   return (
@@ -113,7 +106,8 @@ export function TaskRow({
           role="button"
           tabIndex={0}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') onEdit(item)
+            // Enter on a button inside it is that button's.
+            if (e.key === 'Enter' && e.target === e.currentTarget) onEdit(item)
           }}
         >
           {/* Collapse chevron or spacer */}
@@ -203,33 +197,67 @@ export function TaskRow({
               </span>
             )}
 
-            {/* Hover actions */}
-            <div
-              className={cn(
-                'flex gap-0.5 transition-opacity',
-                hovered ? 'opacity-100' : 'opacity-0',
-              )}
-            >
-              <button
-                type="button"
-                onClick={handleEdit}
-                className="text-fg-muted/60 hover:text-fg touch-manipulation rounded-md p-1 transition-colors"
-                aria-label="Edit task"
+            {/* Actions: on hover, or behind a ⋯ where nothing hovers. */}
+            {noHover ? (
+              <span onClick={(e) => e.stopPropagation()}>
+                <IconButton
+                  icon={Ellipsis}
+                  label={`Options for ${item.title || 'Untitled'}`}
+                  onClick={() => setMenuOpen(true)}
+                  className="text-fg-tertiary"
+                />
+              </span>
+            ) : (
+              <div
+                className={cn(
+                  'flex gap-0.5 transition-opacity',
+                  // What cannot be seen cannot be clicked: a finger on a laptop's screen.
+                  hovered ? 'opacity-100' : 'pointer-events-none opacity-0',
+                )}
               >
-                <Pencil className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="text-fg-muted/60 hover:text-destructive touch-manipulation rounded-md p-1 transition-colors"
-                aria-label="Delete task"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={handleEdit}
+                  className="text-fg-muted/60 hover:text-fg touch-manipulation rounded-md p-1 transition-colors"
+                  aria-label="Edit task"
+                >
+                  <Pencil className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  className="text-fg-muted/60 hover:text-danger touch-manipulation rounded-md p-1 transition-colors"
+                  aria-label="Delete task"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
+
+      {menuOpen && (
+        <Sheet title={item.title || 'Untitled'} showTitle onClose={() => setMenuOpen(false)}>
+          <SheetRow
+            icon={Pencil}
+            label="Edit"
+            onClick={() => {
+              setMenuOpen(false)
+              onEdit(item)
+            }}
+          />
+          <SheetRow
+            icon={Trash2}
+            label="Delete"
+            danger
+            onClick={() => {
+              setMenuOpen(false)
+              void deleteTask(item)
+            }}
+          />
+        </Sheet>
+      )}
 
       {/* Children */}
       {hasChildren &&
