@@ -2,9 +2,21 @@ import { tileOptions } from '@/components/shell/phone/tiles'
 import { useRegistryConfig } from '@/core/registries'
 import { MAX_TILES, usePinnedTilesStore } from '@/stores/pinned-tiles'
 import { cn } from '@/utils/cn'
+import { PinnedNotebooksSetting } from './pinned-notebooks-setting'
+
+/** What is pinned to Home: its tiles, then its notebooks. One panel, so startup knows of one. */
+export default function PinnedToHomeSetting() {
+  return (
+    <div className="space-y-3">
+      <PinnedTiles />
+      <h4 className="text-fg-muted text-sm">Pinned notebooks</h4>
+      <PinnedNotebooksSetting />
+    </div>
+  )
+}
 
 /** The tiles at the top of Home, in the order they were picked. */
-export default function PinnedTilesSetting() {
+function PinnedTiles() {
   useRegistryConfig()
   const { tiles, setTiles } = usePinnedTilesStore()
   const options = tileOptions()

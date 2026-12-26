@@ -30,6 +30,7 @@ import { useUiStore } from '@/stores/ui'
 import { MoveSheet } from './move-sheet'
 import { NameSheet } from './name-sheet'
 import { Sheet, SheetRow } from './sheet'
+import { usePinToggle } from './use-pinned-notebooks'
 
 const AttachmentsOption = lazy(() => import('@/components/notes/attachments-option'))
 const NotebookIconPicker = lazy(() => import('@/components/notes/notebook-icon-picker'))
@@ -142,6 +143,7 @@ export function NotebookOptions({
   const openFolder = usePhoneHomeStore((s) => s.openFolder)
   /** Its own page is showing, rather than a list it is in. */
   const inside = usePhoneHomeStore((s) => s.folder === folder)
+  const pin = usePinToggle(folder)
   const name = baseName(folder)
 
   if (step === 'section') {
@@ -206,6 +208,16 @@ export function NotebookOptions({
           <SheetRow icon={FolderPlus} label="New section" onClick={() => setStep('section')} />
           <SheetRow icon={PenLine} label="Rename" onClick={() => setStep('rename')} />
           <SheetRow icon={Smile} label="Icon" onClick={() => setStep('icon')} />
+          {pin && (
+            <SheetRow
+              icon={pin.icon}
+              label={pin.label}
+              onClick={() => {
+                pin.toggle()
+                onClose()
+              }}
+            />
+          )}
           <SheetRow icon={Trash2} label="Delete" danger onClick={() => setStep('delete')} />
         </>
       )}

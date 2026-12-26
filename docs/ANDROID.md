@@ -112,7 +112,8 @@ Narrow screens (the phone app and the web app on a phone) share one layout:
   (`localStorage`) — and the vault's folders as notebooks, with Recent and
   Starred beside them. A notebook lists its folders as sections, then its
   files; root files are in Unfiled. A notebook's or section's ⋯ has Icon, kept
-  in the folder's `_config.md`.
+  in the folder's `_config.md`, and Pin notebook, which lists it first on Home,
+  on this device only.
 - Home and notebooks have a bottom bar (`phone-bar.tsx`): photo, voice note,
   new notebook (in a notebook, new note) and Mentis, a sheet that saves what is
   typed or asks chat. Ask is greyed out where this device cannot reach a model

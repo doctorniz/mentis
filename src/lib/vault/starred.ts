@@ -1,6 +1,7 @@
 import type { FileSystemAdapter } from '@/lib/fs'
 import { changeConfig } from '@/lib/vault/change-config'
 import { useFileTreeStore } from '@/stores/file-tree'
+import { usePinnedNotebooksStore } from '@/stores/pinned-notebooks'
 import { useVaultStore } from '@/stores/vault'
 
 const trim = (p: string) => p.replace(/^\/+|\/+$/g, '')
@@ -67,9 +68,16 @@ export function startStarredSync(vaultFs: FileSystemAdapter, vaultPath: string):
   }
 }
 
-/** Keep stars attached to files that move, and drop those of deleted files. */
+/** Keep stars and pinned notebooks attached to what moves, and drop those of what is deleted. */
 export function moveStars(from: string, to: string | null): void {
   const current = useFileTreeStore.getState().starredPaths
   const next = remapStarred(current, from, to)
   if (next !== current) useFileTreeStore.setState({ starredPaths: next })
+
+  const vault = useVaultStore.getState().activeVaultPath ?? ''
+  const { pins, setPinned } = usePinnedNotebooksStore.getState()
+  const pinned = pins[vault]
+  if (!pinned) return
+  const moved = remapStarred(pinned, from, to)
+  if (moved !== pinned) setPinned(vault, moved)
 }

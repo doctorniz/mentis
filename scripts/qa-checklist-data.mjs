@@ -373,6 +373,15 @@ export const checklist = {
           ],
         },
         {
+          id: 'm2-pinned-notebooks',
+          title: 'Pinned notebooks',
+          steps: [
+            'Pin a notebook from its ⋯ and another from its page: under Pinned on Home, in that order, not repeated below, also after a relaunch',
+            'Rename a pinned notebook here: still pinned. Rename one on another device and sync: its pin goes, no message',
+            'Settings › Phone lists the pins and × unpins; another device shows none of them',
+          ],
+        },
+        {
           id: 'm2-transcribe',
           title: 'Transcription',
           steps: [
