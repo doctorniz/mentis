@@ -75,8 +75,23 @@ export function trackViewHistory(): () => void {
   }
 }
 
+/** A page's own step back, taken before leaving it. */
+let withinPage: (() => void) | null = null
+
+/** While a page shows something it opened (a list), back runs `fn` instead. Returns what ends that. */
+export function onStepBack(fn: () => void): () => void {
+  withinPage = fn
+  return () => {
+    if (withinPage === fn) withinPage = null
+  }
+}
+
 /** Go back one step. False if there is nowhere to go back to. */
 export function stepBack(): boolean {
+  if (withinPage) {
+    withinPage()
+    return true
+  }
   const ui = useUiStore.getState()
   const phone = isPhone()
   if (phone && viewId(ui.activeView) === 'tree') return usePhoneHomeStore.getState().back()

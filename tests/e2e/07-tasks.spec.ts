@@ -178,6 +178,42 @@ test.describe('7 — Tasks', () => {
       await expect
         .poll(() => readVaultFile(page, 'Tasks/Inbox.md'), { timeout: 10_000 })
         .not.toContain('Task to delete')
+
+      await page.getByRole('button', { name: 'Undo' }).click()
+      await expect(r).toBeVisible()
+      await expect
+        .poll(() => readVaultFile(page, 'Tasks/Inbox.md'), { timeout: 10_000 })
+        .toContain('- [ ] Task to delete')
+    })
+
+    test('7.3.4b Deleting from the dialog asks first, for a subtask too', async ({
+      vaultPage: page,
+    }) => {
+      await addTask(page, 'Plan party', 'Plan party')
+      await row(page, 'Plan party').click()
+      const dialog = page.getByRole('dialog', { name: 'Edit Task' })
+      await dialog.getByPlaceholder('Add subtask').fill('Buy balloons')
+      await dialog.getByPlaceholder('Add subtask').press('Enter')
+      await dialog.getByRole('button', { name: 'Delete subtask' }).click()
+      await page
+        .getByRole('dialog', { name: 'Delete “Buy balloons”?' })
+        .getByRole('button', { name: 'Delete' })
+        .click()
+      await expect
+        .poll(() => readVaultFile(page, 'Tasks/Inbox.md'), { timeout: 10_000 })
+        .not.toContain('Buy balloons')
+      await expect(dialog).toBeVisible()
+
+      await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+      const confirm = page.getByRole('dialog', { name: 'Delete “Plan party”?' })
+      await confirm.getByRole('button', { name: 'Cancel' }).click()
+      expect(await readVaultFile(page, 'Tasks/Inbox.md')).toContain('Plan party')
+      await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+      await confirm.getByRole('button', { name: 'Delete' }).click()
+      await expect(dialog).toBeHidden()
+      await expect
+        .poll(() => readVaultFile(page, 'Tasks/Inbox.md'), { timeout: 10_000 })
+        .not.toContain('Plan party')
     })
 
     test('7.3.5 The dialog edits the line, and adds subtasks under it', async ({

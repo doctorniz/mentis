@@ -221,15 +221,17 @@ export function BoardView() {
           </div>
         ) : items.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6">
-            <p className="text-fg-muted text-sm">Your board is empty.</p>
-            <button
-              type="button"
-              onClick={() => handleAdd('yellow')}
-              className="bg-accent text-accent-fg hover:bg-accent/90 flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
-            >
-              <Plus className="size-4" />
-              Add a thought
-            </button>
+            <p className="text-fg-tertiary text-sm">Your board is empty.</p>
+            {!phone && (
+              <button
+                type="button"
+                onClick={() => handleAdd('yellow')}
+                className="bg-accent text-accent-fg hover:bg-accent/90 flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+              >
+                <Plus className="size-4" />
+                Add a thought
+              </button>
+            )}
           </div>
         ) : (
           <div className="p-4" style={{ columns: '280px', columnGap: '12px' }}>

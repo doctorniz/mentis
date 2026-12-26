@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, Loader2, Mic, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, Loader2, Mic, Sparkles, Trash2 } from 'lucide-react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { marked } from 'marked'
 import { sanitizeHtml } from '@/lib/sanitize-html'
@@ -13,6 +13,12 @@ import {
 import { findVaultMedia, folderOfFile, mediaToBlobUrl } from '@/core/render/resolve-images'
 import { attachmentsDir } from '@/lib/vault/attachments-dir'
 import { AudioPlayer } from '@/components/audio/audio-player'
+import { IconButton } from '@/components/shell/phone/icon-button'
+import { Sheet, SheetRow } from '@/components/shell/phone/sheet'
+import type { FileSystemAdapter } from '@/lib/fs'
+import { MOBILE_NAV_MEDIA_QUERY } from '@/lib/browser/breakpoints'
+import { useMediaQuery } from '@/lib/browser/use-media-query'
+import { useNoHover } from '@/lib/browser/use-no-hover'
 import { useBoardStore } from '@/stores/board'
 import { useVaultStore } from '@/stores/vault'
 import type { BoardItem, ThoughtColor } from '@/types/board'
@@ -24,24 +30,24 @@ import { toast } from '@/stores/toast'
 
 const COLOR_CLASSES: Record<ThoughtColor, { bg: string; border: string }> = {
   yellow: {
-    bg: 'bg-amber-50 dark:bg-amber-950/30',
+    bg: 'bg-amber-50 dark:bg-amber-900/40',
     border: 'border-amber-200/60 dark:border-amber-800/40',
   },
-  blue: { bg: 'bg-sky-50 dark:bg-sky-950/30', border: 'border-sky-200/60 dark:border-sky-800/40' },
+  blue: { bg: 'bg-sky-50 dark:bg-sky-900/40', border: 'border-sky-200/60 dark:border-sky-800/40' },
   pink: {
-    bg: 'bg-pink-50 dark:bg-pink-950/30',
+    bg: 'bg-pink-50 dark:bg-pink-900/40',
     border: 'border-pink-200/60 dark:border-pink-800/40',
   },
   green: {
-    bg: 'bg-emerald-50 dark:bg-emerald-950/30',
+    bg: 'bg-emerald-50 dark:bg-emerald-900/40',
     border: 'border-emerald-200/60 dark:border-emerald-800/40',
   },
   purple: {
-    bg: 'bg-violet-50 dark:bg-violet-950/30',
+    bg: 'bg-violet-50 dark:bg-violet-900/40',
     border: 'border-violet-200/60 dark:border-violet-800/40',
   },
   white: {
-    bg: 'bg-white dark:bg-zinc-900/60',
+    bg: 'bg-white dark:bg-zinc-800',
     border: 'border-zinc-200/60 dark:border-zinc-700/40',
   },
 }
@@ -89,6 +95,9 @@ function ReadContent({ body }: { body: string }) {
     />
   )
 }
+
+/** The last save an editor started: a delete waits for it, so that Undo brings back what was typed. */
+let lastSave: Promise<void> = Promise.resolve()
 
 function EditContent({ item, onDone }: { item: BoardItem; onDone: () => void }) {
   const { vaultFs } = useVaultSession()
@@ -143,7 +152,7 @@ function EditContent({ item, onDone }: { item: BoardItem; onDone: () => void }) 
     )
 
     const parts = [markdown, ...updatedImageLines].filter(Boolean)
-    void updateItem(vaultFs, item.path, parts.length ? `\n${parts.join('\n\n')}\n` : '\n')
+    lastSave = updateItem(vaultFs, item.path, parts.length ? `\n${parts.join('\n\n')}\n` : '\n')
   }, [editor, vaultFs, item.path, updateItem, imageLines])
 
   const handleBlur = useCallback(
@@ -329,16 +338,47 @@ function TranscribeButton({ item }: { item: BoardItem }) {
   )
 }
 
+/** Delete a thought and its recording, with an Undo that puts both back. */
+async function deleteThought(fs: FileSystemAdapter, item: BoardItem) {
+  try {
+    await lastSave
+    const files = [item.path, ...(item.audioPath ? [item.audioPath] : [])]
+    const saved = await Promise.all(
+      files.map(async (path) => ({ path, bytes: await fs.readFile(path).catch(() => null) })),
+    )
+    await useBoardStore.getState().removeItem(fs, item.path)
+    toast.withAction('Deleted the thought', {
+      label: 'Undo',
+      run: () => {
+        void (async () => {
+          for (const { path, bytes } of saved) {
+            if (bytes && !(await fs.exists(path))) await fs.writeFile(path, bytes)
+          }
+          await useBoardStore.getState().loadBoard(fs)
+        })().catch((err: unknown) => {
+          console.error('Undo failed:', err)
+          toast.error('Could not undo')
+        })
+      },
+    })
+  } catch (err) {
+    console.error('Deleting the thought failed:', err)
+    toast.error('Could not delete the thought')
+  }
+}
+
 export function ThoughtCard({ item }: { item: BoardItem }) {
   const { vaultFs } = useVaultSession()
   const activeItemPath = useBoardStore((s) => s.activeItemPath)
   const setActiveItem = useBoardStore((s) => s.setActiveItem)
-  const removeItem = useBoardStore((s) => s.removeItem)
   const moveToVault = useBoardStore((s) => s.moveToVault)
   const isEditing = activeItemPath === item.path
   const highlighted = useBoardStore((s) => s.highlightPath === item.path)
   const cardRef = useRef<HTMLDivElement>(null)
   const [hovered, setHovered] = useState(false)
+  const phone = useMediaQuery(MOBILE_NAV_MEDIA_QUERY)
+  const noHover = useNoHover()
+  const [menuOpen, setMenuOpen] = useState(false)
 
   // Just added from elsewhere: bring it into view and mark it for a moment.
   useEffect(() => {
@@ -352,131 +392,171 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
   const noteDir = folderOfFile(item.path)
   const imageInfo = useMemo(() => parseImageFromBody(item.body), [item.body])
 
-  const handleDelete = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation()
-      void removeItem(vaultFs, item.path)
-    },
-    [vaultFs, item.path, removeItem],
-  )
+  /** The editor still has focus: leave it now, so what was typed is saved first. */
+  const endEdit = () => {
+    if (cardRef.current?.contains(document.activeElement)) {
+      ;(document.activeElement as HTMLElement).blur()
+    }
+  }
 
-  const handleMoveToVault = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation()
-      // The editor still has focus: leave it now, so what was typed is saved before the move.
-      if (cardRef.current?.contains(document.activeElement)) {
-        ;(document.activeElement as HTMLElement).blur()
+  const remove = () => {
+    endEdit()
+    void deleteThought(vaultFs, item)
+  }
+
+  const move = () => {
+    endEdit()
+    void (async () => {
+      const newPath = await moveToVault(vaultFs, item.path)
+      if (newPath) {
+        useEditorStore.getState().setPendingVaultOpenPath(newPath)
+        useUiStore.getState().setVaultMode('tree')
+        useUiStore.getState().setActiveView(HOME_VIEW)
+      } else {
+        toast.error('Could not move to vault')
       }
-      void (async () => {
-        const newPath = await moveToVault(vaultFs, item.path)
-        if (newPath) {
-          useEditorStore.getState().setPendingVaultOpenPath(newPath)
-          useUiStore.getState().setVaultMode('tree')
-          useUiStore.getState().setActiveView(HOME_VIEW)
-        } else {
-          toast.error('Could not move to vault')
-        }
-      })()
-    },
-    [vaultFs, item.path, moveToVault],
-  )
+    })()
+  }
 
   const isEmpty = !item.body.trim() && !item.title
 
   return (
-    <div
-      ref={cardRef}
-      data-highlighted={highlighted || undefined}
-      className={cn(
-        'group relative mb-3 break-inside-avoid overflow-hidden rounded-xl border transition-all duration-200',
-        colors.bg,
-        colors.border,
-        isEditing
-          ? 'ring-accent/30 shadow-md ring-1'
-          : 'shadow-sm hover:-translate-y-0.5 hover:shadow-md',
-        highlighted && 'ring-accent shadow-md ring-2',
-      )}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onClick={() => {
-        if (!isEditing) setActiveItem(item.path)
-      }}
-    >
-      {/* Image always visible — even in edit mode — so it cannot be lost */}
-      {imageInfo && (
-        <ImagePreview vaultPath={imageInfo.vaultPath} noteDir={noteDir} alt={imageInfo.alt} />
-      )}
-
-      <div className="p-4">
-        {/* Audio player for audio thoughts */}
-        {item.type === 'audio' && item.audioPath && (
-          <div className="mb-2">
-            <div className="mb-1.5 flex items-center gap-1.5">
-              <Mic className="text-fg-muted size-3" />
-              <span className="text-fg-muted text-[10px] font-medium tracking-wider uppercase">
-                Voice Note
-              </span>
-            </div>
-            <AudioPreview
-              audioPath={item.audioPath}
-              noteDir={noteDir}
-              duration={item.audioDuration}
-            />
-          </div>
+    <>
+      <div
+        ref={cardRef}
+        data-highlighted={highlighted || undefined}
+        className={cn(
+          'group relative mb-3 break-inside-avoid overflow-hidden transition-all duration-200',
+          colors.bg,
+          // On a phone, flat as Home's cards.
+          phone ? 'rounded-3xl' : ['rounded-xl border', colors.border],
+          isEditing
+            ? ['ring-accent/30 ring-1', !phone && 'shadow-md']
+            : !phone && 'shadow-sm hover:-translate-y-0.5 hover:shadow-md',
+          highlighted && ['ring-accent ring-2', !phone && 'shadow-md'],
+        )}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onClick={() => {
+          if (!isEditing) setActiveItem(item.path)
+        }}
+      >
+        {/* Image always visible — even in edit mode — so it cannot be lost */}
+        {imageInfo && (
+          <ImagePreview vaultPath={imageInfo.vaultPath} noteDir={noteDir} alt={imageInfo.alt} />
         )}
 
-        {/* Transcript for audio thoughts */}
-        {item.type === 'audio' && item.transcript && (
-          <div className="bg-fg/[0.03] mb-2 rounded-lg px-2.5 py-2">
-            <p className="text-fg-secondary text-xs leading-relaxed">{item.transcript}</p>
-          </div>
-        )}
-
-        {/* Transcribe button for audio thoughts without transcript */}
-        {item.type === 'audio' && item.audioPath && !item.transcript && (
-          <TranscribeButton item={item} />
-        )}
-
-        {isEditing ? (
-          <EditContent item={item} onDone={() => setActiveItem(null)} />
-        ) : (
-          <div className={cn('cursor-pointer', isEmpty && !item.audioPath && 'min-h-[3rem]')}>
-            <ReadContent body={item.body} />
-            {isEmpty && !item.audioPath && (
-              <p className="text-fg-muted/40 text-sm italic">Empty thought</p>
-            )}
-          </div>
-        )}
-
-        <div className="mt-2 flex items-center justify-between">
-          <span className="text-fg-muted/50 text-[10px] select-none">
-            {formatRelativeDate(item.modified)}
-          </span>
-          {(hovered || isEditing) && (
-            <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                // Pressing must not end the edit yet: the card would resize under the pointer.
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={handleMoveToVault}
-                className="text-fg-muted/40 hover:text-accent hover:bg-accent/10 rounded-md p-1 transition-colors"
-                aria-label="Move to Vault"
-                title="Move to Vault"
-              >
-                <ArrowUpRight className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="text-fg-muted/40 hover:text-destructive hover:bg-destructive/10 rounded-md p-1 transition-colors"
-                aria-label="Delete thought"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
+        <div className="p-4">
+          {/* Audio player for audio thoughts */}
+          {item.type === 'audio' && item.audioPath && (
+            <div className="mb-2">
+              <div className="mb-1.5 flex items-center gap-1.5">
+                <Mic className="text-fg-muted size-3" />
+                <span className="text-fg-muted text-[10px] font-medium tracking-wider uppercase">
+                  Voice Note
+                </span>
+              </div>
+              <AudioPreview
+                audioPath={item.audioPath}
+                noteDir={noteDir}
+                duration={item.audioDuration}
+              />
             </div>
           )}
+
+          {/* Transcript for audio thoughts */}
+          {item.type === 'audio' && item.transcript && (
+            <div className="bg-fg/[0.03] mb-2 rounded-lg px-2.5 py-2">
+              <p className="text-fg-secondary text-xs leading-relaxed">{item.transcript}</p>
+            </div>
+          )}
+
+          {/* Transcribe button for audio thoughts without transcript */}
+          {item.type === 'audio' && item.audioPath && !item.transcript && (
+            <TranscribeButton item={item} />
+          )}
+
+          {isEditing ? (
+            <EditContent item={item} onDone={() => setActiveItem(null)} />
+          ) : (
+            <div className={cn('cursor-pointer', isEmpty && !item.audioPath && 'min-h-[3rem]')}>
+              <ReadContent body={item.body} />
+              {isEmpty && !item.audioPath && (
+                <p className="text-fg-tertiary text-sm italic">Empty thought</p>
+              )}
+            </div>
+          )}
+
+          <div className="mt-2 flex items-center justify-between">
+            <span className="text-fg-tertiary text-[10px] select-none">
+              {formatRelativeDate(item.modified)}
+            </span>
+            {/* Pressing one must not end the edit yet: the card would resize under the pointer. */}
+            {noHover ? (
+              <span
+                className="-my-1 -mr-1"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <IconButton
+                  icon={Ellipsis}
+                  label="Thought options"
+                  onClick={() => {
+                    endEdit()
+                    setMenuOpen(true)
+                  }}
+                  className="text-fg-tertiary"
+                />
+              </span>
+            ) : hovered || isEditing ? (
+              <div
+                className="flex items-center gap-0.5"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={move}
+                  className="text-fg-tertiary hover:text-accent hover:bg-accent/10 rounded-md p-1 transition-colors"
+                  aria-label="Move to Vault"
+                  title="Move to Vault"
+                >
+                  <ArrowUpRight className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={remove}
+                  className="text-fg-tertiary hover:text-danger hover:bg-danger/10 rounded-md p-1 transition-colors"
+                  aria-label="Delete thought"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
-    </div>
+      {menuOpen && (
+        <Sheet title={item.title || 'Thought'} showTitle onClose={() => setMenuOpen(false)}>
+          <SheetRow
+            icon={ArrowUpRight}
+            label="Move to Vault"
+            onClick={() => {
+              setMenuOpen(false)
+              move()
+            }}
+          />
+          <SheetRow
+            icon={Trash2}
+            label="Delete"
+            danger
+            onClick={() => {
+              setMenuOpen(false)
+              remove()
+            }}
+          />
+        </Sheet>
+      )}
+    </>
   )
 }

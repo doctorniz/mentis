@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import * as Popover from '@radix-ui/react-popover'
 import {
   Copy,
@@ -43,6 +43,10 @@ export interface ListEditorProps {
   tabId?: string
   /** After each save (refresh counts, search, backlinks). */
   onPersisted?: () => void
+  /** More buttons, at the end of its toolbar. */
+  actions?: ReactNode
+  /** For what scrolls: clearance for a bar over its end. */
+  scrollClass?: string
 }
 
 function move<T>(items: T[], from: number, to: number): T[] {
@@ -67,7 +71,7 @@ function downloadText(name: string, text: string) {
  * uncheck everything, reset on a schedule, and share a copy. Saves shortly
  * after each change and on leaving.
  */
-export function ListEditor({ path, tabId, onPersisted }: ListEditorProps) {
+export function ListEditor({ path, tabId, onPersisted, actions, scrollClass }: ListEditorProps) {
   const { vaultFs } = useVaultSession()
   const updateTab = useEditorStore((s) => s.updateTab)
   const [doc, setDoc] = useState<ListDoc | null>(null)
@@ -274,9 +278,12 @@ export function ListEditor({ path, tabId, onPersisted }: ListEditorProps) {
             </Popover.Content>
           </Popover.Portal>
         </Popover.Root>
+        {actions}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2 sm:px-4">
+      <div
+        className={cn('min-h-0 flex-1 overflow-y-auto px-2 pt-2 sm:px-4', scrollClass ?? 'pb-2')}
+      >
         {doc.items.length === 0 && (
           <p className="text-fg-muted px-2 py-6 text-center text-sm">No items yet.</p>
         )}
@@ -388,7 +395,7 @@ export function ListEditor({ path, tabId, onPersisted }: ListEditorProps) {
             }}
             placeholder="Add an item…"
             aria-label="Add an item"
-            className="text-fg placeholder:text-fg-muted/50 min-w-0 flex-1 bg-transparent text-sm outline-none"
+            className="text-fg placeholder:text-fg-tertiary min-w-0 flex-1 bg-transparent text-sm outline-none"
           />
         </div>
       </div>

@@ -170,7 +170,7 @@ export function CommandPalette({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[199] bg-black/30" />
+        <Dialog.Overlay className="fixed inset-0 z-[199] bg-black/40" />
         <Dialog.Content
           aria-label="Command palette"
           aria-describedby={undefined}

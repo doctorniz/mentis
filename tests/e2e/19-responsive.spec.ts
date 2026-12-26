@@ -84,7 +84,7 @@ test.describe('19 — Responsive layout consistency', () => {
     // Fresh vault (no persisted preference) → day view on a phone
     const dayBtn = page.getByRole('button', { name: 'day', exact: true })
     await expect(dayBtn).toBeVisible()
-    expect((await dayBtn.getAttribute('class')) ?? '').toContain('bg-accent')
+    await expect(dayBtn).toHaveAttribute('aria-pressed', 'true')
 
     // The New-event control is still reachable (toolbar wraps, not clipped)
     await expect(page.getByRole('button', { name: /new event/i })).toBeVisible()

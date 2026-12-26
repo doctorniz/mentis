@@ -14,6 +14,7 @@ import { useVaultSession } from '@/contexts/vault-fs-context'
 import { useIsTablet } from '@/lib/browser/use-is-tablet'
 import { useKeyboardOpen } from '@/lib/browser/use-keyboard-open'
 import { createNoteIn } from '@/lib/notes/file-actions'
+import { newFileFolder } from '@/lib/notes/new-files'
 import { usePhoneHomeStore } from '@/stores/phone-home'
 import { toast } from '@/stores/toast'
 import { cn } from '@/utils/cn'
@@ -71,6 +72,37 @@ function Bar({ children }: { children: ReactNode }) {
 /** Clears the bar at the end of what scrolls under it. */
 export const BAR_CLEARANCE = 'pb-[calc(8rem+env(safe-area-inset-bottom))]'
 
+function NewNoteButton({ folder }: { folder: string }) {
+  const { vaultFs } = useVaultSession()
+  const addNote = () => {
+    createNoteIn(vaultFs, folder).catch((err: unknown) => {
+      console.error('New note failed:', err)
+      toast.error('Could not create the note')
+    })
+  }
+  return <BarButton icon={NotebookPen} label="New note" onClick={addNote} />
+}
+
+/**
+ * The bottom of Tasks and of the calendar's day. As on a tablet: photos and
+ * voice notes are thoughts, and a note goes to the default folder.
+ */
+export function PageBar() {
+  const { vaultFs } = useVaultSession()
+  const openSheet = usePhoneHomeStore((s) => s.openSheet)
+  return (
+    <Bar>
+      <BarButton icon={Camera} label="Photo" onClick={() => void addPhoto(vaultFs, null)} />
+      <BarButton
+        icon={Mic}
+        label="Voice note"
+        onClick={() => openSheet({ kind: 'voice', folder: null })}
+      />
+      <NewNoteButton folder={newFileFolder()} />
+    </Bar>
+  )
+}
+
 /**
  * The bottom of Home and of each notebook: a photo, a voice note and a new
  * notebook; inside one, a new note and every other kind of file. On a tablet
@@ -82,13 +114,6 @@ export function PhoneBar() {
   const folder = usePhoneHomeStore((s) => s.folder)
   const openSheet = usePhoneHomeStore((s) => s.openSheet)
   const isTablet = useIsTablet()
-
-  const addNote = () => {
-    createNoteIn(vaultFs, folder ?? '').catch((err: unknown) => {
-      console.error('New note failed:', err)
-      toast.error('Could not create the note')
-    })
-  }
 
   return (
     <Bar>
@@ -106,7 +131,7 @@ export function PhoneBar() {
         />
       ) : (
         <>
-          <BarButton icon={NotebookPen} label="New note" onClick={addNote} />
+          <NewNoteButton folder={folder} />
           <BarButton
             icon={Ellipsis}
             label="New file"

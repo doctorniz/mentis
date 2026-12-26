@@ -84,8 +84,8 @@ test.describe('20 — Mobile (Pixel 5)', () => {
       await phoneGoTo(page, label)
       await probe()
       await expect(header(page)).toContainText(label)
-      // Thoughts has a bar of its own (20.12).
-      await expect(bar(page)).toHaveCount(label === 'Thoughts' ? 1 : 0)
+      // Thoughts has a bar of its own (20.12); Tasks and the calendar's day share one (20.6b).
+      await expect(bar(page)).toHaveCount(label === 'Bookmarks' ? 0 : 1)
       await back(page)
       await expect(bar(page).getByRole('button', { name: 'New notebook' })).toBeVisible()
     }
@@ -447,7 +447,85 @@ test.describe('20 — Mobile (Pixel 5)', () => {
 
     const dayBtn = page.getByRole('button', { name: 'day', exact: true })
     await expect(dayBtn).toBeVisible()
-    expect((await dayBtn.getAttribute('class')) ?? '').toContain('bg-accent')
+    await expect(dayBtn).toHaveAttribute('aria-pressed', 'true')
+    // The header says Calendar and the toolbar the date: neither is repeated.
+    await expect(page.getByText('Calendar', { exact: true })).toHaveCount(1)
+    // (The desktop sidebar, hidden here, has today's number too.)
+    const number = page.getByText(String(new Date().getDate()), { exact: true })
+    await expect(number.filter({ visible: true })).toHaveCount(0)
+  })
+
+  test('20.6b The bar is on the calendar’s day and all of Tasks, not on week or month', async ({
+    vaultPage: page,
+  }) => {
+    await phoneGoTo(page, 'Calendar')
+    const view = (name: string) => page.getByRole('button', { name, exact: true })
+    await expect(bar(page).getByRole('button')).toHaveCount(4)
+    await view('week').tap()
+    await expect(bar(page)).toHaveCount(0)
+    await view('month').tap()
+    await expect(bar(page)).toHaveCount(0)
+    await view('day').tap()
+    await expect(bar(page)).toBeVisible()
+
+    await phoneGoTo(page, 'Tasks')
+    await expect(bar(page).getByRole('button')).toHaveCount(4)
+    await view('Lists').tap()
+    await expect(bar(page)).toBeVisible()
+
+    // New note is a note, here as in a notebook.
+    await bar(page).getByRole('button', { name: 'New note' }).tap()
+    await expect(noteTitle(page)).toHaveValue('Untitled')
+    await back(page)
+    await expect(header(page)).toContainText('Tasks')
+  })
+
+  test('20.6c An event opens in a sheet, whose Delete asks first', async ({ vaultPage: page }) => {
+    await phoneGoTo(page, 'Calendar')
+    await page.getByRole('button', { name: 'New event' }).tap()
+    const editor = page.getByRole('dialog', { name: 'New Event' })
+    await editor.getByPlaceholder('Event title').fill('Dentist')
+    const screen = page.viewportSize()!
+    const box = (await editor.boundingBox())!
+    expect(Math.round(box.y + box.height)).toBe(screen.height)
+    await editor.getByRole('button', { name: 'Create' }).tap()
+    await expect(editor).toBeHidden()
+
+    await page.getByText('Dentist', { exact: true }).tap()
+    const edit = page.getByRole('dialog', { name: 'Edit Event' })
+    const confirm = page.getByRole('dialog', { name: 'Delete “Dentist”?' })
+    await edit.getByRole('button', { name: 'Delete' }).tap()
+    await confirm.getByRole('button', { name: 'Cancel' }).tap()
+    await expect(confirm).toBeHidden()
+    // Saying no goes back to the event, which stays open.
+    await edit.getByRole('button', { name: 'Delete' }).tap()
+    await confirm.getByRole('button', { name: 'Delete' }).tap()
+    await expect(sheet(page)).toHaveCount(0)
+    await expect(page.getByText('Dentist', { exact: true })).toHaveCount(0)
+  })
+
+  test('20.6d Back closes an open list before it leaves Tasks', async ({ vaultPage: page }) => {
+    await phoneGoTo(page, 'Tasks')
+    await page.getByRole('button', { name: 'Lists', exact: true }).tap()
+    await page.getByLabel('New list name').fill('Packing')
+    await page.getByLabel('New list name').press('Enter')
+    await expect(page.getByRole('heading', { name: 'Packing' })).toBeVisible()
+    await expect(bar(page)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'All lists' })).toHaveCount(0)
+
+    await back(page)
+    await expect(header(page)).toContainText('Tasks')
+    const row = page.getByRole('button', { name: /^Packing/ })
+    await row.tap()
+    await page.getByRole('button', { name: 'List options' }).tap()
+    await sheet(page).getByRole('button', { name: 'Delete' }).tap()
+    await page
+      .getByRole('dialog', { name: 'Delete Packing?' })
+      .getByRole('button', { name: 'Delete' })
+      .tap()
+    await expect(page.getByText('No lists yet.', { exact: false })).toBeVisible()
+    await back(page)
+    await expect(home(page)).toBeVisible()
   })
 
   test('20.7 Pinch gesture zooms the canvas', async ({ vaultPage: page }) => {
@@ -578,6 +656,7 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await phoneGoTo(page, 'Thoughts')
     await expect(bar(page).getByRole('button')).toHaveCount(4)
     await expect(page.getByRole('button', { name: 'Add image to board' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Add a thought' })).toHaveCount(0)
 
     await bar(page).getByRole('button', { name: 'Photo' }).tap()
     expect(await givePhoto(page, sheet(page).getByRole('button', { name: 'Choose a photo' }))).toBe(

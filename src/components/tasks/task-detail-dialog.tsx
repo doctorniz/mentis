@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import * as Dialog from '@radix-ui/react-dialog'
-import { FileText, Loader2, Plus, Trash2, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { FileText, Plus, Trash2 } from 'lucide-react'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { EditorDialog } from '@/components/ui/editor-dialog'
 import { useVaultSession } from '@/contexts/vault-fs-context'
+import { MOBILE_NAV_MEDIA_QUERY } from '@/lib/browser/breakpoints'
+import { useMediaQuery } from '@/lib/browser/use-media-query'
 import { isIosApp } from '@/lib/fs/platform'
 import { useTasksStore } from '@/stores/tasks'
 import { useEditorStore } from '@/stores/editor'
@@ -47,6 +49,9 @@ export function TaskDetailDialog({
   const [weekday, setWeekday] = useState('')
   const [saving, setSaving] = useState(false)
   const [subtaskTitle, setSubtaskTitle] = useState('')
+  /** The task, or one of its subtasks, waiting for a yes to deleting it. */
+  const [deleting, setDeleting] = useState<TaskItem | null>(null)
+  const phone = useMediaQuery(MOBILE_NAV_MEDIA_QUERY)
 
   // The task as it is now: the store's copy moves when lines above it change.
   const current = task
@@ -110,11 +115,13 @@ export function TaskDetailDialog({
     run,
   ])
 
-  const handleDelete = useCallback(async () => {
-    if (!current) return
-    await run(() => removeTask(vaultFs, current))
-    onOpenChange(false)
-  }, [current, vaultFs, removeTask, onOpenChange, run])
+  const handleDelete = useCallback(
+    async (doomed: TaskItem) => {
+      await run(() => removeTask(vaultFs, doomed))
+      if (doomed.id === current?.id) onOpenChange(false)
+    },
+    [current, vaultFs, removeTask, onOpenChange, run],
+  )
 
   const handleAddSubtask = useCallback(async () => {
     if (!current || !subtaskTitle.trim()) return
@@ -125,222 +132,180 @@ export function TaskDetailDialog({
   if (!current) return null
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm" />
-        <Dialog.Content
-          aria-describedby={undefined}
-          className="bg-bg border-border fixed top-1/2 left-1/2 z-50 flex max-h-[min(90dvh,44rem)] w-full max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border shadow-xl"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault()
-              void handleSave()
-            }
-          }}
-        >
-          <div className="border-border flex shrink-0 items-center justify-between border-b px-5 py-3">
-            <Dialog.Title className="text-fg text-sm font-semibold">Edit Task</Dialog.Title>
-            <Dialog.Close asChild>
+    <EditorDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Edit Task"
+      wide
+      focusFirst={!phone}
+      saveLabel="Save"
+      saving={saving}
+      onSave={() => void handleSave()}
+      onDelete={() => setDeleting(current)}
+    >
+      <input
+        type="text"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder="Task title"
+        aria-label="Task title"
+        className="text-fg placeholder:text-fg-tertiary w-full bg-transparent text-lg font-semibold outline-none"
+      />
+
+      <button
+        type="button"
+        onClick={() => {
+          onOpenChange(false)
+          openNote(current.path)
+        }}
+        className="text-fg-secondary hover:text-fg flex items-center gap-1.5 self-start text-xs"
+      >
+        <FileText className="size-3.5" aria-hidden />
+        Open in {noteName(current.path)}
+      </button>
+
+      <div className="min-w-0">
+        <span className="text-fg-secondary mb-1 block text-xs font-medium">Priority</span>
+        <div className="flex flex-wrap gap-1.5">
+          {PRIORITIES.map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => setPriority(p)}
+              className={cn(
+                'flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
+                priority === p
+                  ? 'border-accent bg-accent/10 text-accent'
+                  : 'border-border text-fg-secondary hover:border-border-strong',
+              )}
+            >
+              <span className={cn('size-2 rounded-full', PRIORITY_BG[p])} />
+              {PRIORITY_LABELS[p]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+        <label className="min-w-0">
+          <span className="text-fg-secondary mb-1 block text-xs font-medium">Due date</span>
+          <input
+            type="date"
+            value={due}
+            onChange={(e) => setDue(e.target.value)}
+            className={FIELD}
+          />
+        </label>
+        {/* Nothing is scheduled on iOS yet, so a time there would never ring. */}
+        {!isIosApp() && (
+          <label className="min-w-0">
+            <span className="text-fg-secondary mb-1 block text-xs font-medium">Remind at</span>
+            <input
+              type="time"
+              value={time}
+              disabled={!due}
+              onChange={(e) => setTime(e.target.value)}
+              className={cn(FIELD, 'disabled:opacity-40')}
+            />
+          </label>
+        )}
+        <label className="min-w-0">
+          <span className="text-fg-secondary mb-1 block text-xs font-medium">Repeat</span>
+          <select value={weekday} onChange={(e) => setWeekday(e.target.value)} className={FIELD}>
+            <option value="">Never</option>
+            {WEEKDAY_LABEL.map((label, i) => (
+              <option key={label} value={i}>
+                Every {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div>
+        <span className="text-fg-secondary mb-1.5 block text-xs font-medium">
+          Subtasks{' '}
+          {children.length > 0 && `(${children.filter((c) => c.done).length}/${children.length})`}
+        </span>
+        <div className="flex flex-col gap-1">
+          {children.map((child) => (
+            <div key={child.id} className="flex items-center gap-2 px-1">
               <button
                 type="button"
-                className="text-fg-muted hover:text-fg rounded-md p-1"
-                aria-label="Close"
-              >
-                <X className="size-4" />
-              </button>
-            </Dialog.Close>
-          </div>
-
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Task title"
-              aria-label="Task title"
-              className="text-fg placeholder:text-fg-muted/40 w-full bg-transparent text-lg font-semibold outline-none"
-            />
-
-            <button
-              type="button"
-              onClick={() => {
-                onOpenChange(false)
-                openNote(current.path)
-              }}
-              className="text-fg-secondary hover:text-fg flex items-center gap-1.5 self-start text-xs"
-            >
-              <FileText className="size-3.5" aria-hidden />
-              Open in {noteName(current.path)}
-            </button>
-
-            <div className="min-w-0">
-              <span className="text-fg-secondary mb-1 block text-xs font-medium">Priority</span>
-              <div className="flex flex-wrap gap-1.5">
-                {PRIORITIES.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setPriority(p)}
-                    className={cn(
-                      'flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
-                      priority === p
-                        ? 'border-accent bg-accent/10 text-accent'
-                        : 'border-border text-fg-secondary hover:border-border-strong',
-                    )}
-                  >
-                    <span className={cn('size-2 rounded-full', PRIORITY_BG[p])} />
-                    {PRIORITY_LABELS[p]}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-              <label className="min-w-0">
-                <span className="text-fg-secondary mb-1 block text-xs font-medium">Due date</span>
-                <input
-                  type="date"
-                  value={due}
-                  onChange={(e) => setDue(e.target.value)}
-                  className={FIELD}
-                />
-              </label>
-              {/* Nothing is scheduled on iOS yet, so a time there would never ring. */}
-              {!isIosApp() && (
-                <label className="min-w-0">
-                  <span className="text-fg-secondary mb-1 block text-xs font-medium">
-                    Remind at
-                  </span>
-                  <input
-                    type="time"
-                    value={time}
-                    disabled={!due}
-                    onChange={(e) => setTime(e.target.value)}
-                    className={cn(FIELD, 'disabled:opacity-40')}
-                  />
-                </label>
-              )}
-              <label className="min-w-0">
-                <span className="text-fg-secondary mb-1 block text-xs font-medium">Repeat</span>
-                <select
-                  value={weekday}
-                  onChange={(e) => setWeekday(e.target.value)}
-                  className={FIELD}
-                >
-                  <option value="">Never</option>
-                  {WEEKDAY_LABEL.map((label, i) => (
-                    <option key={label} value={i}>
-                      Every {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <div>
-              <span className="text-fg-secondary mb-1.5 block text-xs font-medium">
-                Subtasks{' '}
-                {children.length > 0 &&
-                  `(${children.filter((c) => c.done).length}/${children.length})`}
-              </span>
-              <div className="flex flex-col gap-1">
-                {children.map((child) => (
-                  <div key={child.id} className="flex items-center gap-2 px-1">
-                    <button
-                      type="button"
-                      onClick={() => void run(() => toggleTask(vaultFs, child))}
-                      aria-label={child.done ? 'Mark incomplete' : 'Mark complete'}
-                      className={cn(
-                        'flex size-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-                        child.done
-                          ? 'border-accent bg-accent'
-                          : 'border-border hover:border-accent',
-                      )}
-                    >
-                      {child.done && (
-                        <svg viewBox="0 0 12 12" className="text-accent-fg size-2.5" aria-hidden>
-                          <path
-                            d="M2 6l3 3 5-5"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            fill="none"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      )}
-                    </button>
-                    <span
-                      className={cn(
-                        'min-w-0 flex-1 truncate text-sm',
-                        child.done && 'text-fg-muted line-through',
-                      )}
-                    >
-                      {child.title || 'Untitled'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void run(() => removeTask(vaultFs, child))}
-                      aria-label="Delete subtask"
-                      className="text-fg-muted/30 hover:text-danger rounded p-0.5"
-                    >
-                      <Trash2 className="size-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-              {/* A form, not a key handler: a phone's keyboard does not always send `Enter`. */}
-              <form
-                className="mt-1.5 flex items-center gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void handleAddSubtask()
-                }}
-              >
-                <Plus className="text-fg-muted size-3.5 shrink-0" />
-                <input
-                  type="text"
-                  value={subtaskTitle}
-                  onChange={(e) => setSubtaskTitle(e.target.value)}
-                  enterKeyHint="done"
-                  placeholder="Add subtask"
-                  className="text-fg placeholder:text-fg-muted/40 min-w-0 flex-1 bg-transparent text-sm outline-none"
-                />
-                {subtaskTitle.trim() && (
-                  <button
-                    type="submit"
-                    className="text-accent shrink-0 touch-manipulation rounded px-2 py-1 text-xs font-medium"
-                  >
-                    Add
-                  </button>
+                onClick={() => void run(() => toggleTask(vaultFs, child))}
+                aria-label={child.done ? 'Mark incomplete' : 'Mark complete'}
+                className={cn(
+                  'flex size-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
+                  child.done ? 'border-accent bg-accent' : 'border-border hover:border-accent',
                 )}
-              </form>
+              >
+                {child.done && (
+                  <svg viewBox="0 0 12 12" className="text-accent-fg size-2.5" aria-hidden>
+                    <path
+                      d="M2 6l3 3 5-5"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      fill="none"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                )}
+              </button>
+              <span
+                className={cn(
+                  'min-w-0 flex-1 truncate text-sm',
+                  child.done && 'text-fg-muted line-through',
+                )}
+              >
+                {child.title || 'Untitled'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setDeleting(child)}
+                aria-label="Delete subtask"
+                className="text-fg-tertiary hover:text-danger -mr-1 flex size-11 items-center justify-center"
+              >
+                <Trash2 className="size-3.5" />
+              </button>
             </div>
-          </div>
-
-          <div className="border-border flex shrink-0 items-center justify-between border-t px-5 py-3">
+          ))}
+        </div>
+        {/* A form, not a key handler: a phone's keyboard does not always send `Enter`. */}
+        <form
+          className="mt-1.5 flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void handleAddSubtask()
+          }}
+        >
+          <Plus className="text-fg-muted size-3.5 shrink-0" />
+          <input
+            type="text"
+            value={subtaskTitle}
+            onChange={(e) => setSubtaskTitle(e.target.value)}
+            enterKeyHint="done"
+            placeholder="Add subtask"
+            className="text-fg placeholder:text-fg-tertiary min-w-0 flex-1 bg-transparent text-sm outline-none"
+          />
+          {subtaskTitle.trim() && (
             <button
-              type="button"
-              onClick={() => void handleDelete()}
-              className="text-danger border-danger/30 hover:bg-danger/10 focus-visible:ring-danger/35 flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              type="submit"
+              className="text-accent shrink-0 touch-manipulation rounded px-2 py-1 text-xs font-medium"
             >
-              <Trash2 className="size-3.5 shrink-0" />
-              Delete
+              Add
             </button>
-            <div className="flex gap-2">
-              <Dialog.Close asChild>
-                <Button variant="ghost" size="sm">
-                  Cancel
-                </Button>
-              </Dialog.Close>
-              <Button size="sm" onClick={() => void handleSave()} disabled={saving}>
-                {saving && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
-                Save
-              </Button>
-            </div>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          )}
+        </form>
+      </div>
+      {/* Inside it: beside it, a tap here would count as one outside the editor, and close both. */}
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`Delete “${deleting?.title || 'Untitled'}”?`}
+        description="This cannot be undone."
+        onConfirm={() => void handleDelete(deleting!)}
+      />
+    </EditorDialog>
   )
 }

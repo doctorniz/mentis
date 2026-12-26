@@ -101,6 +101,18 @@ test.describe('27 — Lists', () => {
       .toContain('- [ ] Passport')
   })
 
+  test('27.7b Deleting an open list asks first', async ({ vaultPage: page }) => {
+    await createList(page, 'Old list', 'Checklist')
+    await page.getByRole('button', { name: 'Delete list', exact: true }).click()
+    const confirm = page.getByRole('dialog', { name: 'Delete Old list?' })
+    await confirm.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByRole('heading', { name: 'Old list', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Delete list', exact: true }).click()
+    await confirm.getByRole('button', { name: 'Delete' }).click()
+    await expect(page.getByText('No lists yet.', { exact: false })).toBeVisible()
+    await expect.poll(() => readVaultFile(page, 'Lists/Old list.list.md')).toBe('')
+  })
+
   test('27.8 A list keeps out of Tasks, turns into a note and back by renaming', async ({
     vaultPage: page,
   }) => {

@@ -245,7 +245,7 @@ export function KanbanColumn({
           <button
             type="button"
             onClick={() => onDeleteColumn(column.id)}
-            className="text-fg-muted/40 hover:text-destructive shrink-0 rounded p-0.5 transition-colors"
+            className="text-fg-muted/40 hover:text-danger shrink-0 rounded p-0.5 transition-colors"
             aria-label={`Delete ${column.heading} column`}
           >
             <Trash2 className="size-3.5" />

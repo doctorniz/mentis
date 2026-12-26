@@ -6,8 +6,11 @@ import { useTasksStore } from '@/stores/tasks'
 import { noteName, TaskRow } from '@/components/tasks/task-row'
 import { CaptureBar } from '@/modules/capture/capture-bar'
 import { TaskDetailDialog } from '@/components/tasks/task-detail-dialog'
-import { useRememberedTab } from '@/components/views/view-tabs'
+import { BAR_CLEARANCE } from '@/components/shell/phone/phone-bar'
+import { pill, useRememberedTab } from '@/components/views/view-tabs'
 import type { TaskItem } from '@/types/tasks'
+import { MOBILE_NAV_MEDIA_QUERY } from '@/lib/browser/breakpoints'
+import { useMediaQuery } from '@/lib/browser/use-media-query'
 import { OPEN_REMINDER_EVENT, takeOpen } from '@/lib/reminders/open'
 import { taskRef } from '@/lib/reminders/task-ref'
 import { cn } from '@/utils/cn'
@@ -52,6 +55,7 @@ export function TasksView() {
     GROUPINGS,
     'date',
   )
+  const phone = useMediaQuery(MOBILE_NAV_MEDIA_QUERY)
   const [showDone, setShowDone] = useState(false)
   const [editTask, setEditTask] = useState<TaskItem | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -94,8 +98,17 @@ export function TasksView() {
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
-      <div className="border-border bg-bg-secondary flex shrink-0 items-center gap-2 border-b px-3 py-2 md:px-4">
-        <div className="bg-bg-tertiary flex rounded-lg p-0.5" role="radiogroup" aria-label="Group">
+      <div
+        className={cn(
+          'flex shrink-0 items-center gap-2',
+          phone ? 'px-4 pb-2' : 'border-border bg-bg-secondary border-b px-4 py-2',
+        )}
+      >
+        <div
+          className={cn('flex', phone ? 'gap-2' : 'bg-bg-tertiary rounded-lg p-0.5')}
+          role="radiogroup"
+          aria-label="Group"
+        >
           {GROUPINGS.map((g) => (
             <button
               key={g}
@@ -103,10 +116,16 @@ export function TasksView() {
               role="radio"
               aria-checked={grouping === g}
               onClick={() => setGrouping(g)}
-              className={cn(
-                'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
-                grouping === g ? 'bg-bg text-fg shadow-sm' : 'text-fg-secondary hover:text-fg',
-              )}
+              className={
+                phone
+                  ? pill(grouping === g)
+                  : cn(
+                      'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                      grouping === g
+                        ? 'bg-bg text-fg shadow-sm'
+                        : 'text-fg-secondary hover:text-fg',
+                    )
+              }
             >
               {g === 'date' ? 'By date' : 'By note'}
             </button>
@@ -118,7 +137,10 @@ export function TasksView() {
             type="button"
             aria-pressed={showDone}
             onClick={() => setShowDone((v) => !v)}
-            className="text-fg-muted hover:text-fg rounded-lg px-2 py-1.5 text-xs transition-colors"
+            className={cn(
+              'text-fg-tertiary hover:text-fg rounded-lg px-2 text-xs transition-colors',
+              phone ? 'h-11' : 'py-1.5',
+            )}
           >
             {showDone ? 'Hide done' : `Show done (${doneCount})`}
           </button>
@@ -126,9 +148,11 @@ export function TasksView() {
       </div>
 
       {/* Quick add: the capture bar, bound to tasks. `/` still picks another destination. */}
-      <CaptureBar boundDestination="task" immediate placeholder="Add a task..." />
+      <div className={cn(phone && 'bg-bg-secondary mx-4 mb-2 rounded-3xl')}>
+        <CaptureBar boundDestination="task" immediate placeholder="Add a task..." framed={!phone} />
+      </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className={cn('min-h-0 flex-1 overflow-y-auto', phone && BAR_CLEARANCE)}>
         {loading ? (
           <div className="flex h-full items-center justify-center">
             <Loader2 className="text-fg-muted size-6 animate-spin" />
@@ -136,13 +160,20 @@ export function TasksView() {
         ) : sections.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6">
             <CheckSquare className="text-fg-muted/30 size-10" />
-            <p className="text-fg-muted text-sm">No tasks yet.</p>
+            <p className="text-fg-tertiary text-sm">No tasks yet.</p>
           </div>
         ) : (
-          <div className="px-2 pb-4 md:px-4">
+          <div className={phone ? 'px-4' : 'px-4 pb-4'}>
             {sections.map((s) => (
               <section key={s.key} aria-label={s.title}>
-                <h2 className="text-fg-muted px-4 pt-4 pb-1 text-xs font-semibold tracking-wide uppercase">
+                <h2
+                  className={cn(
+                    'text-fg-tertiary',
+                    phone
+                      ? 'px-1 pt-3 pb-2 text-[13px]'
+                      : 'px-4 pt-4 pb-1 text-xs font-semibold tracking-wide uppercase',
+                  )}
+                >
                   {s.title}
                 </h2>
                 {s.tasks.map((task) => (

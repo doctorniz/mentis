@@ -139,7 +139,7 @@ export function KanbanCardItem({
       <button
         type="button"
         onClick={() => onDelete(card.id)}
-        className="text-fg-muted/0 group-hover:text-fg-muted hover:text-destructive mt-0.5 shrink-0 rounded p-0.5 transition-colors"
+        className="text-fg-muted/0 group-hover:text-fg-muted hover:text-danger mt-0.5 shrink-0 rounded p-0.5 transition-colors"
         aria-label="Delete card"
       >
         <Trash2 className="size-3" />

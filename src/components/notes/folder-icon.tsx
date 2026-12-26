@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentType } from 'react'
 import type { LucideIcon, LucideProps } from 'lucide-react'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import type { FileSystemAdapter } from '@/lib/fs'
@@ -12,7 +12,7 @@ export function FolderIcon({
   folder,
   icon: Default,
   ...props
-}: { folder: string; icon: LucideIcon } & LucideProps) {
+}: { folder: string; icon: ComponentType<LucideProps> } & LucideProps) {
   const { vaultFs } = useVaultSession()
   const refreshToken = useFileTreeStore((s) => s.refreshToken)
   const [, redraw] = useState(0)

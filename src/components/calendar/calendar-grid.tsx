@@ -2,7 +2,7 @@ import { useMemo, useCallback } from 'react'
 import { cn } from '@/utils/cn'
 import type { CalendarEvent } from '@/types/calendar'
 import type { TaskItem } from '@/types/tasks'
-import { EVENT_COLOR_DOT } from '@/types/calendar'
+import { EVENT_COLOR_DOT, EVENT_COLORS } from '@/types/calendar'
 import { eventOccursOn, toDateStr } from '@/lib/calendar'
 import { getEffectiveDueDate } from '@/lib/tasks/recurrence'
 
@@ -30,6 +30,12 @@ function buildMonthGrid(year: number, month: number): Date[][] {
     weeks.push(days.slice(i, i + 7))
   }
   return weeks
+}
+
+/** An event's own colour, as in the week and day views. */
+function eventTint({ color }: CalendarEvent) {
+  const { bg, text } = EVENT_COLORS.find((c) => c.value === color) ?? EVENT_COLORS[0]!
+  return cn(bg, text)
 }
 
 interface CalendarGridProps {
@@ -138,7 +144,7 @@ export function CalendarGrid({
                           onDailyNoteClick?.(dateStr)
                         }}
                         title="Open daily note"
-                        className="size-2 rounded-full bg-amber-400 transition-opacity hover:opacity-70 dark:bg-amber-500"
+                        className="bg-warning size-2 rounded-full transition-opacity hover:opacity-70"
                         aria-label={`Daily note for ${dateStr}`}
                       />
                     )}
@@ -157,23 +163,8 @@ export function CalendarGrid({
                           }}
                           className={cn(
                             'w-full truncate rounded px-1.5 py-0.5 text-left text-[10px] leading-snug font-medium transition-opacity hover:opacity-80',
-                            'bg-violet-500/20 text-violet-700 dark:text-violet-300',
+                            eventTint(ev),
                           )}
-                          style={{
-                            backgroundColor:
-                              ev.color === 'violet'
-                                ? undefined
-                                : ev.color === 'sky'
-                                  ? 'rgb(14 165 233 / 0.2)'
-                                  : ev.color === 'emerald'
-                                    ? 'rgb(16 185 129 / 0.2)'
-                                    : ev.color === 'amber'
-                                      ? 'rgb(245 158 11 / 0.2)'
-                                      : ev.color === 'rose'
-                                        ? 'rgb(244 63 94 / 0.2)'
-                                        : 'rgb(100 116 139 / 0.2)',
-                            color: undefined,
-                          }}
                         >
                           <EventChip event={ev} />
                         </button>

@@ -148,7 +148,7 @@ export function BookmarkCard({
             <button
               type="button"
               onClick={handleDelete}
-              className="text-fg-muted/50 hover:text-destructive hover:bg-destructive/10 rounded-md p-1 transition-colors"
+              className="text-fg-muted/50 hover:text-danger hover:bg-danger/10 rounded-md p-1 transition-colors"
               aria-label="Delete bookmark"
             >
               <Trash2 className="size-3.5" />

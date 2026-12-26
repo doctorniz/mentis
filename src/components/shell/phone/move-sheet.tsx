@@ -54,6 +54,7 @@ export function MoveSheet({ path, onClose }: { path: string; onClose: () => void
             <SheetRow
               key={f}
               icon={Folder}
+              folder={f}
               label={f.split('/').join(' / ')}
               onClick={() => void move(f)}
             />
