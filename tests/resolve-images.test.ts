@@ -6,7 +6,10 @@ import {
   findVaultMedia,
   folderOfFile,
   imageCandidates,
+  mediaSrc,
+  noteAttachmentsDir,
 } from '@/core/render/resolve-images'
+import { DEFAULT_VAULT_CONFIG } from '@/types/vault'
 
 describe('imageCandidates', () => {
   it('tries the attachment folder first, then the vault path as written', () => {
@@ -108,6 +111,50 @@ describe('encodeMediaSrc', () => {
       expect(encodeMediaSrc(src)).toBe(src)
     }
     expect(encodeMediaSrc('My%20Files/a b.png')).toBe('My%20Files/a%20b.png')
+  })
+})
+
+describe('noteAttachmentsDir', () => {
+  const config = { ...DEFAULT_VAULT_CONFIG, attachmentFolder: '/My Files/' }
+
+  it('is Attachments beside a note in a folder, whatever the setting', () => {
+    expect(noteAttachmentsDir('Work', config)).toBe('Work/Attachments')
+    expect(noteAttachmentsDir('Work/Trips', null)).toBe('Work/Trips/Attachments')
+    // Only the whole name counts.
+    expect(noteAttachmentsDir('Thoughts on trees', config)).toBe('Thoughts on trees/Attachments')
+  })
+
+  it("is the vault's attachment folder at the root, in Thoughts and for templates", () => {
+    expect(noteAttachmentsDir('', null)).toBe('Attachments')
+    for (const dir of ['', 'Thoughts', 'Thoughts/Old', '_mentis/templates']) {
+      expect(noteAttachmentsDir(dir, config)).toBe('My Files')
+    }
+    const moved = { ...config, thoughtsFolder: 'Ideas', templateFolder: '/Forms' }
+    expect(noteAttachmentsDir('Ideas', moved)).toBe('My Files')
+    expect(noteAttachmentsDir('Forms', moved)).toBe('My Files')
+    expect(noteAttachmentsDir('Thoughts', moved)).toBe('Thoughts/Attachments')
+  })
+})
+
+describe('mediaSrc', () => {
+  it("names a file from the note's folder, else from the root", () => {
+    expect(mediaSrc('Work', 'Work/Attachments/a.png')).toBe('Attachments/a.png')
+    expect(mediaSrc('Work', 'Workshop/a.png')).toBe('Workshop/a.png')
+    expect(mediaSrc('', 'Attachments/a.png')).toBe('Attachments/a.png')
+  })
+
+  it('is found again, also once it is written in markdown', async () => {
+    for (const [dir, path] of [
+      ['Work', 'Work/Attachments/a.png'],
+      ['Work', 'Work/Attachments/a%20b (1).png'],
+      ['Work', 'Photos: mine/100%/a.png'],
+      ['', 'My Files/a b.png'],
+    ] as const) {
+      const fs = { exists: async (p: string) => p === path } as never
+      const src = mediaSrc(dir, path)
+      expect(await findVaultMedia(fs, src, dir)).toBe(path)
+      expect(await findVaultMedia(fs, encodeMediaSrc(src), dir)).toBe(path)
+    }
   })
 })
 

@@ -182,7 +182,7 @@ export interface ConvertInput {
   data: Uint8Array
   /** The source file's name without its extension. */
   title: string
-  /** Saves an extracted image and returns its vault-relative path. */
+  /** Saves an extracted image and returns the link to it, ready for `![](…)`. */
   saveAsset: (fileName: string, data: Uint8Array) => Promise<string>
 }
 

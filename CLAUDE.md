@@ -47,7 +47,8 @@ Mac). See `docs/ARCHITECTURE.md`, `docs/ANDROID.md` and `docs/IOS.md`.
   read on 2026-10-30. No migration.)
 - **User content is visible:** Thoughts, the journal, attachments and the
   calendar are ordinary folders at the root — `Thoughts/`, `Journal/`,
-  `Attachments/`, `Calendar/` — each changeable in Settings. Nothing the
+  `Attachments/`, `Calendar/` — each changeable in Settings. A notebook's
+  notes keep theirs in its own `Attachments/` (2026-12-26). Nothing the
   user wrote is hidden in `_mentis/`. (Moved out of `_mentis/_thoughts`,
   `_mentis/_journals` and `_assets` on 2026-10-24, and `_mentis/_calendar`
   on 2026-11-01. No migration.)

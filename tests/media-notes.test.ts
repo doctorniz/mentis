@@ -47,16 +47,29 @@ describe('photos and voice notes from the bottom bar', () => {
     expect(mediaNoteTitle('Photo', new Date(2026, 0, 5, 9, 7))).toBe('Photo 2026-01-05 09.07')
   })
 
-  it('a photo in a notebook is a note there, its image an attachment', async () => {
+  it('a photo in a notebook is a note there, its image in Attachments beside it', async () => {
     await savePhoto(fs, 'Garden/Beds', photo())
     const image = only(blobs.keys())
-    expect(image).toMatch(/^Files: mine\/image-.+\.jpg$/)
+    expect(image).toMatch(/^Garden\/Beds\/Attachments\/image-.+\.jpg$/)
     const [path, raw] = only(texts)
     expect(path).toMatch(/^Garden\/Beds\/Photo .+\.md$/)
-    // Encoded, or markdown would not read a path with a space as an image.
-    expect(raw).toContain(`](${image.replace('Files: mine', 'Files%3A%20mine')})`)
+    expect(raw).toContain(`](${image.replace('Garden/Beds/', '')})`)
     expect(reindexed).toEqual([path])
     expect(useBoardStore.getState().items).toHaveLength(0)
+  })
+
+  it('an unfiled photo, and one that is a thought, use the vault’s attachment folder', async () => {
+    for (const folder of ['', null]) {
+      texts.clear()
+      blobs.clear()
+      await savePhoto(fs, folder, photo())
+      const image = only(blobs.keys())
+      expect(image).toMatch(/^Files: mine\/image-.+\.jpg$/)
+      // Encoded, or markdown would not read a path with a space as an image.
+      expect(only(texts.values())).toContain(
+        `](${image.replace('Files: mine', 'Files%3A%20mine')})`,
+      )
+    }
   })
 
   it('a second photo in the same minute does not replace the first', async () => {
@@ -65,10 +78,19 @@ describe('photos and voice notes from the bottom bar', () => {
     expect(texts.size).toBe(2)
   })
 
-  it('a voice note in a notebook is a note that plays its recording', async () => {
+  it('a voice note in a notebook names its recording from beside it', async () => {
+    await saveVoiceNote(fs, 'Garden/Beds', new Uint8Array([9]), 1000, 'audio/mp4')
+    const recording = only(blobs.keys())
+    expect(recording).toMatch(/^Garden\/Beds\/Attachments\/recording-.+\.mp4$/)
+    const [path, raw] = only(texts)
+    expect(path).toMatch(/^Garden\/Beds\/Voice note .+\.md$/)
+    expect(matter(raw).data.audioPath).toBe(recording.replace('Garden/Beds/', ''))
+  })
+
+  it('an unfiled voice note is a note that plays its recording', async () => {
     await saveVoiceNote(fs, '', new Uint8Array([9]), 4200, 'audio/webm;codecs=opus')
     const audioPath = only(blobs.keys())
-    expect(audioPath).toMatch(/\.webm$/)
+    expect(audioPath).toMatch(/^Files: mine\/.+\.webm$/)
     const [path, raw] = only(texts)
     expect(path).toMatch(/^Voice note [^/]+\.md$/)
     expect(matter(raw).data).toMatchObject({ type: 'audio', audioPath, audioDuration: 4 })

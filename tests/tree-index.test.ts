@@ -100,6 +100,7 @@ vi.mock('@/lib/search/index', () => ({
 }))
 
 const { listFolder } = await import('@/lib/notes/tree-listing')
+const { notebookFolders } = await import('@/lib/notes/attachment-folders')
 
 function diskWith(entries: Array<[string, boolean]>, delay = 0): FileSystemAdapter {
   return {
@@ -237,5 +238,80 @@ describe('listFolder', () => {
       (e) => reports.push(e),
     )
     expect(names(reports)).toEqual([['n.md']])
+  })
+
+  /** A disk with these files; a folder exists through what is in it. */
+  function disk(...files: string[]) {
+    const readdir = async (dir: string) => {
+      const prefix = dir ? `${dir}/` : ''
+      const inside = files.filter((f) => f.startsWith(prefix))
+      return [...new Set(inside.map((f) => f.slice(prefix.length).split('/')[0]!))].map((name) =>
+        row(prefix + name, !files.includes(prefix + name)),
+      )
+    }
+    return { readdir } as unknown as FileSystemAdapter
+  }
+  const listed = async (fs: FileSystemAdapter, dir: string) => {
+    const reports: FileEntry[][] = []
+    await listFolder(fs, dir, (e) => reports.push(e))
+    return names(reports)
+  }
+
+  it('leaves out an Attachments folder of media, however deep, below the root', async () => {
+    const fs = disk(
+      'Work/n.md',
+      'Work/Attachments/a.png',
+      'Work/Attachments/b.mp3',
+      'Work/Attachments/Old/c.mp4',
+      'Work/Attachments/x.unknownext',
+      'Attachments/d.png',
+    )
+    expect(await listed(fs, 'Work')).toEqual([['n.md']])
+    // The index still has it.
+    expect(index.put.mock.calls[0]).toMatchObject([[{ entries: [{ name: 'Attachments' }, {}] }]])
+    expect(await listed(fs, '')).toEqual([['Attachments', 'Work']])
+  })
+
+  it('shows an Attachments folder with a note or a document in it', async () => {
+    for (const file of ['idea.md', 'Old/idea.md', 'plan.canvas', 'scan.pdf']) {
+      const fs = disk('Work/n.md', 'Work/Attachments/a.png', `Work/Attachments/${file}`)
+      expect(await listed(fs, 'Work')).toEqual([['Attachments', 'n.md']])
+    }
+  })
+
+  it('shows one that cannot be read', async () => {
+    const fs = disk('Work/n.md', 'Work/Attachments/a.png')
+    const { readdir } = fs
+    fs.readdir = async (dir) => {
+      if (dir === 'Work/Attachments') throw new Error('denied')
+      return readdir(dir)
+    }
+    expect(await listed(fs, 'Work')).toEqual([['Attachments', 'n.md']])
+  })
+
+  it('leaves it out of the answer from the index too, and then reports once', async () => {
+    index.cached = [row('Work/Attachments', true), row('Work/n.md')]
+    const known = vi.mocked((await import('@/lib/search/index')).getTreeChildren)
+    known.mockImplementation(async (dir) =>
+      dir === 'Work' ? index.cached : [row('Work/Attachments/a.png')],
+    )
+    const fs = disk('Work/n.md', 'Work/Attachments/a.png')
+    const { readdir } = fs
+    fs.readdir = async (dir) => {
+      await new Promise((r) => setTimeout(r, 20))
+      return readdir(dir)
+    }
+    expect(await listed(fs, 'Work')).toEqual([['n.md']])
+    expect(index.put).not.toHaveBeenCalled()
+  })
+
+  it('offers no folder that only holds attachments as a notebook', async () => {
+    const fs = disk(
+      'Work/Attachments/Old/a.png',
+      'Home/Attachments/idea.md',
+      'Home/Attachments/b.png',
+    )
+    const folders = ['Work', 'Work/Attachments', 'Work/Attachments/Old', 'Home', 'Home/Attachments']
+    expect(await notebookFolders(fs, folders)).toEqual(['Work', 'Home', 'Home/Attachments'])
   })
 })

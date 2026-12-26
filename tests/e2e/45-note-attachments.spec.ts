@@ -1,10 +1,11 @@
 import { test, expect, navigateTo, openVaultFile, readVaultFile, writeVaultFile } from './fixtures'
 
 /**
- * A note's pictures, videos and recordings go where it goes: moving it moves
- * them (or copies one another note uses), and deleting it offers to delete the
- * ones nothing else uses. From Files and the sidebar's tree; the phone's ⋯ is
- * in 20-mobile.spec.ts.
+ * A note's pictures, videos and recordings are kept in `Attachments/` beside it,
+ * which the tree leaves out, and go where it goes: moving it moves them (or
+ * copies one another note uses), and deleting it offers to delete the ones
+ * nothing else uses. From Files and the sidebar's tree; the phone's ⋯ is in
+ * 20-mobile.spec.ts.
  */
 
 type Page = import('@playwright/test').Page
@@ -212,5 +213,105 @@ test.describe('45 — A note’s attachments', () => {
       .toContain('![photo](Attachments/beach.png)')
     await openVaultFile(page, 'Diary.md')
     await expect(image(page, 'photo')).toHaveJSProperty('naturalWidth', 1)
+  })
+
+  test('45.5 A picture pasted in a notebook’s note is kept beside it', async ({
+    vaultPage: page,
+  }) => {
+    await seed(page, { 'Work/Trip.md': 'Before\n' })
+    await openVaultFile(page, 'Work/Trip.md')
+    const editor = page.locator('.tiptap').first()
+    await expect(editor).toContainText('Before')
+    await editor.click()
+    await editor.evaluate((el, png) => {
+      const clipboardData = new DataTransfer()
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0))
+      clipboardData.items.add(new File([bytes], 'photo.png', { type: 'image/png' }))
+      el.dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+      )
+    }, PNG)
+    await expect(image(page, 'photo.png')).toHaveJSProperty('naturalWidth', 1)
+    await expect
+      .poll(() => readVaultFile(page, 'Work/Trip.md'))
+      .toMatch(/!\[photo\.png\]\(Attachments\/photo-\w+\.png\)/)
+    const [photo, ...rest] = (await listVaultDir(page, 'Work/Attachments'))!
+    expect(rest).toEqual([])
+    expect(await readVaultFile(page, 'Work/Trip.md')).toContain(`](Attachments/${photo})`)
+    expect((await listVaultDir(page, 'Attachments')) ?? []).toEqual([])
+
+    await seed(page, {})
+    await openVaultFile(page, 'Work/Trip.md')
+    await expect(image(page, 'photo.png')).toHaveJSProperty('naturalWidth', 1)
+
+    // The tree does not list the folder; Files does.
+    const tree = page.getByRole('tree', { name: 'Vault file tree' })
+    await expect(tree.getByRole('button', { name: 'Trip', exact: true })).toBeVisible()
+    await expect(tree.getByRole('button', { name: /Attachments$/ })).toHaveCount(0)
+    await openFilesAt(page, 'Work')
+    await card(page, 'Work/Attachments').dblclick()
+    await expect(card(page, `Work/Attachments/${photo}`)).toBeVisible()
+  })
+
+  test('45.6 The / menu: an image and a video say where they go, and go there', async ({
+    vaultPage: page,
+  }) => {
+    await seed(page, { 'Work/Trip.md': 'Before\n' })
+    await openVaultFile(page, 'Work/Trip.md')
+    const editor = page.locator('.tiptap').first()
+    const insert = async (what: string, file: { name: string; mimeType: string }) => {
+      await editor.click()
+      await page.keyboard.press('Control+End')
+      await page.keyboard.press('Enter')
+      await page.keyboard.type(`/${what}`)
+      await page
+        .getByRole('listbox', { name: 'Slash commands' })
+        .locator('button', { hasText: new RegExp(`^${what}`, 'i') })
+        .first()
+        .click()
+      await expect(dialog(page).getByText('Work/Attachments', { exact: true })).toBeVisible()
+      await dialog(page)
+        .locator('input[type="file"]')
+        .setInputFiles({ ...file, buffer: Buffer.from(PNG, 'base64') })
+      await expect(dialog(page)).toHaveCount(0)
+    }
+
+    await insert('image', { name: 'map.png', mimeType: 'image/png' })
+    await expect(image(page, 'map.png')).toHaveJSProperty('naturalWidth', 1)
+    await expect
+      .poll(() => readVaultFile(page, 'Work/Trip.md'))
+      .toMatch(/!\[map\.png\]\(Attachments\/map-\w+\.png\)/)
+
+    await insert('video', { name: 'clip.mp4', mimeType: 'video/mp4' })
+    await expect(editor.locator('video')).toHaveAttribute('src', /^blob:/)
+    await expect
+      .poll(() => readVaultFile(page, 'Work/Trip.md'))
+      .toMatch(/!\[\[Attachments\/clip-\w+\.mp4\]\]/)
+    expect(await listVaultDir(page, 'Work/Attachments')).toEqual([
+      expect.stringMatching(/^clip-/),
+      expect.stringMatching(/^map-/),
+    ])
+  })
+
+  test('45.7 An Attachments folder with a note in it is in the tree like any other', async ({
+    vaultPage: page,
+  }) => {
+    await seed(page, {
+      'Work/Plan.md': 'Plan\n',
+      'Work/Attachments/a.png': PNG,
+      'Home/Trip.md': 'Trip\n',
+      'Home/Attachments/a.png': PNG,
+      'Home/Attachments/Idea.md': 'An idea\n',
+    })
+    const tree = page.getByRole('tree', { name: 'Vault file tree' })
+    await tree.getByRole('button', { name: 'Expand Work' }).click()
+    await expect(tree.getByRole('button', { name: 'Plan', exact: true })).toBeVisible()
+    await tree.getByRole('button', { name: 'Expand Home' }).click()
+    await expect(tree.getByRole('button', { name: 'Trip', exact: true })).toBeVisible()
+    const attachments = tree.getByRole('button', { name: 'Expand Attachments' })
+    await expect(attachments).toHaveCount(1)
+    await attachments.click()
+    await tree.getByRole('button', { name: 'Idea', exact: true }).click()
+    await expect(page.locator('.tiptap').first()).toContainText('An idea')
   })
 })

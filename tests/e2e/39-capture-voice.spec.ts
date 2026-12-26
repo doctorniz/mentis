@@ -84,15 +84,19 @@ test.describe('39 — Voice from the capture bar', () => {
     await page.getByRole('button', { name: 'Open', exact: true }).click()
     await expect(page.getByTestId('phone-header')).toContainText('Tutorials')
     await expect(page.getByText('Recording', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
 
     // Deleted, it leaves no recording behind.
     const header = page.getByTestId('phone-header')
     await header.getByRole('button', { name: 'Back' }).click()
     const options = page.getByRole('button', { name: /^Options for Voice note/ })
     const title = (await options.getAttribute('aria-label'))!.replace('Options for ', '')
-    const recording = /audioPath: "?([^"\n]+)/.exec(
+    const audioPath = /audioPath: "?([^"\n]+)/.exec(
       await readVaultFile(page, `Tutorials/${title}.md`),
     )![1]!
+    expect(audioPath).toMatch(/^Attachments\/recording-/)
+    const recording = `Tutorials/${audioPath}`
     expect(await readVaultFile(page, recording)).not.toBe('')
     await options.click()
     const dialog = page.getByRole('dialog')

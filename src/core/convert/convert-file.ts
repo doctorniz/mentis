@@ -1,7 +1,7 @@
 import { fileTypes } from '@/core/registries'
 import type { FileSystemAdapter } from '@/lib/fs'
-import { saveAsset } from '@/lib/notes/assets'
 import { freePath } from '@/lib/fs/unique-path'
+import { useVaultStore } from '@/stores/vault'
 
 function splitPath(path: string): { dir: string; name: string } {
   const i = path.lastIndexOf('/')
@@ -22,7 +22,8 @@ export interface ConvertResult {
 }
 
 /**
- * Converts `path` with its type's converter and writes the result beside it.
+ * Converts `path` with its type's converter and writes the result beside it, and
+ * the pictures in it where any note there keeps its own.
  * The original is never touched; an existing file is never overwritten.
  */
 export async function convertVaultFile(
@@ -35,12 +36,22 @@ export async function convertVaultFile(
   const { dir, name } = splitPath(path)
   const suffix = fileTypes.matchedSuffix(path) ?? ''
   const title = name.slice(0, name.length - suffix.length)
+  const noteDir = dir.replace(/\/$/, '')
 
-  const [data, convert] = await Promise.all([fs.readFile(path), spec.run().then((m) => m.default)])
+  // The menus only ask `canConvert`: what a conversion needs loads with it.
+  const [data, convert, { encodeMediaSrc, mediaSrc, noteAttachmentsDir }, { saveAsset }] =
+    await Promise.all([
+      fs.readFile(path),
+      spec.run().then((m) => m.default),
+      import('@/core/render/resolve-images'),
+      import('@/lib/notes/assets'),
+    ])
+  const attachments = noteAttachmentsDir(noteDir, useVaultStore.getState().config)
   const out = await convert({
     data,
     title,
-    saveAsset: (fileName, bytes) => saveAsset(fs, fileName, bytes),
+    saveAsset: async (fileName, bytes) =>
+      encodeMediaSrc(mediaSrc(noteDir, await saveAsset(fs, fileName, bytes, attachments))),
   })
 
   const target = await freePath(dir, title, out.suffix, (p) => fs.exists(p))
