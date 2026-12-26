@@ -314,4 +314,91 @@ test.describe('45 — A note’s attachments', () => {
     await tree.getByRole('button', { name: 'Idea', exact: true }).click()
     await expect(page.locator('.tiptap').first()).toContainText('An idea')
   })
+
+  test('45.8 Files: a folder deleted with its note open does not come back', async ({
+    vaultPage: page,
+  }) => {
+    await seed(page, {
+      'Work/Plan.md': 'Plan\n',
+      'Work/Attachments/a.png': PNG,
+      'Old/Note.md': 'Old\n',
+      'Keep/Safe.md': 'Safe\n',
+    })
+    // Tabs show once there are two.
+    await openVaultFile(page, 'Keep/Safe.md')
+    await openVaultFile(page, 'Work/Plan.md')
+    const tab = page.getByRole('tab').filter({ hasText: 'Plan' })
+    await expect(tab).toHaveCount(1)
+    await page.locator('.tiptap').first().getByText('Plan').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' typed last')
+
+    await navigateTo(page, 'files')
+    await card(page, 'Work').click()
+    await card(page, 'Old').click({ modifiers: ['Control'] })
+    await expect(page.getByText('2 selected')).toBeVisible()
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(dialog(page).getByText('Delete 2 items?')).toBeVisible()
+    // What is in a folder goes with it; nothing outside it is offered.
+    await expect(dialog(page).getByRole('button', { name: 'Delete' })).toBeEnabled()
+    await expect(dialog(page).getByRole('checkbox')).toHaveCount(0)
+    await dialog(page).getByRole('button', { name: 'Delete' }).click()
+    await expect(card(page, 'Work')).toHaveCount(0)
+    await expect(card(page, 'Old')).toHaveCount(0)
+    await expect(card(page, 'Keep')).toBeVisible()
+
+    await navigateTo(page, 'vault')
+    await expect(tab).toHaveCount(0)
+    // Longer than an editor waits to save.
+    await page.waitForTimeout(1500)
+    expect(await listVaultDir(page, 'Work')).toBeNull()
+    await seed(page, {})
+    expect(await listVaultDir(page, 'Work')).toBeNull()
+    expect(await listVaultDir(page, 'Old')).toBeNull()
+    expect(await listVaultDir(page, 'Keep')).toEqual(['Safe.md'])
+  })
+
+  test('45.9 Files: a picture renamed in place keeps its links and its open tab', async ({
+    vaultPage: page,
+  }) => {
+    await seed(page, {
+      'Home/Trip.md': '![photo](Pictures/a.png)\n\n![[a.png]]\n',
+      'Home/Pictures/a.png': PNG,
+      'Home/Pictures/taken.png': PNG,
+    })
+    // Tabs show once there are two.
+    await openVaultFile(page, 'Home/Trip.md')
+    await openFilesAt(page, 'Home')
+    await card(page, 'Home/Pictures').dblclick()
+    await card(page, 'Home/Pictures/a.png').dblclick()
+    await expect(page.getByRole('tab')).toHaveCount(2)
+
+    await navigateTo(page, 'files')
+    const rename = async (path: string, name: string) => {
+      await card(page, path).click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Rename' }).click()
+      const box = page.locator('[data-fb-rename]')
+      await box.fill(name)
+      return box
+    }
+
+    // Escape leaves it, and a name in use is refused.
+    await (await rename('Home/Pictures/a.png', 'beach')).press('Escape')
+    await expect(page.locator('[data-fb-rename]')).toHaveCount(0)
+    await (await rename('Home/Pictures/a.png', 'taken')).press('Enter')
+    await expect(page.getByText('A note with that name already exists')).toBeVisible()
+    expect(await listVaultDir(page, 'Home/Pictures')).toEqual(['a.png', 'taken.png'])
+
+    await (await rename('Home/Pictures/a.png', 'beach')).press('Enter')
+    await expect(card(page, 'Home/Pictures/beach.png')).toBeVisible()
+    await expect
+      .poll(() => readVaultFile(page, 'Home/Trip.md'), { timeout: 15_000 })
+      .toBe('![photo](Pictures/beach.png)\n\n![[beach.png]]\n')
+    expect(await listVaultDir(page, 'Home/Pictures')).toEqual(['beach.png', 'taken.png'])
+
+    await navigateTo(page, 'vault')
+    await expect(page.getByRole('tab').filter({ hasText: 'beach' })).toHaveCount(1)
+    await openVaultFile(page, 'Home/Trip.md')
+    await expect(image(page, 'photo')).toHaveJSProperty('naturalWidth', 1)
+  })
 })
