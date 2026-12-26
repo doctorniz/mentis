@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FileSystemAdapter } from '@/lib/fs'
 import { trackPathChanges } from '@/lib/fs/track'
 import {
   deleteVaultPath,
   moveVaultFile,
+  moveVaultNotes,
   renameVaultFile,
   renameVaultFolder,
 } from '@/lib/notes/file-actions'
@@ -12,6 +13,7 @@ import { pendingMarkdownSaves } from '@/lib/notes/pending-saves'
 import { moveStars } from '@/lib/vault/starred'
 import { useEditorStore } from '@/stores/editor'
 import { useFileTreeStore } from '@/stores/file-tree'
+import { useToastStore } from '@/stores/toast'
 
 const index = vi.hoisted(() => ({
   removed: [] as string[],
@@ -81,6 +83,7 @@ const openTab = (path: string, isDirty = false) =>
   useEditorStore.getState().openTab({ id: path, path, type: 'markdown', title: path, isDirty })
 const tabPaths = () => useEditorStore.getState().tabs.map((t) => t.path)
 const stars = () => useFileTreeStore.getState().starredPaths
+const messages = () => useToastStore.getState().toasts.map((t) => t.message)
 
 beforeEach(() => {
   files = new Map([
@@ -93,8 +96,10 @@ beforeEach(() => {
   Object.assign(index, { removed: [], reindexed: [], reconciles: 0, links: [] })
   useEditorStore.setState({ tabs: [], activeTabId: null })
   useFileTreeStore.setState({ starredPaths: [], selectedPath: null })
+  useToastStore.setState({ toasts: [] })
   pendingMarkdownSaves.clear()
 })
+afterEach(() => void vi.restoreAllMocks())
 
 describe('renaming a folder', () => {
   it('carries its files, stars, tabs, selection, index and links', async () => {
@@ -184,6 +189,49 @@ describe('renaming and moving a file', () => {
     useEditorStore.getState().markDirty('Recipes/Soup.md', false)
     await moved
     expect(files.get('Travel/Soup.md')).toBe('soup, typed just now')
+    expect(messages()).toEqual([])
+  })
+})
+
+describe('moving while an editor cannot save', () => {
+  const NOTICE = 'The latest changes could not be saved before the move'
+
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
+  afterEach(() => void vi.useRealTimers())
+
+  /** Run the clock until `move` is done; it may wait for saves more than once. */
+  async function finish(move: Promise<unknown>) {
+    let done = false
+    void move.finally(() => (done = true))
+    for (let i = 0; i < 100 && !done; i++) await vi.advanceTimersByTimeAsync(500)
+    expect(done).toBe(true)
+    await move
+  }
+
+  it.each([
+    ['a file', () => moveVaultFile(fs, 'Recipes/Soup.md', 'Travel'), 'Travel/Soup.md'],
+    ['a file renamed', () => renameVaultFile(fs, 'Recipes/Soup.md', 'Stew'), 'Recipes/Stew.md'],
+    ['its folder', () => renameVaultFolder(fs, 'Recipes', 'Cooking'), 'Cooking/Soup.md'],
+  ])('%s moves all the same, and the user is told once', async (_, move, to) => {
+    openTab('Recipes/Soup.md', true)
+    const add = vi.spyOn(useToastStore.getState(), 'add')
+    await finish(move())
+    expect(files.get(to)).toBe('soup')
+    expect(files.has('Recipes/Soup.md')).toBe(false)
+    expect(tabPaths()).toEqual([to])
+    expect(add.mock.calls.map(([message, variant]) => [message, variant])).toEqual([
+      [NOTICE, 'error'],
+    ])
+  })
+
+  it('tells once for notes that move together', async () => {
+    openTab('Recipes/Soup.md', true)
+    openTab('Recipes/Baking/Bread.md', true)
+    const add = vi.spyOn(useToastStore.getState(), 'add')
+    await finish(moveVaultNotes(fs, ['Recipes/Soup.md', 'Recipes/Baking/Bread.md'], 'Travel'))
+    expect(files.get('Travel/Soup.md')).toBe('soup')
+    expect(files.get('Travel/Bread.md')).toBe('bread')
+    expect(add.mock.calls.map(([message]) => message)).toEqual([NOTICE])
   })
 })
 
