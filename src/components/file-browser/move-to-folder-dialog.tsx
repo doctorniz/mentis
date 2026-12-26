@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { ChevronRight, ChevronDown, Folder, FolderPlus, X } from 'lucide-react'
 import type { FileSystemAdapter } from '@/lib/fs'
+import { FolderIcon } from '@/components/notes/folder-icon'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utils/cn'
 
@@ -87,7 +88,7 @@ function FolderRow({
         ) : (
           <span className="w-[18px] shrink-0" />
         )}
-        <Folder className="size-4 shrink-0 text-amber-500/80" />
+        <FolderIcon folder={node.path} icon={Folder} className="text-fg-tertiary size-4 shrink-0" />
         <span className="truncate">{node.name}</span>
       </div>
 
@@ -227,7 +228,7 @@ export function MoveToFolderDialog({
               )}
               onClick={() => setSelected('')}
             >
-              <Folder className="size-4 shrink-0 text-amber-500/80" />
+              <Folder className="text-fg-tertiary size-4 shrink-0" />
               <span className="italic">Root</span>
             </button>
 

@@ -33,6 +33,7 @@ const TABS: { value: HomeTab; label: string }[] = [
   { value: 'starred', label: 'Starred' },
 ]
 const RECENT = 30
+const GLYPH = { className: 'text-fg-tertiary size-[22px] shrink-0', strokeWidth: 1.8 }
 
 function Card({
   icon: Icon,
@@ -50,7 +51,6 @@ function Card({
   onOpen: () => void
   onOptions: () => void
 }) {
-  const glyph = { className: 'text-fg-tertiary size-[22px] shrink-0', strokeWidth: 1.8 }
   return (
     <li className="bg-bg-secondary mb-2 flex items-center rounded-3xl pr-2">
       <button
@@ -59,9 +59,9 @@ function Card({
         className="flex min-h-14 min-w-0 flex-1 items-center gap-[15px] py-[13px] pl-[18px] text-left"
       >
         {folder ? (
-          <FolderIcon folder={folder} icon={Icon} {...glyph} />
+          <FolderIcon folder={folder} icon={Icon} {...GLYPH} />
         ) : (
-          <Icon {...glyph} aria-hidden />
+          <Icon {...GLYPH} aria-hidden />
         )}
         <span className="min-w-0">
           <span className="block truncate text-[15.5px] font-medium">{title}</span>
@@ -302,7 +302,12 @@ function Notebook({ folder }: { folder: string }) {
     <>
       <header className="flex items-center gap-1 pb-3">
         <IconButton icon={ArrowLeft} label="Back" onClick={() => void back()} />
-        <h1 className="min-w-0 flex-1 truncate text-xl font-medium">
+        {folder ? (
+          <FolderIcon folder={folder} icon={NotebookText} {...GLYPH} />
+        ) : (
+          <Inbox {...GLYPH} aria-hidden />
+        )}
+        <h1 className="min-w-0 flex-1 truncate pl-1 text-xl font-medium">
           {folder ? baseName(folder) : UNFILED}
         </h1>
         {pin && <IconButton icon={pin.icon} label={pin.label} onClick={pin.toggle} />}

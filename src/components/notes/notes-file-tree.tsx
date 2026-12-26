@@ -655,6 +655,9 @@ function SidebarPathRow({
   selected: boolean
   onOpen: (path: string) => void
 }) {
+  // A star is only a path: one with no file extension is a folder.
+  const isFolder = !fileTypes.resolve(path) && !/\.\w{1,8}$/.test(path)
+  const icon = cn('size-3.5 shrink-0', selected ? 'text-accent/60' : 'text-fg-muted')
   return (
     <button
       type="button"
@@ -664,10 +667,11 @@ function SidebarPathRow({
         selected ? 'bg-accent/10 text-accent font-medium' : 'text-fg hover:bg-bg-hover',
       )}
     >
-      <FileText
-        className={cn('size-3.5 shrink-0', selected ? 'text-accent/60' : 'text-fg-muted')}
-        aria-hidden
-      />
+      {isFolder ? (
+        <FolderIcon folder={path} icon={Folder} className={icon} />
+      ) : (
+        <FileText className={icon} aria-hidden />
+      )}
       <span className="min-w-0 truncate">{fileTitleFromPath(path)}</span>
     </button>
   )
@@ -703,12 +707,15 @@ function ViewRow({ id }: { id: ViewId }) {
 function FolderNameInput({
   depth,
   initial = '',
+  folder,
   expandable = true,
   onSubmit,
   onClose,
 }: {
   depth: number
   initial?: string
+  /** The folder being renamed, for its icon. */
+  folder?: string
   /** Leave room for the expand arrow, so the name lines up with its siblings. */
   expandable?: boolean
   /** Resolves to a message when the name cannot be used, else null. */
@@ -756,7 +763,11 @@ function FolderNameInput({
       style={{ paddingLeft: 2 + depth * 14 }}
     >
       {expandable && <span className="size-4 shrink-0" aria-hidden />}
-      <Folder className="text-fg-muted size-4 shrink-0" aria-hidden />
+      {folder ? (
+        <FolderIcon folder={folder} icon={Folder} className="text-fg-muted size-4 shrink-0" />
+      ) : (
+        <Folder className="text-fg-muted size-4 shrink-0" aria-hidden />
+      )}
       <input
         ref={ref}
         type="text"
@@ -1200,6 +1211,7 @@ function TreeNode({
         <FolderNameInput
           depth={depth}
           initial={entry.name}
+          folder={entry.path}
           onSubmit={(name) => onSubmitFolderEdit(folderEdit, name)}
           onClose={onCloseFolderEdit}
         />

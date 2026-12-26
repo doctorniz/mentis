@@ -3,6 +3,7 @@ import { File } from 'lucide-react'
 import type { FbFileItem } from '@/types/file-browser'
 import type { FileSystemAdapter } from '@/lib/fs'
 import { fileTypes } from '@/core/registries'
+import { FolderIcon } from '@/components/notes/folder-icon'
 import { cn } from '@/utils/cn'
 
 export const FB_DND_TYPE = 'application/x-ink-fb-path'
@@ -42,7 +43,7 @@ function FileCardIcon({ item, thumbUrl }: { item: FbFileItem; thumbUrl: string |
   if (item.isDirectory) {
     return (
       <div className="flex h-14 w-14 items-center justify-center text-amber-400 dark:text-amber-300">
-        <FolderSvg className="h-full w-full drop-shadow-sm" />
+        <FolderIcon folder={item.path} icon={FolderSvg} className="h-full w-full drop-shadow-sm" />
       </div>
     )
   }
@@ -307,7 +308,13 @@ export const FbFileCard = forwardRef<HTMLDivElement, FbFileCardProps>(function F
 
 function FileRowIcon({ item, thumbUrl }: { item: FbFileItem; thumbUrl: string | null }) {
   if (item.isDirectory) {
-    return <FolderSvg className="h-4 w-5 shrink-0 text-amber-400 dark:text-amber-300" />
+    return (
+      <FolderIcon
+        folder={item.path}
+        icon={FolderSvg}
+        className="h-4 w-5 shrink-0 text-amber-400 dark:text-amber-300"
+      />
+    )
   }
   const def = fileTypes.get(item.type)
   if (def?.thumbnail?.inList && thumbUrl) {
