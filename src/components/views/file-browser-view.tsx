@@ -11,7 +11,6 @@ import {
   X,
 } from 'lucide-react'
 import { useVaultSession } from '@/contexts/vault-fs-context'
-import { updateLinksAfterRename } from '@/lib/links/rename'
 import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
 import type { FileSystemAdapter } from '@/lib/fs'
 import { useFileBrowserStore } from '@/stores/file-browser'
@@ -25,7 +24,7 @@ import {
   filterBrowserFiles,
 } from '@/lib/file-browser/collect-files'
 import { toast } from '@/stores/toast'
-import { removeSearchDocument, searchVault } from '@/lib/search/index'
+import { searchVault } from '@/lib/search/index'
 import { reindexFilePath, isIndexableTextPath } from '@/lib/search/build-vault-index'
 import { fileTypes, HOME_VIEW } from '@/core/registries'
 import { parseSearchQuery } from '@/lib/search/parse-query'
@@ -38,7 +37,12 @@ import { MoveToFolderDialog } from '@/components/file-browser/move-to-folder-dia
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { cn } from '@/utils/cn'
 import { detectEditorTabType, titleFromVaultPath } from '@/lib/notes/editor-tab-from-path'
-import { deleteVaultPath, moveVaultFile, moveVaultFolder } from '@/lib/notes/file-actions'
+import {
+  deleteVaultPath,
+  moveVaultFile,
+  moveVaultFolder,
+  renameVaultFile,
+} from '@/lib/notes/file-actions'
 
 const AttachmentsOption = lazy(() => import('@/components/notes/attachments-option'))
 
@@ -384,29 +388,22 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
   async function handleCommitRename(item: FbFileItem, newName: string) {
     const sanitized = newName.replace(/[/\\:*?"<>|]/g, '').trim()
     if (!sanitized || sanitized === item.name) return
-    const parent = item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : ''
-    const newPath = parent ? `${parent}/${sanitized}` : sanitized
-    if ((await vaultFs.exists(newPath)) && !vaultPathsPointToSameFile(newPath, item.path)) {
-      toast.error('A file with that name already exists')
-      return
-    }
     try {
       if (item.isDirectory) {
+        const parent = item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : ''
+        const newPath = parent ? `${parent}/${sanitized}` : sanitized
+        if ((await vaultFs.exists(newPath)) && !vaultPathsPointToSameFile(newPath, item.path)) {
+          toast.error('A file with that name already exists')
+          return
+        }
         await moveVaultFolder(vaultFs, item.path, newPath)
-        setRefreshKey((n) => n + 1)
-        return
+      } else {
+        await renameVaultFile(vaultFs, item.path, sanitized)
       }
-      await vaultFs.rename(item.path, newPath)
-      removeSearchDocument(item.path)
-      if (isIndexableTextPath(newPath)) await reindexFilePath(vaultFs, newPath)
-      void updateLinksAfterRename(vaultFs, item.path, newPath)
-      const tab = useEditorStore.getState().tabs.find((t) => t.path === item.path)
-      if (tab)
-        useEditorStore.getState().retargetTabPath(tab.id, newPath, titleFromVaultPath(newPath))
       setRefreshKey((n) => n + 1)
     } catch (e) {
       console.error('Rename failed', e)
-      toast.error('Failed to rename file')
+      toast.error(e instanceof Error ? e.message : 'Failed to rename file')
     }
   }
 
@@ -483,7 +480,7 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
     for (const p of paths) {
       const f = rawFiles.find((x) => x.path === p)
       if (!f) continue
-      if (f.isDirectory) await vaultFs.removeDir(p)
+      if (f.isDirectory) await deleteVaultPath(vaultFs, p, true)
       else files.push(p)
     }
     // Attachments go last: the notes may share them.
