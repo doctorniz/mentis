@@ -61,7 +61,7 @@ function ReminderList({
   return (
     <section aria-label={title} className="py-2">
       <h2
-        className={`px-4 py-1 text-xs font-semibold tracking-wide uppercase ${missed ? 'text-warning' : 'text-fg-muted'}`}
+        className={`px-4 py-1 text-xs font-semibold tracking-wide uppercase ${missed ? 'text-warning' : 'text-fg-tertiary'}`}
       >
         {title}
       </h2>
@@ -76,7 +76,7 @@ function ReminderList({
               <Icon className="text-fg-muted size-4 shrink-0" aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="text-fg truncate text-sm">{r.title || 'Untitled'}</p>
-                <p className="text-fg-muted text-xs">{describeReminder(r)}</p>
+                <p className="text-fg-tertiary text-xs">{describeReminder(r)}</p>
               </div>
               <ReminderActions row={r} snooze={missed} onSettle={(how) => onSettle([r], how)} />
             </li>
@@ -125,7 +125,9 @@ export function RemindersPanel({ rows, now, loaded }: ReturnType<typeof useRemin
         {loaded && empty ? (
           <div className="flex h-full flex-col items-center justify-center gap-3">
             <Bell className="text-fg-muted/30 size-10" />
-            <p className="text-fg-muted text-sm">No reminders in the next {UPCOMING_DAYS} days.</p>
+            <p className="text-fg-tertiary text-sm">
+              No reminders in the next {UPCOMING_DAYS} days.
+            </p>
           </div>
         ) : (
           <>

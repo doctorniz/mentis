@@ -28,24 +28,24 @@ import { toast } from '@/stores/toast'
 
 const COLOR_CLASSES: Record<ThoughtColor, { bg: string; border: string }> = {
   yellow: {
-    bg: 'bg-amber-50 dark:bg-amber-950/30',
+    bg: 'bg-amber-50 dark:bg-amber-900/40',
     border: 'border-amber-200/60 dark:border-amber-800/40',
   },
-  blue: { bg: 'bg-sky-50 dark:bg-sky-950/30', border: 'border-sky-200/60 dark:border-sky-800/40' },
+  blue: { bg: 'bg-sky-50 dark:bg-sky-900/40', border: 'border-sky-200/60 dark:border-sky-800/40' },
   pink: {
-    bg: 'bg-pink-50 dark:bg-pink-950/30',
+    bg: 'bg-pink-50 dark:bg-pink-900/40',
     border: 'border-pink-200/60 dark:border-pink-800/40',
   },
   green: {
-    bg: 'bg-emerald-50 dark:bg-emerald-950/30',
+    bg: 'bg-emerald-50 dark:bg-emerald-900/40',
     border: 'border-emerald-200/60 dark:border-emerald-800/40',
   },
   purple: {
-    bg: 'bg-violet-50 dark:bg-violet-950/30',
+    bg: 'bg-violet-50 dark:bg-violet-900/40',
     border: 'border-violet-200/60 dark:border-violet-800/40',
   },
   white: {
-    bg: 'bg-white dark:bg-zinc-900/60',
+    bg: 'bg-white dark:bg-zinc-800/60',
     border: 'border-zinc-200/60 dark:border-zinc-700/40',
   },
 }
@@ -475,13 +475,13 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
             <div className={cn('cursor-pointer', isEmpty && !item.audioPath && 'min-h-[3rem]')}>
               <ReadContent body={item.body} />
               {isEmpty && !item.audioPath && (
-                <p className="text-fg-muted/40 text-sm italic">Empty thought</p>
+                <p className="text-fg-tertiary text-sm italic">Empty thought</p>
               )}
             </div>
           )}
 
           <div className="mt-2 flex items-center justify-between">
-            <span className="text-fg-muted/50 text-[10px] select-none">
+            <span className="text-fg-tertiary text-[10px] select-none">
               {formatRelativeDate(item.modified)}
             </span>
             {/* Pressing one must not end the edit yet: the card would resize under the pointer. */}
@@ -510,7 +510,7 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
                 <button
                   type="button"
                   onClick={move}
-                  className="text-fg-muted/40 hover:text-accent hover:bg-accent/10 rounded-md p-1 transition-colors"
+                  className="text-fg-tertiary hover:text-accent hover:bg-accent/10 rounded-md p-1 transition-colors"
                   aria-label="Move to Vault"
                   title="Move to Vault"
                 >
@@ -519,7 +519,7 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
                 <button
                   type="button"
                   onClick={remove}
-                  className="text-fg-muted/40 hover:text-danger hover:bg-danger/10 rounded-md p-1 transition-colors"
+                  className="text-fg-tertiary hover:text-danger hover:bg-danger/10 rounded-md p-1 transition-colors"
                   aria-label="Delete thought"
                 >
                   <Trash2 className="size-3.5" />

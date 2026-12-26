@@ -158,7 +158,7 @@ export function TaskDetailDialog({
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Task title"
               aria-label="Task title"
-              className="text-fg placeholder:text-fg-muted/40 w-full bg-transparent text-lg font-semibold outline-none"
+              className="text-fg placeholder:text-fg-tertiary w-full bg-transparent text-lg font-semibold outline-none"
             />
 
             <button
@@ -282,7 +282,7 @@ export function TaskDetailDialog({
                       type="button"
                       onClick={() => void run(() => removeTask(vaultFs, child))}
                       aria-label="Delete subtask"
-                      className="text-fg-muted/30 hover:text-danger rounded p-0.5"
+                      className="text-fg-tertiary hover:text-danger rounded p-0.5"
                     >
                       <Trash2 className="size-3" />
                     </button>
@@ -304,7 +304,7 @@ export function TaskDetailDialog({
                   onChange={(e) => setSubtaskTitle(e.target.value)}
                   enterKeyHint="done"
                   placeholder="Add subtask"
-                  className="text-fg placeholder:text-fg-muted/40 min-w-0 flex-1 bg-transparent text-sm outline-none"
+                  className="text-fg placeholder:text-fg-tertiary min-w-0 flex-1 bg-transparent text-sm outline-none"
                 />
                 {subtaskTitle.trim() && (
                   <button

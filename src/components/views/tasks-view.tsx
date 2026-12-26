@@ -118,7 +118,7 @@ export function TasksView() {
             type="button"
             aria-pressed={showDone}
             onClick={() => setShowDone((v) => !v)}
-            className="text-fg-muted hover:text-fg rounded-lg px-2 py-1.5 text-xs transition-colors"
+            className="text-fg-tertiary hover:text-fg rounded-lg px-2 py-1.5 text-xs transition-colors"
           >
             {showDone ? 'Hide done' : `Show done (${doneCount})`}
           </button>
@@ -136,13 +136,13 @@ export function TasksView() {
         ) : sections.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6">
             <CheckSquare className="text-fg-muted/30 size-10" />
-            <p className="text-fg-muted text-sm">No tasks yet.</p>
+            <p className="text-fg-tertiary text-sm">No tasks yet.</p>
           </div>
         ) : (
           <div className="px-2 pb-4 md:px-4">
             {sections.map((s) => (
               <section key={s.key} aria-label={s.title}>
-                <h2 className="text-fg-muted px-4 pt-4 pb-1 text-xs font-semibold tracking-wide uppercase">
+                <h2 className="text-fg-tertiary px-4 pt-4 pb-1 text-xs font-semibold tracking-wide uppercase">
                   {s.title}
                 </h2>
                 {s.tasks.map((task) => (

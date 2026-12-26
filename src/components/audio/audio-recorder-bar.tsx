@@ -95,12 +95,12 @@ export function AudioRecorderBar({
     return (
       <div
         className={cn(
-          'border-destructive/30 bg-destructive/5 flex items-center gap-3 rounded-xl border px-4 py-3',
+          'border-danger/30 bg-danger/5 flex items-center gap-3 rounded-xl border px-4 py-3',
           className,
         )}
       >
-        <Mic className="text-destructive size-4" />
-        <span className="text-destructive text-sm">{error}</span>
+        <Mic className="text-danger size-4" />
+        <span className="text-danger text-sm">{error}</span>
         <button
           type="button"
           onClick={onCancel}

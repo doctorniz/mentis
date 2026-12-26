@@ -388,7 +388,7 @@ export function ListEditor({ path, tabId, onPersisted }: ListEditorProps) {
             }}
             placeholder="Add an item…"
             aria-label="Add an item"
-            className="text-fg placeholder:text-fg-muted/50 min-w-0 flex-1 bg-transparent text-sm outline-none"
+            className="text-fg placeholder:text-fg-tertiary min-w-0 flex-1 bg-transparent text-sm outline-none"
           />
         </div>
       </div>

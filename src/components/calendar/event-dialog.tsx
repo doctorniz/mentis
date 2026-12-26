@@ -214,7 +214,7 @@ export function EventDialog({ open, onOpenChange, event, defaultDate }: EventDia
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Event title"
               autoFocus={!isEdit}
-              className="text-fg placeholder:text-fg-muted/40 w-full bg-transparent text-lg font-semibold outline-none"
+              className="text-fg placeholder:text-fg-tertiary w-full bg-transparent text-lg font-semibold outline-none"
             />
 
             {/* Color swatches */}
@@ -327,7 +327,7 @@ export function EventDialog({ open, onOpenChange, event, defaultDate }: EventDia
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="Location"
-                className="border-border bg-bg-secondary text-fg placeholder:text-fg-muted/40 focus:ring-accent/40 w-full rounded-lg border py-2 pr-3 pl-8 text-sm outline-none focus:ring-1"
+                className="border-border bg-bg-secondary text-fg placeholder:text-fg-tertiary focus:ring-accent/40 w-full rounded-lg border py-2 pr-3 pl-8 text-sm outline-none focus:ring-1"
               />
             </div>
 
@@ -339,7 +339,7 @@ export function EventDialog({ open, onOpenChange, event, defaultDate }: EventDia
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder="URL (video call, ticket…)"
-                className="border-border bg-bg-secondary text-fg placeholder:text-fg-muted/40 focus:ring-accent/40 w-full rounded-lg border py-2 pr-3 pl-8 text-sm outline-none focus:ring-1"
+                className="border-border bg-bg-secondary text-fg placeholder:text-fg-tertiary focus:ring-accent/40 w-full rounded-lg border py-2 pr-3 pl-8 text-sm outline-none focus:ring-1"
               />
             </div>
 
@@ -349,7 +349,7 @@ export function EventDialog({ open, onOpenChange, event, defaultDate }: EventDia
               onChange={(e) => setBody(e.target.value)}
               placeholder="Notes…"
               rows={3}
-              className="border-border bg-bg-secondary text-fg placeholder:text-fg-muted/40 focus:ring-accent/40 w-full resize-none rounded-lg border px-3 py-2 text-sm outline-none focus:ring-1"
+              className="border-border bg-bg-secondary text-fg placeholder:text-fg-tertiary focus:ring-accent/40 w-full resize-none rounded-lg border px-3 py-2 text-sm outline-none focus:ring-1"
             />
           </div>
 

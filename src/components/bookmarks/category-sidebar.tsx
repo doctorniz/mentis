@@ -103,7 +103,7 @@ export function CategorySidebar({
                 <button
                   type="button"
                   onClick={(e) => handleDeleteCategory(e, cat)}
-                  className="text-fg-muted/30 hover:text-destructive hidden rounded p-0.5 group-hover:inline-flex"
+                  className="text-fg-muted/30 hover:text-danger hidden rounded p-0.5 group-hover:inline-flex"
                   aria-label={`Delete ${cat} category`}
                 >
                   <Trash2 className="size-3" />

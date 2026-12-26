@@ -79,7 +79,7 @@ export function DayGrid({
           <p className="text-fg text-base font-semibold">
             {date.toLocaleDateString('en-US', { weekday: 'long' })}
           </p>
-          <p className="text-fg-muted text-xs">
+          <p className="text-fg-tertiary text-xs">
             {date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
           </p>
         </div>
@@ -100,7 +100,7 @@ export function DayGrid({
         {/* All-day events */}
         {allDayEvents.length > 0 && (
           <section>
-            <p className="text-fg-muted mb-2 text-xs font-medium tracking-wide uppercase">
+            <p className="text-fg-tertiary mb-2 text-xs font-medium tracking-wide uppercase">
               All day
             </p>
             <div className="flex flex-col gap-1.5">
@@ -114,7 +114,9 @@ export function DayGrid({
         {/* Timed events */}
         {timedEvents.length > 0 && (
           <section>
-            <p className="text-fg-muted mb-2 text-xs font-medium tracking-wide uppercase">Events</p>
+            <p className="text-fg-tertiary mb-2 text-xs font-medium tracking-wide uppercase">
+              Events
+            </p>
             <div className="flex flex-col gap-1.5">
               {timedEvents.map((ev) => (
                 <EventCard
@@ -131,7 +133,7 @@ export function DayGrid({
         {/* Tasks due */}
         {dayTasks.length > 0 && (
           <section>
-            <p className="text-fg-muted mb-2 text-xs font-medium tracking-wide uppercase">
+            <p className="text-fg-tertiary mb-2 text-xs font-medium tracking-wide uppercase">
               Due today
             </p>
             <div className="flex flex-col gap-1.5">
@@ -153,7 +155,7 @@ export function DayGrid({
         {dayEvents.length === 0 && dayTasks.length === 0 && (
           <div className="flex flex-col items-center gap-3 py-16">
             <CalendarDays className="text-fg-muted/30 size-10" />
-            <p className="text-fg-muted text-sm">Nothing scheduled.</p>
+            <p className="text-fg-tertiary text-sm">Nothing scheduled.</p>
             <button
               type="button"
               onClick={() => onAddEvent(dateStr)}

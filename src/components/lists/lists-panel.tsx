@@ -93,7 +93,7 @@ export function ListsPanel() {
         ) : lists.length === 0 ? (
           <div className="flex h-48 flex-col items-center justify-center gap-3">
             <ListChecks className="text-fg-muted/30 size-10" />
-            <p className="text-fg-muted text-sm">
+            <p className="text-fg-tertiary text-center text-sm">
               No lists yet. Checklists you tick off, routines that reset, steps in order.
             </p>
           </div>
@@ -112,11 +112,11 @@ export function ListsPanel() {
                     <Icon className="text-fg-muted size-4 shrink-0" aria-hidden />
                     {l.title}
                   </p>
-                  <p className="text-fg-muted text-xs">
+                  <p className="text-fg-tertiary text-xs">
                     {l.total === 0 ? 'Empty' : `${l.done} of ${l.total} done`}
                   </p>
                   {l.reset && (
-                    <p className="text-fg-muted mt-1 flex items-center gap-1 text-[11px]">
+                    <p className="text-fg-tertiary mt-1 flex items-center gap-1 text-[11px]">
                       <RotateCcw className="size-3" aria-hidden /> {RESET_LABEL[l.reset]}
                     </p>
                   )}
@@ -127,14 +127,14 @@ export function ListsPanel() {
         )}
       </div>
       <div className="border-border flex items-center gap-2 border-t px-4 py-2.5">
-        <Plus className="text-fg-muted/50 size-4 shrink-0" />
+        <Plus className="text-fg-tertiary size-4 shrink-0" />
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && void create()}
           placeholder="New list…"
           aria-label="New list name"
-          className="text-fg placeholder:text-fg-muted/40 min-w-0 flex-1 bg-transparent text-sm outline-none"
+          className="text-fg placeholder:text-fg-tertiary min-w-0 flex-1 bg-transparent text-sm outline-none"
         />
         <select
           aria-label="Kind of new list"

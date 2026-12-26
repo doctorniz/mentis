@@ -354,7 +354,7 @@ export function CaptureBar({
             <X className="size-3" aria-hidden />
           </button>
         ) : (
-          !destinations && <Icon className="text-fg-muted/50 size-4 shrink-0" aria-hidden />
+          !destinations && <Icon className="text-fg-tertiary size-4 shrink-0" aria-hidden />
         )}
         <input
           ref={inputRef}
@@ -373,7 +373,7 @@ export function CaptureBar({
             'text-fg min-w-0 flex-1 bg-transparent outline-none',
             destinations
               ? 'placeholder:text-fg-tertiary h-11 text-base'
-              : 'placeholder:text-fg-muted/40 text-sm',
+              : 'placeholder:text-fg-tertiary text-sm',
           )}
         />
         {destinations ? (

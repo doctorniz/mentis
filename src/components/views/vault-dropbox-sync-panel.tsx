@@ -205,7 +205,7 @@ export function VaultDropboxSyncPanel({
                 : 'Not connected'}
           </span>
         </div>
-        {connectError && <p className="text-destructive text-xs leading-snug">{connectError}</p>}
+        {connectError && <p className="text-danger text-xs leading-snug">{connectError}</p>}
 
         <div className="flex flex-col items-start gap-2">
           {isConnected ? (
