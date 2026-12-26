@@ -228,6 +228,7 @@ export function EventDialog({ open, onOpenChange, event, defaultDate }: EventDia
         <button
           type="button"
           role="switch"
+          aria-label="All-day"
           aria-checked={allDay}
           onClick={() => setAllDay((v) => !v)}
           className={cn(

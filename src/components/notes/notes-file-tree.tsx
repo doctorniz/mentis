@@ -43,9 +43,7 @@ import { useUiStore } from '@/stores/ui'
 import { useVaultStore } from '@/stores/vault'
 import { reindexFilePath, isIndexableTextPath } from '@/lib/search/build-vault-index'
 import { useFileTreeStore } from '@/stores/file-tree'
-import { updateLinksAfterRename } from '@/lib/links/rename'
 import { useEditorStore } from '@/stores/editor'
-import { removeSearchDocument } from '@/lib/search/index'
 import { Button } from '@/components/ui/button'
 import { FolderIcon } from '@/components/notes/folder-icon'
 import { RenameNoteDialog } from '@/components/notes/rename-note-dialog'
@@ -283,36 +281,14 @@ export function NotesFileTree({
   }
 
   async function handleInlineRename(oldPath: string, newName: string) {
-    const trimmed = newName.trim()
-    if (!trimmed) return
-    const sanitized = trimmed.replace(/[/\\:*?"<>|]/g, '')
-    if (!sanitized) return
-    // Preserve the original file extension
-    const ext = oldPath.includes('.') ? oldPath.slice(oldPath.lastIndexOf('.')) : '.md'
-    const fileName = sanitized.toLowerCase().endsWith(ext.toLowerCase())
-      ? sanitized
-      : `${sanitized}${ext}`
-    const parent = oldPath.lastIndexOf('/') === -1 ? '' : oldPath.slice(0, oldPath.lastIndexOf('/'))
-    const newPath = parent ? `${parent}/${fileName}` : fileName
-    if (vaultPathsPointToSameFile(newPath, oldPath)) return
-    if ((await vaultFs.exists(newPath)) && !vaultPathsPointToSameFile(newPath, oldPath)) {
-      toast.error('A note with that name already exists')
-      return
-    }
     try {
-      await vaultFs.rename(oldPath, newPath)
-      removeSearchDocument(oldPath)
-      if (isIndexableTextPath(newPath)) await reindexFilePath(vaultFs, newPath)
-      void updateLinksAfterRename(vaultFs, oldPath, newPath)
-      const { tabs, retargetTabPath } = useEditorStore.getState()
-      const tab = tabs.find((t) => t.path === oldPath)
-      if (tab) retargetTabPath(tab.id, newPath, fileTitleFromPath(newPath))
-      if (selectedPath === oldPath) setSelectedPath(newPath)
+      const newPath = await (await fileActions()).renameVaultFile(vaultFs, oldPath, newName)
+      if (newPath === oldPath) return
       void refresh()
       onNoteCreated?.()
     } catch (e) {
       console.error('Inline rename failed', e)
-      toast.error('Failed to rename note')
+      toast.error(e instanceof Error ? e.message : 'Failed to rename note')
     }
   }
 
@@ -375,9 +351,12 @@ export function NotesFileTree({
       ? currentPath.slice(0, currentPath.lastIndexOf('/'))
       : ''
     const newPath = parent ? `${parent}/${name}` : name
-    if (vaultPathsPointToSameFile(newPath, currentPath)) return null
-    if (await vaultFs.exists(newPath)) return 'A folder with that name already exists.'
+    if (newPath === currentPath) return null
     try {
+      const { isTaken } = await import('@/lib/notes/folder-ops')
+      if (await isTaken(vaultFs, currentPath, newPath)) {
+        return 'A folder with that name already exists.'
+      }
       await (await fileActions()).moveVaultFolder(vaultFs, currentPath, newPath)
       onNoteCreated?.()
       void refresh()

@@ -1,10 +1,9 @@
 import type { FileSystemAdapter } from '@/lib/fs'
 import type { Carried } from '@/lib/notes/note-attachments'
 import { fileTypes } from '@/core/registries'
-import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
 import { updateLinksAfterMoves, updateLinksAfterRename } from '@/lib/links/rename'
 import { detectEditorTabType, titleFromVaultPath } from '@/lib/notes/editor-tab-from-path'
-import { collectFilePaths, moveOnDisk } from '@/lib/notes/folder-ops'
+import { collectFilePaths, isTaken, moveOnDisk } from '@/lib/notes/folder-ops'
 import { allocateUniqueFilePath, getDefaultNoteContent } from '@/lib/notes/new-note'
 import { pendingMarkdownSaves } from '@/lib/notes/pending-saves'
 import { showEditor } from '@/lib/notes/show-editor'
@@ -18,6 +17,7 @@ import { announceIndexChanged } from '@/lib/search/index-events'
 import { isSearchIndexOpen, removeSearchDocument, removeSearchDocuments } from '@/lib/search/index'
 import { useEditorStore } from '@/stores/editor'
 import { useFileTreeStore } from '@/stores/file-tree'
+import { toast } from '@/stores/toast'
 
 /**
  * What the phone's notebooks do to files and folders: open, make, rename, move
@@ -80,8 +80,14 @@ async function closedSaves(path: string): Promise<void> {
 /** An open editor saves within a second of the last key. One that cannot save is not waited on. */
 const SAVE_WAIT_MS = 3000
 
-/** Let every editor on `path`, or on anything under it, finish saving before it moves. */
-async function settleSaves(path: string): Promise<void> {
+/** One move, which may wait for saves several times: whether it has said that one did not finish. */
+type MoveNotice = { given: boolean }
+
+/**
+ * Let every editor on `path`, or on anything under it, finish saving before it
+ * moves. It moves even if one cannot, and `notice` has the user told so, once.
+ */
+async function settleSaves(path: string, notice?: MoveNotice): Promise<void> {
   const unsaved = () =>
     useEditorStore.getState().tabs.some((t) => t.isDirty && isUnder(t.path, path))
   if (unsaved()) {
@@ -96,17 +102,12 @@ async function settleSaves(path: string): Promise<void> {
         if (!unsaved()) done()
       })
     })
+    if (notice && !notice.given && unsaved()) {
+      notice.given = true
+      toast.error('The latest changes could not be saved before the move')
+    }
   }
   await closedSaves(path)
-}
-
-/**
- * Whether something else has the name `to`. Where case does not count, a file
- * would find itself there, so then the folder is read for that very name.
- */
-async function isTaken(fs: FileSystemAdapter, from: string, to: string): Promise<boolean> {
-  if (!vaultPathsPointToSameFile(from, to)) return fs.exists(to)
-  return (await fs.readdir(parentFolder(to))).some((e) => e.name === baseName(to))
 }
 
 /** The conversation about a PDF is kept by its path, so it moves too. */
@@ -140,6 +141,7 @@ async function moveWithAttachments(
   fs: FileSystemAdapter,
   oldPath: string,
   newPath: string,
+  notice: MoveNotice,
   ready?: Carried,
 ): Promise<[string, string][]> {
   const { carryAttachments } = await import('@/lib/notes/note-attachments')
@@ -147,7 +149,7 @@ async function moveWithAttachments(
   let moved = false
   try {
     // Finding what other notes use can take a while: the note may have been typed in since.
-    await settleSaves(oldPath)
+    await settleSaves(oldPath, notice)
     await moveOnDisk(fs, oldPath, newPath)
     moved = true
     const text = await fs.readTextFile(newPath)
@@ -169,14 +171,15 @@ async function relocateFile(
   fs: FileSystemAdapter,
   oldPath: string,
   newPath: string,
+  notice: MoveNotice = { given: false },
   ready?: Carried,
 ) {
   // Links are only followed once the index is open; until then there is nothing to wait for.
   if (isSearchIndexOpen()) await linking
-  await settleSaves(oldPath)
+  await settleSaves(oldPath, notice)
   let carried: [string, string][] = []
   if (isNote(oldPath) && parentFolder(oldPath) !== parentFolder(newPath)) {
-    carried = await moveWithAttachments(fs, oldPath, newPath, ready)
+    carried = await moveWithAttachments(fs, oldPath, newPath, notice, ready)
   } else {
     await moveOnDisk(fs, oldPath, newPath)
   }
@@ -243,14 +246,15 @@ export async function moveVaultNotes(
   if (notes.length === 0) return
   // As in `relocateFile`, but for all of them: they are read before the first one moves.
   if (isSearchIndexOpen()) await linking
-  await Promise.all(notes.map(settleSaves))
+  const notice = { given: false }
+  await Promise.all(notes.map((p) => settleSaves(p, notice)))
   const { carryBatch } = await import('@/lib/notes/note-attachments')
   const carried = await carryBatch(fs, notes, dir)
   try {
     for (const [i, path] of notes.entries()) {
       const newPath = join(dir, baseName(path))
       if (await fs.exists(newPath)) throw new Error('A file with that name is already there')
-      await relocateFile(fs, path, newPath, carried[i])
+      await relocateFile(fs, path, newPath, notice, carried[i])
       announce()
     }
   } catch (err) {
@@ -267,7 +271,7 @@ export async function deletableAttachments(
 ): Promise<string[]> {
   const notes = paths.filter(isNote)
   if (notes.length === 0) return []
-  await Promise.all(notes.map(settleSaves))
+  await Promise.all(notes.map((p) => settleSaves(p)))
   const { unsharedAttachments } = await import('@/lib/notes/note-attachments')
   return (await unsharedAttachments(fs, notes)).filter((p) => !paths.includes(p))
 }
@@ -349,7 +353,7 @@ export async function moveVaultFolder(
   path: string,
   newPath: string,
 ): Promise<void> {
-  await settleSaves(path)
+  await settleSaves(path, { given: false })
   const files = await collectFilePaths(fs, path)
   await moveOnDisk(fs, path, newPath)
   retarget(path, newPath)

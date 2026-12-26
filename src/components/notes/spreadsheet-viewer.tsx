@@ -6,7 +6,7 @@ import { useEditorStore } from '@/stores/editor'
 import { InlineFileTitle } from '@/components/shell/inline-file-title'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/stores/toast'
-import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
+import { isTaken, moveOnDisk } from '@/lib/notes/folder-ops'
 import { readXlsxFile } from '@/lib/spreadsheet/xlsx-io'
 import type { SpreadsheetWorkbook } from '@/lib/spreadsheet/types'
 import { DEFAULT_COL_WIDTH, MIN_ROWS, MIN_COLS } from '@/lib/spreadsheet/types'
@@ -221,15 +221,15 @@ export function SpreadsheetViewer({
     const parent = oldPath.includes('/') ? oldPath.slice(0, oldPath.lastIndexOf('/')) : ''
     const newPath = parent ? `${parent}/${fullName}` : fullName
 
-    if (vaultPathsPointToSameFile(newPath, oldPath)) return
+    if (newPath === oldPath) return
 
     void (async () => {
       try {
-        if ((await vaultFs.exists(newPath)) && !vaultPathsPointToSameFile(newPath, oldPath)) {
+        if (await isTaken(vaultFs, oldPath, newPath)) {
           toast.error('A file with that name already exists')
           return
         }
-        await vaultFs.rename(oldPath, newPath)
+        await moveOnDisk(vaultFs, oldPath, newPath)
         void updateLinksAfterRename(vaultFs, oldPath, newPath)
         retargetTabPath(
           tabId,

@@ -7,7 +7,7 @@ import { InlineFileTitle } from '@/components/shell/inline-file-title'
 import { ConvertButton } from '@/components/notes/convert-button'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/stores/toast'
-import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
+import { isTaken, moveOnDisk } from '@/lib/notes/folder-ops'
 
 const PAGE_CSS = `
   body { font: 16px/1.6 Georgia, 'Times New Roman', serif; color: #1c1c1c; background: #fff;
@@ -88,15 +88,15 @@ export function DocxViewer({
     const fullName = newStem.toLowerCase().endsWith('.docx') ? newStem : `${newStem}.docx`
     const parent = oldPath.includes('/') ? oldPath.slice(0, oldPath.lastIndexOf('/')) : ''
     const newPath = parent ? `${parent}/${fullName}` : fullName
-    if (vaultPathsPointToSameFile(newPath, oldPath)) return
+    if (newPath === oldPath) return
 
     void (async () => {
       try {
-        if (await vaultFs.exists(newPath)) {
+        if (await isTaken(vaultFs, oldPath, newPath)) {
           toast.error('A file with that name already exists')
           return
         }
-        await vaultFs.rename(oldPath, newPath)
+        await moveOnDisk(vaultFs, oldPath, newPath)
         void updateLinksAfterRename(vaultFs, oldPath, newPath)
         retargetTabPath(tabId, newPath, fullName.replace(/\.docx$/i, ''))
         pathRef.current = newPath

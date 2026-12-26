@@ -139,7 +139,7 @@ test.describe('9 — Calendar', () => {
       await expect(dialog).toBeVisible({ timeout: 5_000 })
 
       // All-day should be on by default for day-cell clicks
-      const allDaySwitch = dialog.locator('[role="switch"][aria-checked]')
+      const allDaySwitch = dialog.getByRole('switch', { name: 'All-day' })
       await expect(allDaySwitch).toBeVisible()
 
       // Time inputs should NOT be visible when all-day is on

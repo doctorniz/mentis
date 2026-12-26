@@ -4,6 +4,7 @@ import type { JSONContent } from '@tiptap/core'
 import type { FileSystemAdapter } from '@/lib/fs'
 import { markdownToTiptapJSON } from '@/lib/editor/markdown-bridge'
 import { updateLinksAfterMoves } from '@/lib/links/rename'
+import { createWikiLinkResolver } from '@/lib/markdown'
 import { extractLinkTargets } from '@/lib/markdown/parse'
 import {
   moveVaultFile,
@@ -534,6 +535,56 @@ describe('renaming', () => {
     expect(Object.fromEntries(files)).toEqual({
       'Home/B.md': '![](Attachments/a.png)',
       'Home/Attachments/a.png': '',
+    })
+  })
+
+  describe.each([['where case counts'], ['where case does not count']])(
+    'only the case, %s',
+    (on) => {
+      beforeEach(() => {
+        if (on === 'where case counts') return
+        const { exists, readTextFile, rename } = fs
+        const onDisk = (p: string) => paths().find((f) => f.toLowerCase() === p.toLowerCase())
+        fs.exists = async (p) => onDisk(p) !== undefined || exists(p)
+        fs.readTextFile = async (p) => readTextFile(onDisk(p) ?? p)
+        fs.rename = async (from, to) => {
+          if (onDisk(to)) throw new Error('taken')
+          return rename(onDisk(from) ?? from, to)
+        }
+      })
+
+      it('renames the note, and links to it find it as they are written', async () => {
+        const links = '[[Plan]] [[Home/Plan#Part|it]] ![[plan]]'
+        vault({ 'Home/Plan.md': 'Plan [[Plan]]', 'Work/B.md': links })
+        expect(await renameVaultFile(fs, 'Home/Plan.md', 'PLAN')).toBe('Home/PLAN.md')
+        expect(await updateLinksAfterMoves(fs, [['Home/Plan.md', 'Home/PLAN.md']])).toBe(0)
+        expect(Object.fromEntries(files)).toEqual({
+          'Home/PLAN.md': 'Plan [[Plan]]',
+          'Work/B.md': links,
+        })
+        const resolve = createWikiLinkResolver(paths())
+        for (const link of ['Plan', 'Home/Plan', 'plan']) expect(resolve(link)).toBe('Home/PLAN.md')
+      })
+
+      it('renames a picture, and links to it by path follow', async () => {
+        vault({ 'Home/A.md': '![](Attachments/pic.png)', 'Home/Attachments/pic.png': 'pic' })
+        await renameVaultFile(fs, 'Home/Attachments/pic.png', 'Pic')
+        await vi.waitFor(() =>
+          expect(Object.fromEntries(files)).toEqual({
+            'Home/A.md': '![](Attachments/Pic.png)',
+            'Home/Attachments/Pic.png': 'pic',
+          }),
+        )
+      })
+    },
+  )
+
+  it('a note never takes the name of another that differs only in case', async () => {
+    vault({ 'Plan.md': 'one', 'PLAN.md': 'another, where case counts' })
+    await expect(renameVaultFile(fs, 'Plan.md', 'PLAN')).rejects.toThrow('already exists')
+    expect(Object.fromEntries(files)).toEqual({
+      'Plan.md': 'one',
+      'PLAN.md': 'another, where case counts',
     })
   })
 

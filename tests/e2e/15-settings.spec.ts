@@ -181,7 +181,29 @@ test.describe('16.1 — Settings Behavior', () => {
     await page.waitForTimeout(1000)
   })
 
-  test('16.1.7 All 6 tabs accessible: Vault, Editor, Snapshots, Sync, AI, Calendar', async ({
+  test('16.1.6b Every switch has the name of its row', async ({ vaultPage: page }) => {
+    await openSettings(page)
+    const dialog = page.getByRole('dialog', { name: 'Settings' })
+    const named = (name: string) => dialog.getByRole('switch', { name, exact: true })
+
+    await dialog.getByRole('tab', { name: 'Editor' }).click()
+    await expect(named("Show today's date in sidebar")).toBeVisible()
+    await expect(named('Timestamp entries added from capture')).toBeVisible()
+    await expect(named('Enable auto-save')).toBeVisible()
+    await expect(named('Save on focus loss')).toBeVisible()
+    const prompt = named('Evening prompt')
+    await expect(prompt).toHaveAttribute('aria-checked', 'false')
+    await prompt.click()
+    await expect(prompt).toHaveAttribute('aria-checked', 'true')
+
+    await dialog.getByRole('tab', { name: 'Snapshots' }).click()
+    await expect(named('Enable version history')).toBeVisible()
+
+    await dialog.getByRole('tab', { name: 'AI' }).click()
+    await expect(named('Chat')).toBeVisible()
+  })
+
+  test('16.1.7 All 6 tabs accessible: Vault,Editor, Snapshots, Sync, AI, Calendar', async ({
     vaultPage: page,
   }) => {
     await openSettings(page)
