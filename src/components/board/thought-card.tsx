@@ -16,8 +16,10 @@ import { AudioPlayer } from '@/components/audio/audio-player'
 import { IconButton } from '@/components/shell/phone/icon-button'
 import { Sheet, SheetRow } from '@/components/shell/phone/sheet'
 import type { FileSystemAdapter } from '@/lib/fs'
+import { MOBILE_NAV_MEDIA_QUERY } from '@/lib/browser/breakpoints'
+import { useMediaQuery } from '@/lib/browser/use-media-query'
 import { useNoHover } from '@/lib/browser/use-no-hover'
-import { thoughtSaved, useBoardStore } from '@/stores/board'
+import { useBoardStore } from '@/stores/board'
 import { useVaultStore } from '@/stores/vault'
 import type { BoardItem, ThoughtColor } from '@/types/board'
 import { cn } from '@/utils/cn'
@@ -45,7 +47,7 @@ const COLOR_CLASSES: Record<ThoughtColor, { bg: string; border: string }> = {
     border: 'border-violet-200/60 dark:border-violet-800/40',
   },
   white: {
-    bg: 'bg-white dark:bg-zinc-800/60',
+    bg: 'bg-white dark:bg-zinc-800',
     border: 'border-zinc-200/60 dark:border-zinc-700/40',
   },
 }
@@ -93,6 +95,9 @@ function ReadContent({ body }: { body: string }) {
     />
   )
 }
+
+/** The last save an editor started: a delete waits for it, so that Undo brings back what was typed. */
+let lastSave: Promise<void> = Promise.resolve()
 
 function EditContent({ item, onDone }: { item: BoardItem; onDone: () => void }) {
   const { vaultFs } = useVaultSession()
@@ -147,7 +152,7 @@ function EditContent({ item, onDone }: { item: BoardItem; onDone: () => void }) 
     )
 
     const parts = [markdown, ...updatedImageLines].filter(Boolean)
-    void updateItem(vaultFs, item.path, parts.length ? `\n${parts.join('\n\n')}\n` : '\n')
+    lastSave = updateItem(vaultFs, item.path, parts.length ? `\n${parts.join('\n\n')}\n` : '\n')
   }, [editor, vaultFs, item.path, updateItem, imageLines])
 
   const handleBlur = useCallback(
@@ -336,7 +341,7 @@ function TranscribeButton({ item }: { item: BoardItem }) {
 /** Delete a thought and its recording, with an Undo that puts both back. */
 async function deleteThought(fs: FileSystemAdapter, item: BoardItem) {
   try {
-    await thoughtSaved(item.path)
+    await lastSave
     const files = [item.path, ...(item.audioPath ? [item.audioPath] : [])]
     const saved = await Promise.all(
       files.map(async (path) => ({ path, bytes: await fs.readFile(path).catch(() => null) })),
@@ -371,6 +376,7 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
   const highlighted = useBoardStore((s) => s.highlightPath === item.path)
   const cardRef = useRef<HTMLDivElement>(null)
   const [hovered, setHovered] = useState(false)
+  const phone = useMediaQuery(MOBILE_NAV_MEDIA_QUERY)
   const noHover = useNoHover()
   const [menuOpen, setMenuOpen] = useState(false)
 
@@ -420,13 +426,14 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
         ref={cardRef}
         data-highlighted={highlighted || undefined}
         className={cn(
-          'group relative mb-3 break-inside-avoid overflow-hidden rounded-xl border transition-all duration-200',
+          'group relative mb-3 break-inside-avoid overflow-hidden transition-all duration-200',
           colors.bg,
-          colors.border,
+          // On a phone, flat as Home's cards.
+          phone ? 'rounded-3xl' : ['rounded-xl border', colors.border],
           isEditing
-            ? 'ring-accent/30 shadow-md ring-1'
-            : 'shadow-sm hover:-translate-y-0.5 hover:shadow-md',
-          highlighted && 'ring-accent shadow-md ring-2',
+            ? ['ring-accent/30 ring-1', !phone && 'shadow-md']
+            : !phone && 'shadow-sm hover:-translate-y-0.5 hover:shadow-md',
+          highlighted && ['ring-accent ring-2', !phone && 'shadow-md'],
         )}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
@@ -487,7 +494,7 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
             {/* Pressing one must not end the edit yet: the card would resize under the pointer. */}
             {noHover ? (
               <span
-                className="-my-2 -mr-2"
+                className="-my-1 -mr-1"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => e.stopPropagation()}
               >

@@ -118,10 +118,7 @@ export function RemindersPanel({ rows, now, loaded }: ReturnType<typeof useRemin
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="border-border bg-bg-secondary flex shrink-0 items-center border-b px-4 py-2.5">
-        <h1 className="text-fg text-sm font-semibold">Reminders</h1>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="safe-bottom min-h-0 flex-1 overflow-y-auto">
         {loaded && empty ? (
           <div className="flex h-full flex-col items-center justify-center gap-3">
             <Bell className="text-fg-muted/30 size-10" />

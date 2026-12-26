@@ -15,8 +15,8 @@ export const PRIORITY_COLORS: Record<TaskPriority, string> = {
 }
 
 export const PRIORITY_BG: Record<TaskPriority, string> = {
-  1: 'bg-red-500',
-  2: 'bg-orange-500',
+  1: 'bg-danger',
+  2: 'bg-warning',
   3: 'bg-blue-500',
   4: 'bg-zinc-400 dark:bg-zinc-600',
 }

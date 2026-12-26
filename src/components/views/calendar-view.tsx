@@ -7,6 +7,9 @@ import { useVaultStore } from '@/stores/vault'
 import { useUiStore } from '@/stores/ui'
 import { useJournalStore } from '@/stores/journal'
 import { MOBILE_NAV_MEDIA_QUERY } from '@/lib/browser/breakpoints'
+import { useMediaQuery } from '@/lib/browser/use-media-query'
+import { PageBar } from '@/components/shell/phone/phone-bar'
+import { pill } from '@/components/views/view-tabs'
 import { CalendarGrid } from '@/components/calendar/calendar-grid'
 import { WeekGrid } from '@/components/calendar/week-grid'
 import { DayGrid } from '@/components/calendar/day-grid'
@@ -70,9 +73,18 @@ function isSameWeek(a: Date, b: Date): boolean {
   return toDateStr(startA) === toDateStr(startB)
 }
 
-function formatHeading(viewMode: CalendarViewMode, refDate: Date): string {
+function formatHeading(viewMode: CalendarViewMode, refDate: Date, phone: boolean): string {
   if (viewMode === 'month') {
     return `${MONTH_NAMES[refDate.getMonth()]} ${refDate.getFullYear()}`
+  }
+  if (viewMode === 'day' && phone) {
+    const thisYear = refDate.getFullYear() === new Date().getFullYear()
+    return refDate.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: thisYear ? 'long' : 'short',
+      day: 'numeric',
+      year: thisYear ? undefined : 'numeric',
+    })
   }
   if (viewMode === 'day') {
     return refDate.toLocaleDateString('en-US', {
@@ -128,6 +140,7 @@ export function CalendarView() {
     return expandEvents(events, toDateStr(from), toDateStr(to))
   }, [events, refDate])
 
+  const phone = useMediaQuery(MOBILE_NAV_MEDIA_QUERY)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editEvent, setEditEvent] = useState<CalendarEvent | null>(null)
   const [clickedDate, setClickedDate] = useState<string | undefined>()
@@ -226,52 +239,73 @@ export function CalendarView() {
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
+  const step = cn(
+    'text-fg-secondary hover:bg-bg-hover hover:text-fg shrink-0 rounded-md transition-colors',
+    phone ? 'flex size-11 items-center justify-center' : 'p-1 pointer-coarse:p-2.5',
+  )
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="relative flex h-full min-h-0 flex-col">
       {/* Toolbar — wraps on narrow screens instead of overflowing */}
-      <div className="border-border bg-bg-secondary flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-3 py-2.5 md:px-4">
-        <div className="flex items-center gap-2">
-          <h1 className="text-fg text-sm font-semibold tabular-nums md:min-w-[12rem]">
-            {formatHeading(viewMode, refDate)}
-          </h1>
-          <button
-            type="button"
-            onClick={goPrev}
-            className="text-fg-secondary hover:bg-bg-hover hover:text-fg rounded-md p-1 transition-colors pointer-coarse:p-2.5"
-            aria-label="Previous"
+      <div
+        className={cn(
+          'flex shrink-0 flex-wrap items-center justify-between',
+          phone
+            ? 'gap-y-1 px-4 pb-2'
+            : 'border-border bg-bg-secondary gap-x-3 gap-y-2 border-b px-4 py-2.5',
+        )}
+      >
+        <div className={cn('flex items-center', phone ? 'w-full' : 'gap-2')}>
+          <h1
+            className={cn(
+              'text-fg',
+              phone
+                ? 'min-w-0 flex-1 truncate px-1 text-xl font-medium'
+                : 'min-w-[12rem] text-sm font-semibold tabular-nums',
+            )}
           >
+            {formatHeading(viewMode, refDate, phone)}
+          </h1>
+          <button type="button" onClick={goPrev} className={step} aria-label="Previous">
             <ChevronLeft className="size-4" />
           </button>
-          <button
-            type="button"
-            onClick={goNext}
-            className="text-fg-secondary hover:bg-bg-hover hover:text-fg rounded-md p-1 transition-colors pointer-coarse:p-2.5"
-            aria-label="Next"
-          >
+          <button type="button" onClick={goNext} className={step} aria-label="Next">
             <ChevronRight className="size-4" />
           </button>
           {!isAtToday && (
             <button
               type="button"
               onClick={goToday}
-              className="border-border text-fg-secondary hover:bg-bg-hover hover:text-fg rounded-md border px-2.5 py-1 text-xs transition-colors"
+              className={
+                phone
+                  ? 'text-accent h-11 px-3 text-sm'
+                  : 'border-border text-fg-secondary hover:bg-bg-hover hover:text-fg rounded-md border px-2.5 py-1 text-xs transition-colors'
+              }
             >
               Today
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className={cn('flex items-center gap-2', phone && 'w-full justify-between')}>
           {/* View switcher */}
-          <div className="border-border bg-bg flex rounded-lg border p-0.5">
+          <div className={cn('flex', !phone && 'border-border bg-bg rounded-lg border p-0.5')}>
             {(['day', 'week', 'month'] as CalendarViewMode[]).map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => setViewMode(m)}
+                aria-pressed={viewMode === m}
                 className={cn(
-                  'rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors',
-                  viewMode === m ? 'bg-accent text-accent-fg' : 'text-fg-secondary hover:text-fg',
+                  'capitalize',
+                  phone
+                    ? pill(viewMode === m)
+                    : [
+                        'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                        viewMode === m
+                          ? 'bg-accent text-accent-fg'
+                          : 'text-fg-secondary hover:text-fg',
+                      ],
                 )}
               >
                 {m}
@@ -286,7 +320,10 @@ export function CalendarView() {
               setClickedDate(toDateStr(new Date()))
               setDialogOpen(true)
             }}
-            className="bg-accent text-accent-fg hover:bg-accent-hover flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+            className={cn(
+              'bg-accent text-accent-fg hover:bg-accent-hover flex items-center gap-1.5 px-3 font-medium transition-colors',
+              phone ? 'h-11 rounded-full text-sm' : 'rounded-lg py-1.5 text-xs',
+            )}
           >
             <Plus className="size-3.5" />
             New event
@@ -296,26 +333,37 @@ export function CalendarView() {
 
       {/* Legend row — only for month/week views */}
       {viewMode !== 'day' && (
-        <div className="border-border flex shrink-0 items-center gap-4 border-b px-4 py-1.5">
+        <div
+          className={cn(
+            'flex shrink-0 items-center gap-4 px-4 py-1.5',
+            !phone && 'border-border border-b',
+          )}
+        >
           <div className="flex items-center gap-1.5">
             <span className="bg-accent size-2 rounded-full" />
-            <span className="text-fg-muted text-[10px]">Events</span>
+            <span className="text-fg-tertiary text-[10px]">Events</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="bg-bg-tertiary border-border size-2 rounded-full border" />
-            <span className="text-fg-muted text-[10px]">Task due</span>
+            <span className="text-fg-tertiary text-[10px]">Task due</span>
           </div>
           {dailyNoteDates.size > 0 && (
             <div className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-amber-400 dark:bg-amber-500" />
-              <span className="text-fg-muted text-[10px]">Daily note</span>
+              <span className="bg-warning size-2 rounded-full" />
+              <span className="text-fg-tertiary text-[10px]">Daily note</span>
             </div>
           )}
         </div>
       )}
 
       {/* Calendar body */}
-      <div className="flex min-h-0 flex-1 touch-pan-y flex-col" {...swipe.handlers}>
+      <div
+        className={cn(
+          'flex min-h-0 flex-1 touch-pan-y flex-col',
+          phone && viewMode !== 'day' && 'safe-bottom',
+        )}
+        {...swipe.handlers}
+      >
         {loading ? (
           <div className="flex flex-1 items-center justify-center">
             <Loader2 className="text-fg-muted size-6 animate-spin" />
@@ -344,6 +392,7 @@ export function CalendarView() {
           />
         ) : (
           <DayGrid
+            phone={phone}
             date={refDate}
             events={shownEvents}
             tasks={tasks}
@@ -354,6 +403,9 @@ export function CalendarView() {
           />
         )}
       </div>
+
+      {/* The day has room for it; the week and month fill the screen. */}
+      {phone && viewMode === 'day' && <PageBar />}
 
       <EventDialog
         open={dialogOpen}

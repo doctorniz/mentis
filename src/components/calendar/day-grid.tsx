@@ -1,4 +1,5 @@
 import { CalendarDays } from 'lucide-react'
+import { BAR_CLEARANCE } from '@/components/shell/phone/phone-bar'
 import { cn } from '@/utils/cn'
 import type { CalendarEvent } from '@/types/calendar'
 import type { TaskItem } from '@/types/tasks'
@@ -16,6 +17,8 @@ function fmtTime(dateStr: string): string {
 }
 
 interface DayGridProps {
+  /** Under a phone's toolbar, which has the date, and over its bottom bar. */
+  phone?: boolean
   date: Date
   events: CalendarEvent[]
   tasks: TaskItem[]
@@ -26,6 +29,7 @@ interface DayGridProps {
 }
 
 export function DayGrid({
+  phone = false,
   date,
   events,
   tasks,
@@ -58,45 +62,58 @@ export function DayGrid({
   const allDayEvents = dayEvents.filter((ev) => ev.allDay)
   const timedEvents = dayEvents.filter((ev) => !ev.allDay)
 
+  const dailyNote = hasDailyNote && (
+    <button
+      type="button"
+      onClick={() => onDailyNoteClick?.(dateStr)}
+      title="Open daily note"
+      className={cn(
+        'flex items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20',
+        phone ? 'mx-4 min-h-11 self-start' : 'ml-auto py-1.5',
+      )}
+    >
+      <span className="bg-warning size-2 rounded-full" />
+      Daily note
+    </button>
+  )
+
   return (
-    <div className="flex min-h-0 flex-1 touch-pan-y flex-col overflow-y-auto">
-      {/* Date header */}
-      <div
-        className={cn(
-          'border-border flex items-center gap-3 border-b px-5 py-4',
-          isToday && 'bg-accent/5',
-        )}
-      >
+    <div
+      className={cn(
+        'flex min-h-0 flex-1 touch-pan-y flex-col overflow-y-auto',
+        phone && BAR_CLEARANCE,
+      )}
+    >
+      {phone ? (
+        dailyNote
+      ) : (
         <div
           className={cn(
-            'flex size-10 items-center justify-center rounded-full text-lg font-bold',
-            isToday ? 'bg-accent text-accent-fg' : 'bg-bg-secondary text-fg',
+            'border-border flex items-center gap-3 border-b px-5 py-4',
+            isToday && 'bg-accent/5',
           )}
         >
-          {date.getDate()}
-        </div>
-        <div>
-          <p className="text-fg text-base font-semibold">
-            {date.toLocaleDateString('en-US', { weekday: 'long' })}
-          </p>
-          <p className="text-fg-tertiary text-xs">
-            {date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
-          </p>
-        </div>
-        {hasDailyNote && (
-          <button
-            type="button"
-            onClick={() => onDailyNoteClick?.(dateStr)}
-            title="Open daily note"
-            className="ml-auto flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20"
+          <div
+            className={cn(
+              'flex size-10 items-center justify-center rounded-full text-lg font-bold',
+              isToday ? 'bg-accent text-accent-fg' : 'bg-bg-secondary text-fg',
+            )}
           >
-            <span className="size-2 rounded-full bg-amber-400 dark:bg-amber-500" />
-            Daily note
-          </button>
-        )}
-      </div>
+            {date.getDate()}
+          </div>
+          <div>
+            <p className="text-fg text-base font-semibold">
+              {date.toLocaleDateString('en-US', { weekday: 'long' })}
+            </p>
+            <p className="text-fg-tertiary text-xs">
+              {date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+            </p>
+          </div>
+          {dailyNote}
+        </div>
+      )}
 
-      <div className="flex flex-col gap-4 px-5 py-4">
+      <div className={cn('flex flex-col gap-4', phone ? 'px-4 pt-2' : 'px-5 py-4')}>
         {/* All-day events */}
         {allDayEvents.length > 0 && (
           <section>
@@ -159,7 +176,7 @@ export function DayGrid({
             <button
               type="button"
               onClick={() => onAddEvent(dateStr)}
-              className="text-accent text-sm hover:underline"
+              className="text-accent min-h-11 px-4 text-sm hover:underline"
             >
               Add event
             </button>

@@ -31,12 +31,13 @@ export function ConfirmDialog({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm" />
-        <Dialog.Content className="border-border bg-bg fixed top-1/2 left-1/2 z-50 w-full max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border shadow-2xl">
+        {/* Above a phone's sheet (z-240), which it can open from. */}
+        <Dialog.Overlay className="fixed inset-0 z-[250] bg-black/40 backdrop-blur-sm" />
+        <Dialog.Content className="border-border bg-bg fixed top-1/2 left-1/2 z-[251] w-full max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border shadow-2xl">
           <div className="flex items-start gap-3 px-5 pt-5 pb-2">
             {variant === 'danger' && (
-              <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-red-500/10">
-                <AlertTriangle className="size-[18px] text-red-500" />
+              <div className="bg-danger/10 mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full">
+                <AlertTriangle className="text-danger size-[18px]" />
               </div>
             )}
             <div className="min-w-0 flex-1">
@@ -48,7 +49,10 @@ export function ConfirmDialog({
               )}
               {children}
             </div>
-            <Dialog.Close className="text-fg-muted hover:text-fg shrink-0 rounded-md p-1">
+            <Dialog.Close
+              aria-label="Close"
+              className="text-fg-muted hover:text-fg shrink-0 rounded-md p-1"
+            >
               <X className="size-4" />
             </Dialog.Close>
           </div>

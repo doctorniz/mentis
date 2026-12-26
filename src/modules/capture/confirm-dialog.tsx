@@ -374,7 +374,7 @@ export default function CaptureConfirmDialog({
     <Dialog.Root open onOpenChange={(open) => !open && requestCancel()}>
       <Dialog.Portal>
         {/* Above the phone's capture sheet (z-240), which it opens from. */}
-        <Dialog.Overlay className="fixed inset-0 z-[250] bg-black/30" />
+        <Dialog.Overlay className="fixed inset-0 z-[250] bg-black/40" />
         <Dialog.Content
           aria-describedby={undefined}
           onKeyDown={onKeyDown}

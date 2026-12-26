@@ -4,11 +4,14 @@ import { isIosApp } from '@/lib/fs/platform'
 import { RemindersPanel, useReminderRows } from '@/components/reminders/reminders-panel'
 import { groupReminders } from '@/lib/reminders/group'
 import { ViewTabs, useRememberedTab } from '@/components/views/view-tabs'
+import { MOBILE_NAV_MEDIA_QUERY } from '@/lib/browser/breakpoints'
+import { useMediaQuery } from '@/lib/browser/use-media-query'
 import { OPEN_REMINDER_EVENT, pendingOpenKind } from '@/lib/reminders/open'
 
 type Tab = 'calendar' | 'reminders'
 
 export function CalendarPage() {
+  const phone = useMediaQuery(MOBILE_NAV_MEDIA_QUERY)
   const [tab, setTab] = useRememberedTab<Tab>(
     'ink-calendar-tab',
     ['calendar', 'reminders'],
@@ -33,7 +36,8 @@ export function CalendarPage() {
   }, [])
 
   const tabs = [
-    { id: 'calendar', label: 'Calendar' },
+    // A phone's header already says Calendar.
+    { id: 'calendar', label: phone ? 'Events' : 'Calendar' },
     {
       id: 'reminders',
       label: 'Reminders',

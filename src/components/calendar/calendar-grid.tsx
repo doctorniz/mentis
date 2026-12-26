@@ -144,7 +144,7 @@ export function CalendarGrid({
                           onDailyNoteClick?.(dateStr)
                         }}
                         title="Open daily note"
-                        className="size-2 rounded-full bg-amber-400 transition-opacity hover:opacity-70 dark:bg-amber-500"
+                        className="bg-warning size-2 rounded-full transition-opacity hover:opacity-70"
                         aria-label={`Daily note for ${dateStr}`}
                       />
                     )}

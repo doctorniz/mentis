@@ -270,7 +270,7 @@ export function WeekGrid({
                           onDailyNoteClick?.(dateStr)
                         }}
                         title="Open daily note"
-                        className="size-2 shrink-0 rounded-full bg-amber-400 hover:opacity-70 dark:bg-amber-500"
+                        className="bg-warning size-2 shrink-0 rounded-full hover:opacity-70"
                       />
                     )}
                     {(allDay.length > 0 || dayTasks.length > 0) && (
@@ -392,8 +392,8 @@ export function WeekGrid({
                 className="pointer-events-none absolute inset-x-0 z-20 flex items-center"
                 style={{ top: nowTop }}
               >
-                <div className="size-2 shrink-0 rounded-full bg-rose-500" />
-                <div className="h-px flex-1 bg-rose-500/70" />
+                <div className="bg-danger size-2 shrink-0 rounded-full" />
+                <div className="bg-danger h-px flex-1" />
               </div>
             )}
           </div>

@@ -35,7 +35,7 @@ export default function LoginPrompt({
   return (
     <Dialog.Root open onOpenChange={(open) => !open && void answer(false)}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[199] bg-black/30" />
+        <Dialog.Overlay className="fixed inset-0 z-[199] bg-black/40" />
         <Dialog.Content className="border-border bg-bg fixed top-1/2 left-1/2 z-[200] w-[min(100vw-2rem,440px)] -translate-x-1/2 -translate-y-1/2 rounded-xl border p-5 shadow-xl outline-none">
           <div className="mb-3 flex items-center gap-2">
             <Zap className="text-accent size-4" aria-hidden />
