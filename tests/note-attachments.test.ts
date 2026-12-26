@@ -311,6 +311,9 @@ describe('moving a note', () => {
     await moveVaultFile(fs, 'A.md', 'Thoughts')
     expect(paths()).toEqual(['Media/pic.png', 'Thoughts/A.md'])
     expect(files.get('Thoughts/A.md')).toBe('![](Media/pic.png)')
+    // And for templates: notes made from one are in other folders.
+    await moveVaultFile(fs, 'Thoughts/A.md', '_mentis/templates')
+    expect(paths()).toEqual(['Media/pic.png', '_mentis/templates/A.md'])
   })
 
   it("leaves a picture in the user's own folder, and keeps the link to it", async () => {

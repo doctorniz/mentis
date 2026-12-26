@@ -109,7 +109,7 @@ index's file list, never a walk. Which notebook and which sheet are open is
 `stores/phone-home.ts`. The bottom bar (`phone-bar.tsx`) is on Home, in each
 notebook and on Thoughts, where it takes the place of the page's own buttons and
 docked capture bar. A photo or voice note from it is a note in the open notebook
-(its image or recording in the attachment folder), or a thought from Home and
+(its image or recording in `Attachments/` beside it), or a thought from Home and
 Thoughts (`lib/notes/media-notes.ts`). The phone shell
 (`components/shell/phone/`) loads only on a narrow screen.
 
@@ -158,7 +158,7 @@ notebooks; `_`-prefixed ones are system), and app data under `_mentis/`:
 attachments and events are ordinary visible folders, each set in Settings:
 `Thoughts/` (one note per thought, named by time and first words; every note
 in the folder is a thought), `Journal/` (`YYYY-MM-DD.md`), `Attachments/`
-(pasted images, Thoughts' images too; a voice thought's recording sits in `Thoughts/` beside its note and goes with it) and `Calendar/` (one note
+(images of notes at the root and of Thoughts; a voice thought's recording sits in `Thoughts/` beside its note and goes with it) and `Calendar/` (one note
 per event, `YYYY-MM-DD Title.md`; every note directly in the folder is an
 event). Being outside `_mentis/`, they appear in search and graph, and all
 but `Calendar/` in the tree: there the Calendar folder opens the Calendar
@@ -169,9 +169,24 @@ inbox's folder (`Tasks/` in a new vault) opens Tasks.
 in. A link is looked for in the note's folder, then in the attachment folder,
 then as written from the vault's root (`src/core/render/resolve-images.ts`,
 shared by the note and journal editors, printing, thoughts and slides); `..` is
-not followed. New files still go to the attachment folder, linked from the root.
-In markdown an image path with a space, or anything else a link cannot hold
-bare, is percent-encoded; `![[…]]` embeds keep the path as it is.
+not followed. In markdown an image path with a space, or anything else a link
+cannot hold bare, is percent-encoded; `![[…]]` embeds keep the path as it is.
+
+**New attachments are kept beside the note**: in `Attachments/` in its folder,
+linked from there (`Attachments/photo.png`), so renaming the notebook breaks
+nothing. That goes for what is pasted, dropped or inserted in the editor, a
+photo or voice note taken in a notebook, and the pictures in a converted Word or
+PowerPoint file. Notes at the vault's root and in Thoughts, templates, and files
+shared to the app use the vault's one attachment folder (a setting,
+`Attachments/` by default). `noteAttachmentsDir` in `resolve-images.ts` decides.
+
+An `Attachments` folder below the root is left out of the tree, the phone's
+notebooks and the lists of notebooks to save or move a note to, as long as it
+holds only media (`src/lib/notes/attachment-folders.ts`). With a note, a PDF or
+any other file the app opens in it, however deep, it shows like any other
+folder. Files always lists it, and search is not affected. The vault's own
+attachment folder is in the tree and not among the phone's notebooks, whatever
+is in it.
 
 **A note's attachments go where it goes** (`src/lib/notes/note-attachments.ts`,
 loaded only by the move or delete that needs it). An attachment is an image,
@@ -181,8 +196,8 @@ names is read with the editor's own patterns and marked
 (`src/lib/notes/media-refs.ts`), so it matches what the editor shows.
 
 - **Move** (phone ⋯, the tree, Files): attachments go to `Attachments/` in the
-  note's new folder, or to the vault's attachment folder for the root and
-  Thoughts. One another note uses is copied; a taken name is numbered. The
+  note's new folder, or to the vault's attachment folder for the root, Thoughts
+  and templates. One another note uses is copied; a taken name is numbered. The
   note's links are rewritten, and if any step fails everything is put back.
 - **Delete**: the dialog offers, ticked, to delete the attachments no other note
   uses. Deleting a folder takes only what is in it.

@@ -225,18 +225,25 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     const photo = /\]\((Attachments\/.+)\)/.exec(
       await readVaultFile(page, `Recipes/${title}.md`),
     )![1]!
+    // Beside the note, in a folder that is not a section.
+    expect(await readVaultFile(page, `Recipes/${photo}`)).not.toBe('')
+    await expect(list(page, 'Sections')).toHaveCount(0)
 
     await options.tap()
     await sheet(page).getByRole('button', { name: 'Move', exact: true }).tap()
+    await expect(sheet(page).getByRole('button', { name: 'Travel', exact: true })).toBeVisible()
+    await expect(sheet(page).getByRole('button', { name: /Attachments/ })).toHaveCount(0)
     await sheet(page).getByRole('button', { name: 'Travel', exact: true }).tap()
     await expect.poll(() => readVaultFile(page, `Travel/${title}.md`)).toContain(`](${photo})`)
     expect(await readVaultFile(page, `Travel/${photo}`)).not.toBe('')
-    expect(await readVaultFile(page, photo)).toBe('')
+    expect(await readVaultFile(page, `Recipes/${photo}`)).toBe('')
 
     await phoneHome(page)
     await list(page, 'Notebooks')
       .getByRole('button', { name: /^Travel/ })
       .tap()
+    await expect(note).toBeVisible()
+    await expect(list(page, 'Sections')).toHaveCount(0)
     await note.tap()
     await expect(page.locator('.tiptap img')).toHaveJSProperty('naturalWidth', 1)
     await back(page)

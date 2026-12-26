@@ -10,6 +10,7 @@ import type {
 } from '@/core/registries/capture'
 import type { MatchedSpan } from '@/core/capture/parse'
 import { listVaultFolders } from '@/components/settings/folder-list'
+import { notebookFolders } from '@/lib/notes/attachment-folders'
 import { cn } from '@/utils/cn'
 
 export interface CaptureConfirmDialogProps {
@@ -87,11 +88,13 @@ function FolderSelect({
   const [folders, setFolders] = useState<string[]>([])
   useEffect(() => {
     let cancelled = false
-    void listVaultFolders(ctx.vaultFs).then((all) => {
+    void listVaultFolders(ctx.vaultFs)
       // Notebooks and their sections: system folders (`_`, `.`) are not notebooks.
-      const user = all.filter((f) => f === '/' || !/\/[_.]/.test(f))
-      if (!cancelled) setFolders(user)
-    })
+      .then((all) => all.filter((f) => f !== '/' && !/\/[_.]/.test(f)).map((f) => f.slice(1)))
+      .then((user) => notebookFolders(ctx.vaultFs, user))
+      .then((user) => {
+        if (!cancelled) setFolders(['/', ...user.map((f) => `/${f}`)])
+      })
     return () => {
       cancelled = true
     }

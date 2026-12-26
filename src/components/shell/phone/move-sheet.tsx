@@ -3,6 +3,7 @@ import { Folder, Inbox } from 'lucide-react'
 import { listVaultFolders, resetFolderList } from '@/components/settings/folder-list'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import { moveVaultFile, parentFolder } from '@/lib/notes/file-actions'
+import { notebookFolders } from '@/lib/notes/attachment-folders'
 import { isOutsideNotebooks, pageFolders, UNFILED } from '@/lib/notes/notebooks'
 import { toast } from '@/stores/toast'
 import { useVaultStore } from '@/stores/vault'
@@ -17,15 +18,17 @@ export function MoveSheet({ path, onClose }: { path: string; onClose: () => void
   useEffect(() => {
     let stale = false
     resetFolderList()
-    void listVaultFolders(vaultFs).then((all) => {
-      if (stale) return
-      const pages = pageFolders(useVaultStore.getState().config)
-      setFolders(
-        all
+    void listVaultFolders(vaultFs)
+      .then((all) => {
+        const pages = pageFolders(useVaultStore.getState().config)
+        const folders = all
           .map((f) => f.slice(1))
-          .filter((f) => f && !/\/[_.]/.test(f) && !isOutsideNotebooks(f, pages)),
-      )
-    })
+          .filter((f) => f && !/\/[_.]/.test(f) && !isOutsideNotebooks(f, pages))
+        return notebookFolders(vaultFs, folders)
+      })
+      .then((found) => {
+        if (!stale) setFolders(found)
+      })
     return () => {
       stale = true
     }

@@ -495,7 +495,7 @@ This is the body after frontmatter.`
       await expect(page.getByText('Recording', { exact: true })).toBeVisible()
     })
 
-    test('3.9.2 An image pasted into an attachment folder with a space shows after a reload', async ({
+    test('3.9.2 An image pasted in an unfiled note goes to the attachment folder, space and all', async ({
       vaultPage: page,
     }) => {
       const config = JSON.parse(await readVaultFile(page, '_mentis/config.json'))
@@ -504,13 +504,13 @@ This is the body after frontmatter.`
         '_mentis/config.json',
         JSON.stringify({ ...config, attachmentFolder: 'My Files' }),
       )
-      await writeVaultFile(page, 'Work/Trip.md', 'Before\n')
+      await writeVaultFile(page, 'Trip.md', 'Before\n')
       const reload = async () => {
         await page.reload()
         await page.waitForSelector('[data-testid="main-sidebar"]:visible, nav:visible', {
           timeout: 30_000,
         })
-        await openVaultFile(page, 'Work/Trip.md')
+        await openVaultFile(page, 'Trip.md')
       }
       await reload()
 
@@ -528,7 +528,7 @@ This is the body after frontmatter.`
       const image = editor.getByRole('img', { name: 'photo.png' })
       await expect(image).toHaveJSProperty('naturalWidth', 1)
       await expect
-        .poll(() => readVaultFile(page, 'Work/Trip.md'))
+        .poll(() => readVaultFile(page, 'Trip.md'))
         .toMatch(/!\[photo\.png\]\(My%20Files\/photo-\w+\.png\)/)
 
       await reload()

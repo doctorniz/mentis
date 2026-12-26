@@ -1,5 +1,8 @@
+import { thoughtsDir } from '@/lib/board'
 import type { FileSystemAdapter } from '@/lib/fs'
 import { DEFAULT_ASSETS_DIR, assetToBlobUrl } from '@/lib/notes/assets'
+import { attachmentsDir } from '@/lib/vault/attachments-dir'
+import type { VaultConfig } from '@/types/vault'
 
 /**
  * Anything the browser can already load: a scheme, a protocol-relative URL or a fragment.
@@ -13,6 +16,38 @@ const UNSAFE_IN_LINK = /[\s()<>"\\\p{Cc}]/u
 /** The folder a file is in, '' at the vault's root. */
 export function folderOfFile(path: string): string {
   return path.slice(0, Math.max(0, path.lastIndexOf('/')))
+}
+
+/**
+ * Where a note in `noteDir` ('' at the vault's root) keeps its attachments: in
+ * `Attachments/` beside it. Notes at the root and in Thoughts share the vault's
+ * attachment folder, and so do templates, whose text is copied into notes in
+ * other folders.
+ */
+export function noteAttachmentsDir(
+  noteDir: string,
+  config: Pick<VaultConfig, 'attachmentFolder' | 'thoughtsFolder' | 'templateFolder'> | null,
+): string {
+  const templates = config?.templateFolder?.replace(/^\/+|\/+$/g, '')
+  const shared = [thoughtsDir(config), templates].some(
+    (dir) => dir && (noteDir === dir || noteDir.startsWith(`${dir}/`)),
+  )
+  return !noteDir || shared || /^[_.]/.test(noteDir)
+    ? attachmentsDir(config)
+    : `${noteDir}/${DEFAULT_ASSETS_DIR}`
+}
+
+/** How a note in `noteDir` names the file at `path`: from its own folder, else from the root. */
+export function nameFromNote(noteDir: string, path: string): string {
+  return noteDir && path.startsWith(`${noteDir}/`) ? path.slice(noteDir.length + 1) : path
+}
+
+/**
+ * The `src` a note in `noteDir` has for the file at `path`. Links are read
+ * decoded, so a name that itself reads as encoded has to be encoded.
+ */
+export function mediaSrc(noteDir: string, path: string): string {
+  return nameFromNote(noteDir, path).replace(/%(?=[0-9a-f]{2})/gi, '%25')
 }
 
 /**

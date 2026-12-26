@@ -1,5 +1,9 @@
-import { findVaultMedia, folderOfFile } from '@/core/render/resolve-images'
-import { thoughtsDir } from '@/lib/board'
+import {
+  findVaultMedia,
+  folderOfFile,
+  nameFromNote,
+  noteAttachmentsDir,
+} from '@/core/render/resolve-images'
 import type { FileSystemAdapter } from '@/lib/fs'
 import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
 import { createWikiLinkResolver, wikiStemKey } from '@/lib/markdown'
@@ -9,7 +13,7 @@ import { allocateUniqueFilePath } from '@/lib/notes/new-note'
 import { isIndexableTextPath } from '@/lib/search/build-vault-index'
 import { attachmentsDir } from '@/lib/vault/attachments-dir'
 import { useVaultStore } from '@/stores/vault'
-import { ASSETS_DIR } from '@/types/vault'
+import { ASSETS_DIR, DEFAULT_VAULT_CONFIG } from '@/types/vault'
 
 /**
  * The files a note brings with it: its pictures, videos and recordings. Moving
@@ -161,10 +165,6 @@ export async function unsharedAttachments(
   return [...all].filter((p) => !used.has(p))
 }
 
-/** How a note in `dir` names the file at `path`: from its own folder, else from the root. */
-const nameFrom = (dir: string, path: string) =>
-  dir && path.startsWith(`${dir}/`) ? path.slice(dir.length + 1) : path
-
 /**
  * `text`, a note that was in `fromDir` and is now in `toDir`, after the files
  * in `moved` (old path to new) moved too: each link that no longer finds its
@@ -193,7 +193,7 @@ export async function relink(
     const now = moved.get(was) ?? was
     if (now === was && (fromDir === toDir || !isShown(ref))) continue
     if ((await findVaultMedia(fs, ref.target, toDir, assetsDir)) === now) continue
-    const name = nameFrom(toDir, now)
+    const name = nameFromNote(toDir, now)
     own.add(name)
     edits.push([ref, name])
   }
@@ -212,8 +212,7 @@ export interface Carried {
 
 /**
  * Ahead of the note at `oldPath` moving to `newPath`: put its attachments in
- * the attachment folder there, copying any that another note uses. The vault's
- * root and Thoughts share the vault's one attachment folder.
+ * the attachment folder there, copying any that another note uses.
  */
 export async function carryAttachments(
   fs: FileSystemAdapter,
@@ -222,11 +221,10 @@ export async function carryAttachments(
   assetsDir = assetsDirNow(),
 ): Promise<Carried> {
   const toDir = folderOfFile(newPath)
-  const thoughts = thoughtsDir(useVaultStore.getState().config)
-  const home =
-    !toDir || toDir === thoughts || toDir.startsWith(`${thoughts}/`)
-      ? assetsDir
-      : `${toDir}/${ASSETS_DIR}`
+  const home = noteAttachmentsDir(toDir, {
+    ...(useVaultStore.getState().config ?? DEFAULT_VAULT_CONFIG),
+    attachmentFolder: assetsDir,
+  })
   const leaving = (await attachmentsOf(fs, oldPath, assetsDir)).filter(
     (p) => !p.startsWith(`${home}/`),
   )

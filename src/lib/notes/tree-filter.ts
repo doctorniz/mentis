@@ -1,4 +1,5 @@
 import type { FileEntry } from '@/types/files'
+import type { TreeRow } from '@/core/index/protocol'
 import { fileTypes } from '@/core/registries'
 
 /** Hide app-internal dirs from the Notes sidebar. */
@@ -13,6 +14,17 @@ export function isNotesTreeEntry(entry: FileEntry): boolean {
   if (isNotesTreeHidden(entry)) return false
   if (entry.isDirectory) return true
   return fileTypes.resolve(entry.path) !== undefined
+}
+
+/** An entry as the index keeps it. Here, as the index is built at launch and the tree lists later. */
+export function toTreeRow(e: FileEntry): TreeRow {
+  return {
+    name: e.name,
+    path: e.path,
+    isDirectory: e.isDirectory,
+    size: e.size ?? 0,
+    mtime: e.modifiedAt ? Date.parse(e.modifiedAt) || 0 : 0,
+  }
 }
 
 export function sortTreeEntries(a: FileEntry, b: FileEntry): number {

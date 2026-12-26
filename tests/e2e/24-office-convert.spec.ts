@@ -1,4 +1,4 @@
-import { test, expect, openVaultFile, writeVaultFile } from './fixtures'
+import { test, expect, openVaultFile, readVaultFile, writeVaultFile } from './fixtures'
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships'
@@ -66,6 +66,31 @@ async function pptxWithPictureBase64(): Promise<string> {
     `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="x/image" Target="../media/image1.png"/></Relationships>`,
   )
   zip.file('ppt/media/image1.png', PNG_1X1, { base64: true })
+  return zip.generateAsync({ type: 'base64' })
+}
+
+async function docxWithPictureBase64(): Promise<string> {
+  const JSZip = (await import('jszip')).default
+  const zip = await JSZip.loadAsync(await docxBase64(), { base64: true })
+  const types = await zip.file('[Content_Types].xml')!.async('text')
+  zip.file(
+    '[Content_Types].xml',
+    types.replace('<Override', '<Default Extension="png" ContentType="image/png"/><Override'),
+  )
+  zip.file(
+    'word/_rels/document.xml.rels',
+    `<?xml version="1.0"?><Relationships xmlns="${REL}"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/pic.png"/></Relationships>`,
+  )
+  zip.file('word/media/pic.png', PNG_1X1, { base64: true })
+  const drawing = 'http://schemas.openxmlformats.org/drawingml/2006'
+  zip.file(
+    'word/document.xml',
+    `<?xml version="1.0"?><w:document xmlns:w="${W}" xmlns:a="${drawing}/main" xmlns:pic="${drawing}/picture" ` +
+      `xmlns:wp="${drawing}/wordprocessingDrawing" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>` +
+      `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="100" cy="100"/><wp:docPr id="1" name="pic"/>` +
+      `<a:graphic><a:graphicData uri="${drawing}/picture"><pic:pic><pic:blipFill><a:blip r:embed="rId2"/></pic:blipFill></pic:pic></a:graphicData></a:graphic>` +
+      `</wp:inline></w:drawing></w:r></w:p></w:body></w:document>`,
+  )
   return zip.generateAsync({ type: 'base64' })
 }
 
@@ -137,6 +162,38 @@ test.describe('24 — Office view and convert', () => {
     await expect
       .poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth))
       .toBeGreaterThan(0)
+  })
+
+  test('24.6 In a notebook, the pictures of a deck and a document go beside them', async ({
+    vaultPage: page,
+  }) => {
+    await writeVaultFile(page, 'Work/Pics.pptx', await pptxWithPictureBase64(), { base64: true })
+    await writeVaultFile(page, 'Work/Report.docx', await docxWithPictureBase64(), { base64: true })
+    const tree = page.getByRole('tree', { name: 'Vault file tree' })
+    await tree.getByRole('button', { name: 'Expand Work' }).click()
+
+    await tree.getByRole('button', { name: 'Pics', exact: true }).first().click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Convert to slides' }).click()
+    const slide = page.getByTestId('slides-preview').locator('img')
+    await expect(slide).toHaveAttribute('src', /^blob:/, { timeout: 10_000 })
+    await expect(slide).toHaveJSProperty('naturalWidth', 1)
+    const deck = await readVaultFile(page, 'Work/Pics.slides.md')
+    const inDeck = /\]\((Attachments\/Pics-slide1-image1-\w+\.png)\)/.exec(deck)![1]!
+    expect(await readVaultFile(page, `Work/${inDeck}`)).not.toBe('')
+
+    await tree
+      .getByRole('button', { name: 'Report', exact: true })
+      .first()
+      .click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Convert to Markdown' }).click()
+    await expect(page.locator('.tiptap img')).toHaveJSProperty('naturalWidth', 1)
+    const note = await readVaultFile(page, 'Work/Report.md')
+    const inNote = /\]\((Attachments\/Report-image-1-\w+\.png)\)/.exec(note)![1]!
+    expect(await readVaultFile(page, `Work/${inNote}`)).not.toBe('')
+
+    // The folder they are in is not in the tree.
+    await expect(tree.getByRole('button', { name: 'Report', exact: true })).toHaveCount(2)
+    await expect(tree.getByRole('button', { name: /Attachments$/ })).toHaveCount(0)
   })
 
   test('24.4 Files without a converter get no Convert item', async ({ vaultPage: page }) => {

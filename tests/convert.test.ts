@@ -5,6 +5,8 @@ import { canConvert, convertLabel, convertVaultFile } from '@/core/convert/conve
 import { freePath } from '@/lib/fs/unique-path'
 import convertDocx, { htmlToMarkdown } from '@/modules/docx/convert'
 import convertPptx, { pptxToSlidesMarkdown } from '@/modules/pptx/convert'
+import { useVaultStore } from '@/stores/vault'
+import { DEFAULT_VAULT_CONFIG } from '@/types/vault'
 
 const PNG_1X1 = Uint8Array.from(
   atob(
@@ -168,6 +170,31 @@ async function makePptx(): Promise<Uint8Array> {
   return zip.generateAsync({ type: 'uint8array' })
 }
 
+async function pictureDeck(picture: string, media: Record<string, Uint8Array>) {
+  const zip = new JSZip()
+  zip.file(
+    'ppt/presentation.xml',
+    `<?xml version="1.0"?><p:presentation ${NS}><p:sldSz cx="9144000" cy="5143500"/></p:presentation>`,
+  )
+  zip.file('ppt/slides/slide1.xml', slideXml(titleShape('Look') + picture))
+  zip.file('ppt/slides/slide2.xml', slideXml(titleShape('Again') + picture))
+  const rels =
+    `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    Object.keys(media)
+      .map((n, i) => `<Relationship Id="rId${i + 2}" Type="x/image" Target="../media/${n}"/>`)
+      .join('') +
+    `</Relationships>`
+  zip.file('ppt/slides/_rels/slide1.xml.rels', rels)
+  zip.file('ppt/slides/_rels/slide2.xml.rels', rels)
+  for (const [n, bytes] of Object.entries(media)) zip.file(`ppt/media/${n}`, bytes)
+  return zip.generateAsync({ type: 'uint8array' })
+}
+
+const pic = (embed: string, extra = '') =>
+  `<p:pic><p:nvPicPr><p:cNvPr id="4" name="Picture 3" descr="A red square${extra}"/></p:nvPicPr>` +
+  `<p:blipFill><a:blip r:embed="${embed}"/></p:blipFill>` +
+  `<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="4572000" cy="2000000"/></a:xfrm></p:spPr></p:pic>`
+
 describe('pptxToSlidesMarkdown', () => {
   it('produces a Marp deck in presentation order', async () => {
     const { content, skippedImages } = await pptxToSlidesMarkdown(await makePptx(), 'Talk')
@@ -195,31 +222,6 @@ describe('pptxToSlidesMarkdown', () => {
     expect(out.suffix).toBe('.slides.md')
     expect(out.warning).toMatch(/1 image/)
   })
-
-  async function pictureDeck(picture: string, media: Record<string, Uint8Array>) {
-    const zip = new JSZip()
-    zip.file(
-      'ppt/presentation.xml',
-      `<?xml version="1.0"?><p:presentation ${NS}><p:sldSz cx="9144000" cy="5143500"/></p:presentation>`,
-    )
-    zip.file('ppt/slides/slide1.xml', slideXml(titleShape('Look') + picture))
-    zip.file('ppt/slides/slide2.xml', slideXml(titleShape('Again') + picture))
-    const rels =
-      `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
-      Object.keys(media)
-        .map((n, i) => `<Relationship Id="rId${i + 2}" Type="x/image" Target="../media/${n}"/>`)
-        .join('') +
-      `</Relationships>`
-    zip.file('ppt/slides/_rels/slide1.xml.rels', rels)
-    zip.file('ppt/slides/_rels/slide2.xml.rels', rels)
-    for (const [n, bytes] of Object.entries(media)) zip.file(`ppt/media/${n}`, bytes)
-    return zip.generateAsync({ type: 'uint8array' })
-  }
-
-  const pic = (embed: string, extra = '') =>
-    `<p:pic><p:nvPicPr><p:cNvPr id="4" name="Picture 3" descr="A red square${extra}"/></p:nvPicPr>` +
-    `<p:blipFill><a:blip r:embed="${embed}"/></p:blipFill>` +
-    `<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="4572000" cy="2000000"/></a:xfrm></p:spPr></p:pic>`
 
   it('saves pictures through saveAsset and links them with alt text and a width hint', async () => {
     const saved: string[] = []
@@ -311,6 +313,27 @@ describe('convertVaultFile', () => {
     expect(files.get('Decks/Talk.pptx')).toBe(original)
     expect(new TextDecoder().decode(files.get(result.path))).toContain('marp: true')
     expect(events).toEqual(['changed'])
+  })
+
+  it('keeps the pictures where a note there keeps its own, and links them from it', async () => {
+    useVaultStore.setState({ config: { ...DEFAULT_VAULT_CONFIG, attachmentFolder: 'My Files' } })
+    const docx = await makeDocx(IMAGE_RUN, true)
+    const pptx = await pictureDeck(pic('rId2'), { 'image1.png': PNG_1X1 })
+    for (const [source, folder, link] of [
+      ['Work/My trips/Report.docx', 'Work/My trips/Attachments', 'Attachments'],
+      ['Report.docx', 'My Files', 'My%20Files'],
+      ['Work/My trips/Talk.pptx', 'Work/My trips/Attachments', 'Attachments'],
+      ['Talk.pptx', 'My Files', 'My%20Files'],
+    ] as const) {
+      const { fs, files } = fakeFs({ [source]: source.endsWith('.docx') ? docx : pptx })
+      const { path } = await convertVaultFile(fs, source)
+      const image = [...files.keys()].find((p) => p.endsWith('.png'))!
+      expect(image.startsWith(`${folder}/`)).toBe(true)
+      expect(new TextDecoder().decode(files.get(path))).toContain(
+        `](${image.replace(folder, link)})`,
+      )
+    }
+    useVaultStore.setState({ config: null })
   })
 
   it('refuses types without a converter', async () => {

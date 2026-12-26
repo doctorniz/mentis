@@ -360,7 +360,7 @@ export const checklist = {
             "The capture bar's mic, and New › Recording, open Thoughts already recording",
             'The microphone is asked for once, on the first recording',
             'The recording is in Thoughts/ beside its note; deleting the thought deletes it',
-            'On a phone, in a notebook: the voice note is a note there, its recording in Attachments/',
+            'On a phone, in a notebook: the voice note is a note there, its recording in Attachments/ beside it',
           ],
         },
         {

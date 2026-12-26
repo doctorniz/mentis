@@ -12,7 +12,7 @@ const sections: readonly SettingsSection[] = [
         id: 'attachmentFolder',
         kind: 'folder',
         label: 'Attachment folder',
-        hint: 'Where uploaded images and videos are saved when embedded in notes.',
+        hint: 'For unfiled notes and shares; a notebook keeps pictures in its own Attachments folder.',
         get: (c) => c.attachmentFolder ?? ASSETS_DIR,
         set: (_, attachmentFolder) => ({ attachmentFolder }),
       },

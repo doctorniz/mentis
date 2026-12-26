@@ -1,4 +1,3 @@
-import { ASSETS_DIR } from '@/types/vault'
 import {
   forwardRef,
   useCallback,
@@ -24,7 +23,7 @@ import { collectMarkdownPaths } from '@/lib/notes/collect-markdown-paths'
 import { detectEditorTabType } from '@/lib/notes/editor-tab-from-path'
 import { fileTypes, titleForPath } from '@/core/registries'
 import { removeSearchDocument } from '@/lib/search/index'
-import { mediaToBlobUrl } from '@/core/render/resolve-images'
+import { mediaSrc, mediaToBlobUrl, noteAttachmentsDir } from '@/core/render/resolve-images'
 import { saveAsset } from '@/lib/notes/assets'
 import { attachmentsDir } from '@/lib/vault/attachments-dir'
 import type { FileEntry } from '@/types/files'
@@ -188,7 +187,7 @@ export const MarkdownNoteEditor = forwardRef<
   const syncPush = useSyncPush()
   const markDirty = useEditorStore((s) => s.markDirty)
   const updateTab = useEditorStore((s) => s.updateTab)
-  const attachmentFolder = useVaultStore((s) => s.config?.attachmentFolder ?? ASSETS_DIR)
+  const attachmentFolder = useVaultStore((s) => noteAttachmentsDir(parentDir(path), s.config))
   const fileTreeRoot = useFileTreeStore((s) => s.root)
   const allPaths = useMemo(() => flattenFilePaths(fileTreeRoot), [fileTreeRoot])
   const showRawSource = useEditorStore(
@@ -324,7 +323,7 @@ export const MarkdownNoteEditor = forwardRef<
           .focus()
           .insertContent({
             type: 'image',
-            attrs: { src: assetPath, alt: file.name },
+            attrs: { src: mediaSrc(parentDir(pathRef.current), assetPath), alt: file.name },
           })
           .run()
       } catch (e) {
@@ -334,7 +333,7 @@ export const MarkdownNoteEditor = forwardRef<
     }
   })
 
-  /** Called by toolbar image dialog: path is already saved in vault */
+  /** Called by the image dialog: `vaultPath` is a file already in the vault. */
   const handleInsertImage: InsertImageFn = useCallback(
     async (vaultPath: string, fileName: string) => {
       const ed = editorRef.current
@@ -344,7 +343,7 @@ export const MarkdownNoteEditor = forwardRef<
         .focus()
         .insertContent({
           type: 'image',
-          attrs: { src: vaultPath, alt: fileName },
+          attrs: { src: mediaSrc(parentDir(pathRef.current), vaultPath), alt: fileName },
         })
         .run()
       markDirty(tabIdRef.current, true)
@@ -363,7 +362,7 @@ export const MarkdownNoteEditor = forwardRef<
         .focus()
         .insertContent({
           type: 'vaultVideo',
-          attrs: { src: vaultPath, title },
+          attrs: { src: mediaSrc(parentDir(pathRef.current), vaultPath), title },
         })
         .run()
       markDirty(tabIdRef.current, true)

@@ -1,6 +1,5 @@
 import type { FileSystemAdapter } from '@/lib/fs'
-import { isNotesTreeEntry } from '@/lib/notes/tree-filter'
-import { toTreeRow } from '@/lib/notes/tree-listing'
+import { isNotesTreeEntry, toTreeRow } from '@/lib/notes/tree-filter'
 import { fileTypes, titleForPath } from '@/core/registries'
 import type { FileTypeDefinition, SearchExtraction } from '@/core/registries/file-types'
 import type { ExtractRunner } from '@/core/index/extract'

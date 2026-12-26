@@ -1,10 +1,9 @@
-import { encodeMediaSrc } from '@/core/render/resolve-images'
+import { encodeMediaSrc, mediaSrc, noteAttachmentsDir } from '@/core/render/resolve-images'
 import type { FileSystemAdapter } from '@/lib/fs'
 import { saveAsset, saveRecording } from '@/lib/notes/assets'
 import { join, openVaultFile } from '@/lib/notes/file-actions'
 import { allocateUniqueFilePath } from '@/lib/notes/new-note'
 import { reindexFilePath } from '@/lib/search/build-vault-index'
-import { attachmentsDir } from '@/lib/vault/attachments-dir'
 import { useBoardStore } from '@/stores/board'
 import { toast } from '@/stores/toast'
 import { useUiStore } from '@/stores/ui'
@@ -16,7 +15,8 @@ import { useVaultStore } from '@/stores/vault'
  * (null), or if it is gone by then, a thought. Both say where it went, and throw if it was not saved.
  */
 
-const attachments = () => attachmentsDir(useVaultStore.getState().config)
+const attachmentsFor = (folder: string) =>
+  noteAttachmentsDir(folder, useVaultStore.getState().config)
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -72,14 +72,16 @@ export async function savePhoto(
   file: File,
 ): Promise<void> {
   const notebook = await stillThere(fs, folder)
+  // A thought's image goes where a root note's does.
+  const noteDir = notebook ?? ''
   const image = await saveAsset(
     fs,
     file.name,
     new Uint8Array(await file.arrayBuffer()),
-    attachments(),
+    attachmentsFor(noteDir),
   )
   const title = mediaNoteTitle('Photo')
-  const body = `![${title}](${encodeMediaSrc(image)})`
+  const body = `![${title}](${encodeMediaSrc(mediaSrc(noteDir, image))})`
   if (notebook === null) {
     const item = await useBoardStore.getState().captureThought(fs, `# ${title}\n\n${body}`)
     return announceThought('Photo', item.path)
@@ -102,12 +104,16 @@ export async function saveVoiceNote(
       .addAudioThought(fs, bytes, durationMs, undefined, mimeType)
     return announceThought('Voice note', item.path)
   }
-  const audioPath = await saveRecording(fs, bytes, mimeType, attachments())
+  const recording = await saveRecording(fs, bytes, mimeType, attachmentsFor(notebook))
   const path = await writeNote(
     fs,
     notebook,
     mediaNoteTitle('Voice note'),
-    { type: 'audio', audioPath, audioDuration: Math.round(durationMs / 1000) },
+    {
+      type: 'audio',
+      audioPath: mediaSrc(notebook, recording),
+      audioDuration: Math.round(durationMs / 1000),
+    },
     '',
   )
   announce('Voice note saved', () => void openVaultFile(fs, path))
