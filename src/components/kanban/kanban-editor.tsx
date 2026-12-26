@@ -11,6 +11,7 @@ import { reindexFilePath } from '@/lib/search/build-vault-index'
 import { toast } from '@/stores/toast'
 import { fileTypes } from '@/core/registries'
 import { isTaken, moveOnDisk } from '@/lib/notes/folder-ops'
+import { saveOnLeaving } from '@/lib/notes/save-on-leaving'
 
 const SAVE_DEBOUNCE = 750
 
@@ -78,6 +79,7 @@ export function KanbanEditor({
       onPersisted()
     } catch (e) {
       console.error('Failed to save kanban', e)
+      toast.error('Could not save the board')
     }
   }, [vaultFs, tabId, updateTab, onPersisted])
 
@@ -92,7 +94,7 @@ export function KanbanEditor({
     return () => {
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current)
-        void save()
+        saveOnLeaving(pathRef.current, save)
       }
     }
   }, [save])
