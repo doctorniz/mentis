@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { AlertTriangle, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,6 +11,8 @@ export function ConfirmDialog({
   confirmLabel = 'Delete',
   cancelLabel = 'Cancel',
   variant = 'danger',
+  busy = false,
+  children,
   onConfirm,
 }: {
   open: boolean
@@ -19,6 +22,10 @@ export function ConfirmDialog({
   confirmLabel?: string
   cancelLabel?: string
   variant?: 'danger' | 'default'
+  /** Not ready to be confirmed yet. */
+  busy?: boolean
+  /** Choices that go with it, under the description. */
+  children?: ReactNode
   onConfirm: () => void
 }) {
   return (
@@ -39,6 +46,7 @@ export function ConfirmDialog({
                   {description}
                 </Dialog.Description>
               )}
+              {children}
             </div>
             <Dialog.Close className="text-fg-muted hover:text-fg shrink-0 rounded-md p-1">
               <X className="size-4" />
@@ -52,6 +60,7 @@ export function ConfirmDialog({
             <Button
               variant={variant === 'danger' ? 'danger' : 'primary'}
               size="sm"
+              disabled={busy}
               onClick={() => {
                 onConfirm()
                 onOpenChange(false)

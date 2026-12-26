@@ -2,13 +2,16 @@ import type { FileSystemAdapter } from '@/lib/fs'
 import { titleForPath } from '@/core/registries'
 import { createWikiLinkResolver, wikiStemKey } from '@/lib/markdown'
 import { announceNoteWritten } from '@/lib/notes/note-written'
-import { reindexFilePath } from '@/lib/search/build-vault-index'
+import { isIndexableTextPath, reindexFilePath } from '@/lib/search/build-vault-index'
 import { getIndexLinks, getIndexManifest, whenSearchIndexOpen } from '@/lib/search/index'
 import { toast } from '@/stores/toast'
 
+const MEDIA_RE =
+  /\.(png|jpe?g|gif|webp|svg|bmp|ico|mp4|webm|ogg|mov|mkv|avi|mp3|wav|m4a|aac|flac|wma)$/i
 const LINK_RE = /(!?)\[\[([^\]|]+)(\|[^\]]+)?\]\]/g
 
 const baseName = (path: string) => path.split('/').pop() ?? path
+const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
 /** A link target without its `#heading` (or `#page=`). */
 function linkBase(target: string): string {
@@ -66,6 +69,10 @@ export function updateLinksAfterRename(
  * `updateLinksAfterRename` for several files at once, as `[old, new]` paths.
  * A link by name alone still finds a file that only moved or changed type
  * (`Shop.md` → `Shop.list.md`), so those are left as they are.
+ *
+ * Pictures, videos and recordings are also followed by path, in markdown
+ * images and a voice note's `audioPath`. The index does not hold those links,
+ * so every note is read.
  */
 export async function updateLinksAfterMoves(
   fs: FileSystemAdapter,
@@ -96,10 +103,27 @@ export async function updateLinksAfterMoves(
       const targets = sources.get(file) ?? new Set()
       sources.set(file, targets.add(to))
     }
+    const files = moves.map(([from]) => from).filter((p) => MEDIA_RE.test(p))
+    const media = files.length > 0 ? await import('@/lib/notes/note-attachments') : null
+    const mayName = media?.mentions(files)
+    if (media) {
+      for (const { path } of manifest) {
+        if (isIndexableTextPath(path) && !sources.has(path)) sources.set(path, new Set())
+      }
+    }
     for (const [source, targets] of sources) {
-      const text = await fs.readTextFile(source)
+      const text = await fs.readTextFile(source).catch(() => null)
+      if (text === null) continue
       let next = text
-      for (const to of targets) next = rewriteLinks(next, to, newPaths.get(to)!, resolve)
+      let follow = resolve
+      if (media && mayName!(text) && /\.md$/i.test(source)) {
+        const was = oldPaths.get(source) ?? source
+        const linked = await media.relink(fs, text, folderOf(was), folderOf(source), newPaths)
+        next = linked.text
+        // A link that finds its file by path is not also followed by name.
+        follow = (link) => (linked.own.has(link) ? null : resolve(link))
+      }
+      for (const to of targets) next = rewriteLinks(next, to, newPaths.get(to)!, follow)
       if (next === text) continue
       await fs.writeTextFile(source, next)
       announceNoteWritten(source)

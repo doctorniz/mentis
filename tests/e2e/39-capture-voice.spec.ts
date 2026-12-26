@@ -1,4 +1,4 @@
-import { test, expect, navigateTo } from './fixtures'
+import { test, expect, navigateTo, readVaultFile } from './fixtures'
 
 type Page = import('@playwright/test').Page
 
@@ -84,5 +84,22 @@ test.describe('39 — Voice from the capture bar', () => {
     await page.getByRole('button', { name: 'Open', exact: true }).click()
     await expect(page.getByTestId('phone-header')).toContainText('Tutorials')
     await expect(page.getByText('Recording', { exact: true })).toBeVisible({ timeout: 15_000 })
+
+    // Deleted, it leaves no recording behind.
+    const header = page.getByTestId('phone-header')
+    await header.getByRole('button', { name: 'Back' }).click()
+    const options = page.getByRole('button', { name: /^Options for Voice note/ })
+    const title = (await options.getAttribute('aria-label'))!.replace('Options for ', '')
+    const recording = /audioPath: "?([^"\n]+)/.exec(
+      await readVaultFile(page, `Tutorials/${title}.md`),
+    )![1]!
+    expect(await readVaultFile(page, recording)).not.toBe('')
+    await options.click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Delete' }).click()
+    await expect(dialog.getByLabel('Also delete its attachment')).toBeChecked()
+    await dialog.getByRole('button', { name: 'Delete' }).click()
+    await expect(options).toHaveCount(0)
+    await expect.poll(() => readVaultFile(page, recording)).toBe('')
   })
 })

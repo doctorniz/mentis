@@ -14,7 +14,7 @@ import {
   reindexFilePath,
 } from '@/lib/search/build-vault-index'
 import { announceIndexChanged } from '@/lib/search/index-events'
-import { removeSearchDocument, removeSearchDocuments } from '@/lib/search/index'
+import { isSearchIndexOpen, removeSearchDocument, removeSearchDocuments } from '@/lib/search/index'
 import { useEditorStore } from '@/stores/editor'
 import { useFileTreeStore } from '@/stores/file-tree'
 
@@ -127,14 +127,59 @@ function retarget(oldPath: string, newPath: string) {
   if (selected) setSelectedPath(selected)
 }
 
+const isNote = (path: string) => /\.md$/i.test(path)
+
+/**
+ * Move a note to another folder with its attachments, its links to them
+ * written for where they now are. All of it moves, or none. Resolves to the
+ * files that moved with it.
+ */
+async function moveWithAttachments(
+  fs: FileSystemAdapter,
+  oldPath: string,
+  newPath: string,
+): Promise<[string, string][]> {
+  const { carryAttachments } = await import('@/lib/notes/note-attachments')
+  const carried = await carryAttachments(fs, oldPath, newPath)
+  let moved = false
+  try {
+    // Finding what other notes use can take a while: the note may have been typed in since.
+    await settleSaves(oldPath)
+    await moveOnDisk(fs, oldPath, newPath)
+    moved = true
+    const text = await fs.readTextFile(newPath)
+    const next = await carried.relink(text)
+    if (next !== text) await fs.writeTextFile(newPath, next)
+  } catch (err) {
+    if (moved) await moveOnDisk(fs, newPath, oldPath)
+    await carried.undo()
+    throw err
+  }
+  return carried.moves
+}
+
+/** The last move's links being followed. The next move waits, or that could write a file back. */
+let linking: Promise<unknown> = Promise.resolve()
+
 async function relocateFile(fs: FileSystemAdapter, oldPath: string, newPath: string) {
+  // Links are only followed once the index is open; until then there is nothing to wait for.
+  if (isSearchIndexOpen()) await linking
   await settleSaves(oldPath)
-  await moveOnDisk(fs, oldPath, newPath)
+  let carried: [string, string][] = []
+  if (isNote(oldPath) && parentFolder(oldPath) !== parentFolder(newPath)) {
+    carried = await moveWithAttachments(fs, oldPath, newPath)
+  } else {
+    await moveOnDisk(fs, oldPath, newPath)
+  }
   removeSearchDocument(oldPath)
   retarget(oldPath, newPath)
+  for (const [from, to] of carried) {
+    removeSearchDocument(from)
+    retarget(from, to)
+  }
   if (isIndexableTextPath(newPath)) await reindexFilePath(fs, newPath)
-  else reconcileSoon(fs)
-  void updateLinksAfterRename(fs, oldPath, newPath)
+  if (!isIndexableTextPath(newPath) || carried.length > 0) reconcileSoon(fs)
+  linking = updateLinksAfterRename(fs, oldPath, newPath)
   if (fileTypes.resolve(newPath)?.layout?.chat === 'index') await moveChat(fs, oldPath, newPath)
 }
 
@@ -161,7 +206,7 @@ export async function renameVaultFile(
   return newPath
 }
 
-/** Move a file into `dir` ('' for the vault's root). Resolves to its path. */
+/** Move a file into `dir` ('' for the root), a note with its attachments. Resolves to its path. */
 export async function moveVaultFile(
   fs: FileSystemAdapter,
   path: string,
@@ -175,11 +220,24 @@ export async function moveVaultFile(
   return newPath
 }
 
-/** Delete a file, or a folder and all it holds. */
+/** The attachments only the notes among `paths` use: what deleting those offers to take too. */
+export async function deletableAttachments(
+  fs: FileSystemAdapter,
+  paths: readonly string[],
+): Promise<string[]> {
+  const notes = paths.filter(isNote)
+  if (notes.length === 0) return []
+  await Promise.all(notes.map(settleSaves))
+  const { unsharedAttachments } = await import('@/lib/notes/note-attachments')
+  return (await unsharedAttachments(fs, notes)).filter((p) => !paths.includes(p))
+}
+
+/** Delete a file, or a folder and all it holds, then `attachments` (`deletableAttachments`). */
 export async function deleteVaultPath(
   fs: FileSystemAdapter,
   path: string,
   isFolder: boolean,
+  attachments: readonly string[] = [],
 ): Promise<void> {
   // Tabs close first and their last saves finish: a save after the delete
   // would write the note back.
@@ -200,6 +258,12 @@ export async function deleteVaultPath(
   }
   const { selectedPath, setSelectedPath } = useFileTreeStore.getState()
   if (selectedPath && isUnder(selectedPath, path)) setSelectedPath(null)
+  for (const file of attachments) {
+    await deleteVaultPath(fs, file, false).catch((err: unknown) =>
+      console.error('Could not delete an attachment', err),
+    )
+  }
+  if (attachments.length > 0) reconcileSoon(fs)
   announce()
 }
 
@@ -234,6 +298,17 @@ export async function renameVaultFolder(
   const newPath = join(parentFolder(path), folderName(name))
   if (newPath === path) return path
   if (await isTaken(fs, path, newPath)) throw new Error('That name is already used')
+  await moveVaultFolder(fs, path, newPath)
+  announce()
+  return newPath
+}
+
+/** Rename or move a folder with everything in it. Nothing may be at `newPath`. */
+export async function moveVaultFolder(
+  fs: FileSystemAdapter,
+  path: string,
+  newPath: string,
+): Promise<void> {
   await settleSaves(path)
   const files = await collectFilePaths(fs, path)
   await moveOnDisk(fs, path, newPath)
@@ -244,11 +319,9 @@ export async function renameVaultFolder(
     fs,
     files.map((f) => [f, newPath + f.slice(path.length)] as const),
   ).catch((err: unknown) => console.error('Indexing a renamed folder failed', err))
-  announce()
-  return newPath
 }
 
-/** Bring the index, then the links in other files, up to a renamed folder. */
+/** Bring the index, then the links in other files, up to a folder that was renamed or moved. */
 async function followFolder(
   fs: FileSystemAdapter,
   moves: (readonly [oldPath: string, newPath: string])[],
@@ -256,5 +329,6 @@ async function followFolder(
   await removeSearchDocuments(moves.map(([from]) => from))
   await reconcileVaultSearchIndex(fs)
   announceIndexChanged()
-  await updateLinksAfterMoves(fs, moves)
+  linking = updateLinksAfterMoves(fs, moves)
+  await linking
 }
