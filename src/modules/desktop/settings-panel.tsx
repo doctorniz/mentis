@@ -119,7 +119,11 @@ export default function DesktopSettingsPanel() {
           label="Start Mentis when you sign in"
           hint="Mentis waits in the tray, so the hotkey works before you open it. Closing the window keeps it in the tray; choose Quit from the tray icon to stop it."
         >
-          <Toggle checked={settings.launchAtLogin} onChange={(v) => void onLaunchAtLogin(v)} />
+          <Toggle
+            label="Start Mentis when you sign in"
+            checked={settings.launchAtLogin}
+            onChange={(v) => void onLaunchAtLogin(v)}
+          />
         </Row>
       </div>
       {message && (

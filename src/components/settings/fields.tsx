@@ -50,8 +50,8 @@ export function Toggle({
 }: {
   checked: boolean
   onChange: (v: boolean) => void
-  /** The accessible name, where the row's own label is not tied to the switch. */
-  label?: string
+  /** The accessible name: the row's own label is not tied to the switch. */
+  label: string
 }) {
   return (
     <button
@@ -163,7 +163,13 @@ function FieldControl({ field, props }: { field: SettingsField; props: SettingsP
   const { config, update } = props
   switch (field.kind) {
     case 'toggle':
-      return <Toggle checked={field.get(config)} onChange={(v) => update(field.set(config, v))} />
+      return (
+        <Toggle
+          label={field.label}
+          checked={field.get(config)}
+          onChange={(v) => update(field.set(config, v))}
+        />
+      )
     case 'number':
       return (
         <NumberInput

@@ -79,6 +79,7 @@ export default function JournalTemplateSetting({ config, update }: SettingsPanel
             />
           )}
           <Toggle
+            label="Evening prompt"
             checked={Boolean(prompt)}
             onChange={(on) => update({ journalPrompt: on ? DEFAULT_PROMPT_TIME : '' })}
           />
