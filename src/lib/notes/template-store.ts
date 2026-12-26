@@ -1,4 +1,5 @@
 import type { FileSystemAdapter } from '@/lib/fs'
+import { isFolderConfig } from '@/types/files'
 import { TEMPLATES_DIR } from '@/types/vault'
 
 export interface NoteTemplate {
@@ -14,7 +15,7 @@ export async function listTemplates(
   try {
     const entries = await vaultFs.readdir(dir)
     return entries
-      .filter((e) => !e.isDirectory && e.name.endsWith('.md'))
+      .filter((e) => !e.isDirectory && e.name.endsWith('.md') && !isFolderConfig(e.name))
       .map((e) => ({
         id: e.name,
         name: e.name.replace(/\.md$/, ''),

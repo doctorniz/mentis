@@ -1,10 +1,12 @@
-import type { FileEntry } from '@/types/files'
+import { isFolderConfig, type FileEntry } from '@/types/files'
 import type { TreeRow } from '@/core/index/protocol'
 import { fileTypes } from '@/core/registries'
 
-/** Hide app-internal dirs from the Notes sidebar. */
+/** Hide app-internal dirs, and folders' `_config.md`, from the Notes sidebar. */
 export function isNotesTreeHidden(entry: FileEntry): boolean {
-  if (entry.name === '_mentis' || entry.name === '_assets') return true
+  if (entry.name === '_mentis' || entry.name === '_assets' || isFolderConfig(entry.path)) {
+    return true
+  }
   const parts = entry.path.split('/')
   return parts.some((p) => p === '_mentis' || p === '_assets')
 }

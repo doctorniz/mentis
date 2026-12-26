@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { ArrowLeft, Ellipsis, Inbox, NotebookText, Search, type LucideIcon } from 'lucide-react'
+import { FolderIcon } from '@/components/notes/folder-icon'
 import { VaultLeftSearch } from '@/components/notes/vault-left-search'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import type { ManifestEntry } from '@/core/index/protocol'
@@ -34,17 +35,21 @@ const RECENT = 30
 
 function Card({
   icon: Icon,
+  folder,
   title,
   subtitle,
   onOpen,
   onOptions,
 }: {
   icon: LucideIcon
+  /** A notebook or section, which may have an icon of its own. */
+  folder?: string
   title: string
   subtitle?: string
   onOpen: () => void
   onOptions: () => void
 }) {
+  const glyph = { className: 'text-fg-tertiary size-[22px] shrink-0', strokeWidth: 1.8 }
   return (
     <li className="bg-bg-secondary mb-2 flex items-center rounded-3xl pr-2">
       <button
@@ -52,7 +57,11 @@ function Card({
         onClick={onOpen}
         className="flex min-h-14 min-w-0 flex-1 items-center gap-[15px] py-[13px] pl-[18px] text-left"
       >
-        <Icon className="text-fg-tertiary size-[22px] shrink-0" strokeWidth={1.8} aria-hidden />
+        {folder ? (
+          <FolderIcon folder={folder} icon={Icon} {...glyph} />
+        ) : (
+          <Icon {...glyph} aria-hidden />
+        )}
         <span className="min-w-0">
           <span className="block truncate text-[15.5px] font-medium">{title}</span>
           {subtitle && (
@@ -76,6 +85,7 @@ function FolderCard({ path, notebooks }: { path: string; notebooks: NotebookFile
   return (
     <Card
       icon={path ? NotebookText : Inbox}
+      folder={path}
       title={path ? baseName(path) : UNFILED}
       subtitle={folderSubtitle(notebooks.tally.get(path))}
       onOpen={() => openFolder(path)}

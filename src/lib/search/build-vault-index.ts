@@ -1,6 +1,7 @@
 import type { FileSystemAdapter } from '@/lib/fs'
 import { isNotesTreeEntry, toTreeRow } from '@/lib/notes/tree-filter'
 import { fileTypes, titleForPath } from '@/core/registries'
+import { isFolderConfig } from '@/types/files'
 import type { FileTypeDefinition, SearchExtraction } from '@/core/registries/file-types'
 import type { ExtractRunner } from '@/core/index/extract'
 import { extractInWorker } from '@/core/index/extract-client'
@@ -76,7 +77,7 @@ async function fileToDocument(
   run: ExtractRunner = extractInWorker,
 ): Promise<IndexDocument | null> {
   const def = fileTypes.resolve(path)
-  if (!def?.search) return null
+  if (!def?.search || isFolderConfig(path)) return null
 
   let size = known?.size
   let mtime = known?.mtime

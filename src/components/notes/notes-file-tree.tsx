@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as ContextMenu from '@radix-ui/react-context-menu'
+import * as Dialog from '@radix-ui/react-dialog'
 import { toast } from '@/stores/toast'
 import {
   CalendarDays,
@@ -19,6 +20,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Smile,
   Sparkles,
   Star,
   Trash2,
@@ -45,6 +47,7 @@ import { updateLinksAfterRename } from '@/lib/links/rename'
 import { useEditorStore } from '@/stores/editor'
 import { removeSearchDocument } from '@/lib/search/index'
 import { Button } from '@/components/ui/button'
+import { FolderIcon } from '@/components/notes/folder-icon'
 import { RenameNoteDialog } from '@/components/notes/rename-note-dialog'
 import { cn } from '@/utils/cn'
 
@@ -57,6 +60,7 @@ const ROW_ACTION =
 /** Loaded by the action that needs it: imported here, it would add to what startup loads. */
 const fileActions = () => import('@/lib/notes/file-actions')
 const AttachmentsOption = lazy(() => import('@/components/notes/attachments-option'))
+const NotebookIconPicker = lazy(() => import('@/components/notes/notebook-icon-picker'))
 
 /** Folders shown in the tree as a way to a page, not as a folder of files. */
 const FOLDER_VIEWS = {
@@ -144,6 +148,8 @@ export function NotesFileTree({
   /** Files to delete with the note; null until it is known what there is. */
   const [attachments, setAttachments] = useState<string[] | null>(null)
   const [folderEdit, setFolderEdit] = useState<FolderEdit | null>(null)
+  /** The folder whose icon is being picked. */
+  const [iconFolder, setIconFolder] = useState<string | null>(null)
   const config = useRegistryConfig()
   const selectedPath = useFileTreeStore((s) => s.selectedPath)
   const setSelectedPath = useFileTreeStore((s) => s.setSelectedPath)
@@ -420,6 +426,7 @@ export function NotesFileTree({
       onRenameNote={setRenamePath}
       onDeleteItem={requestDelete}
       onRenameFolder={(path) => setFolderEdit({ kind: 'rename', path })}
+      onFolderIcon={setIconFolder}
       onNewSubfolder={startNewFolder}
       onSubmitFolderEdit={submitFolderEdit}
       onCloseFolderEdit={() => setFolderEdit(null)}
@@ -438,6 +445,22 @@ export function NotesFileTree({
         currentPath={renamePath ?? ''}
         onRenamed={() => onNoteCreated?.()}
       />
+      {iconFolder && (
+        <Dialog.Root open onOpenChange={(open) => !open && setIconFolder(null)}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="fixed inset-0 z-[200] bg-black/40" />
+            <Dialog.Content
+              aria-describedby={undefined}
+              className="bg-bg border-border fixed top-1/2 left-1/2 z-[201] w-[min(100%-2rem,340px)] -translate-x-1/2 -translate-y-1/2 rounded-xl border p-5 shadow-lg"
+            >
+              <Dialog.Title className="text-fg mb-3 text-sm font-semibold">Icon</Dialog.Title>
+              <Suspense fallback={null}>
+                <NotebookIconPicker folder={iconFolder} onClose={() => setIconFolder(null)} />
+              </Suspense>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
       {deletePath && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40">
           <div className="bg-bg border-border w-[min(100%,360px)] rounded-xl border p-5 shadow-lg">
@@ -776,6 +799,7 @@ function TreeNode({
   onRenameNote,
   onDeleteItem,
   onRenameFolder,
+  onFolderIcon,
   onNewSubfolder,
   onSubmitFolderEdit,
   onCloseFolderEdit,
@@ -800,6 +824,7 @@ function TreeNode({
   onRenameNote: (path: string) => void
   onDeleteItem: (path: string, isFolder: boolean) => void
   onRenameFolder: (path: string) => void
+  onFolderIcon: (path: string) => void
   onNewSubfolder: (parentPath: string) => void
   onSubmitFolderEdit: (edit: FolderEdit, name: string) => Promise<string | null>
   onCloseFolderEdit: () => void
@@ -1108,7 +1133,7 @@ function TreeNode({
           ) : (
             <ChevronRight className="text-fg-muted size-4 shrink-0" aria-hidden />
           )}
-          <Folder className="text-fg-muted size-4 shrink-0" aria-hidden />
+          <FolderIcon folder={entry.path} icon={Folder} className="text-fg-muted size-4 shrink-0" />
           <span className="min-w-0 truncate font-medium">{entry.name}</span>
         </button>
       )}
@@ -1185,6 +1210,7 @@ function TreeNode({
           isFile={false}
           entryName={entry.name}
           onRename={() => onRenameFolder(entry.path)}
+          onIcon={() => onFolderIcon(entry.path)}
           onNewSubfolder={() => onNewSubfolder(entry.path)}
           onDelete={() => onDeleteItem(entry.path, true)}
         >
@@ -1217,6 +1243,7 @@ function TreeNode({
               onRenameNote={onRenameNote}
               onDeleteItem={onDeleteItem}
               onRenameFolder={onRenameFolder}
+              onFolderIcon={onFolderIcon}
               onNewSubfolder={onNewSubfolder}
               onSubmitFolderEdit={onSubmitFolderEdit}
               onCloseFolderEdit={onCloseFolderEdit}
@@ -1247,6 +1274,7 @@ function TreeContextMenu({
   onOpen,
   onRename,
   onStar,
+  onIcon,
   onNewSubfolder,
   convertLabel,
   onConvert,
@@ -1259,6 +1287,7 @@ function TreeContextMenu({
   onOpen?: () => void
   onRename: () => void
   onStar?: () => void
+  onIcon?: () => void
   onNewSubfolder?: () => void
   convertLabel?: string
   onConvert?: () => void
@@ -1293,6 +1322,12 @@ function TreeContextMenu({
             <ContextMenu.Item className={CTX_ROW} onSelect={onConvert}>
               <FileOutput className="size-4" />
               {convertLabel}
+            </ContextMenu.Item>
+          )}
+          {onIcon && (
+            <ContextMenu.Item className={CTX_ROW} onSelect={onIcon}>
+              <Smile className="size-4" />
+              Icon…
             </ContextMenu.Item>
           )}
           {!isFile && onNewSubfolder && (

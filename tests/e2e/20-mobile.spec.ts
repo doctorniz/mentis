@@ -257,6 +257,62 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     expect(await readVaultFile(page, `Travel/${title}.md`)).toBe('')
   })
 
+  test('20.4d A notebook’s icon is picked, kept through a relaunch and a rename, and cleared', async ({
+    vaultPage: page,
+  }) => {
+    await seed(page, { 'Travel/Lisbon.md': '# Lisbon\n' })
+    const card = (name: string) =>
+      list(page, 'Notebooks').getByRole('button', { name: new RegExp(`^${name} 1 note`) })
+    const pick = async (name: string, icon: string) => {
+      await page.getByRole('button', { name: `Options for ${name}` }).tap()
+      await sheet(page).getByRole('button', { name: 'Icon', exact: true }).tap()
+      await sheet(page).getByRole('button', { name: icon, exact: true }).tap()
+      await expect(sheet(page)).toHaveCount(0)
+    }
+    await expect(card('Travel').locator('svg.lucide-notebook-text')).toBeVisible()
+    const box = await card('Travel').locator('svg').boundingBox()
+
+    await pick('Travel', 'plane')
+    await expect(card('Travel').locator('svg.lucide-plane')).toBeVisible()
+    expect(await card('Travel').locator('svg').boundingBox()).toEqual(box)
+    expect(await readVaultFile(page, 'Travel/_config.md')).toBe('---\nicon: plane\n---\n')
+
+    await page.reload()
+    await expect(card('Travel').locator('svg.lucide-plane')).toBeVisible({ timeout: 30_000 })
+
+    // The file is the app's own: not a note in the notebook, nor among the recent ones.
+    await card('Travel').tap()
+    await expect(list(page, 'Notes').getByRole('listitem')).toHaveCount(1)
+    await back(page)
+    await page.getByRole('tab', { name: 'Recent' }).tap()
+    await expect(list(page, 'Recent').getByText('Lisbon')).toBeVisible()
+    await expect(list(page, 'Recent').getByText(/_config/)).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Notebooks' }).tap()
+
+    await page.getByRole('button', { name: 'Options for Travel' }).tap()
+    await sheet(page).getByRole('button', { name: 'Rename' }).tap()
+    await sheet(page).getByRole('textbox').fill('Trips')
+    await sheet(page).getByRole('textbox').press('Enter')
+    await expect(card('Trips').locator('svg.lucide-plane')).toBeVisible()
+    expect(await readVaultFile(page, 'Trips/_config.md')).toContain('icon: plane')
+
+    await page.getByRole('button', { name: 'Options for Trips' }).tap()
+    await sheet(page).getByRole('button', { name: 'Icon', exact: true }).tap()
+    await expect(sheet(page).getByRole('button', { name: 'plane' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await sheet(page).getByRole('button', { name: 'None' }).tap()
+    await expect(card('Trips').locator('svg.lucide-notebook-text')).toBeVisible()
+    expect(await readVaultFile(page, 'Trips/_config.md')).toBe('')
+
+    // Unfiled is not a folder.
+    await writeVaultFile(page, 'Loose.md', '# Loose\n')
+    await page.getByRole('button', { name: 'Options for Unfiled' }).tap()
+    await expect(sheet(page).getByRole('button', { name: 'New file' })).toBeVisible()
+    await expect(sheet(page).getByRole('button', { name: 'Icon', exact: true })).toHaveCount(0)
+  })
+
   test('20.5 Bookmark categories drawer works with touch', async ({ vaultPage: page }) => {
     await phoneGoTo(page, 'Bookmarks')
 

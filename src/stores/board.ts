@@ -3,6 +3,7 @@ import { immer } from 'zustand/middleware/immer'
 import { uniqueVaultPath } from '@/lib/fs/unique-path'
 import type { FileSystemAdapter } from '@/lib/fs/types'
 import type { BoardItem, ThoughtColor } from '@/types/board'
+import { isFolderConfig } from '@/types/files'
 import { attachmentsDir } from '@/lib/vault/attachments-dir'
 import { useVaultStore } from '@/stores/vault'
 import {
@@ -93,7 +94,9 @@ export const useBoardStore = create<BoardState>()(
         }
 
         const entries = await fs.readdir(dir)
-        const mdFiles = entries.filter((e) => !e.isDirectory && e.name.endsWith('.md'))
+        const mdFiles = entries.filter(
+          (e) => !e.isDirectory && e.name.endsWith('.md') && !isFolderConfig(e.name),
+        )
 
         const items: BoardItem[] = []
         for (const entry of mdFiles) {

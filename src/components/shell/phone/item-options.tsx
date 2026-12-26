@@ -1,5 +1,14 @@
 import { lazy, Suspense, useState } from 'react'
-import { FilePlus2, FolderInput, FolderPlus, PenLine, Star, StarOff, Trash2 } from 'lucide-react'
+import {
+  FilePlus2,
+  FolderInput,
+  FolderPlus,
+  PenLine,
+  Smile,
+  Star,
+  StarOff,
+  Trash2,
+} from 'lucide-react'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { views } from '@/core/registries'
 import { useVaultSession } from '@/contexts/vault-fs-context'
@@ -23,8 +32,9 @@ import { NameSheet } from './name-sheet'
 import { Sheet, SheetRow } from './sheet'
 
 const AttachmentsOption = lazy(() => import('@/components/notes/attachments-option'))
+const NotebookIconPicker = lazy(() => import('@/components/notes/notebook-icon-picker'))
 
-type Step = 'menu' | 'rename' | 'move' | 'section' | 'delete'
+type Step = 'menu' | 'rename' | 'move' | 'section' | 'icon' | 'delete'
 
 function DeleteDialog({
   path,
@@ -158,6 +168,15 @@ export function NotebookOptions({
       />
     )
   }
+  if (step === 'icon') {
+    return (
+      <Sheet title="Icon" showTitle onClose={onClose}>
+        <Suspense fallback={null}>
+          <NotebookIconPicker folder={folder} onClose={onClose} />
+        </Suspense>
+      </Sheet>
+    )
+  }
   if (step === 'delete') {
     return (
       <DeleteDialog
@@ -186,6 +205,7 @@ export function NotebookOptions({
         <>
           <SheetRow icon={FolderPlus} label="New section" onClick={() => setStep('section')} />
           <SheetRow icon={PenLine} label="Rename" onClick={() => setStep('rename')} />
+          <SheetRow icon={Smile} label="Icon" onClick={() => setStep('icon')} />
           <SheetRow icon={Trash2} label="Delete" danger onClick={() => setStep('delete')} />
         </>
       )}

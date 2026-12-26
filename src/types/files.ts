@@ -49,6 +49,11 @@ export function getFileType(filename: string): string {
   return fileTypeIdOf(filename)
 }
 
+/** A folder's `_config.md` (its icon): it syncs, and is never listed or indexed as a note. */
+export function isFolderConfig(path: string): boolean {
+  return /(^|\/)_config\.md$/i.test(path)
+}
+
 export function isHiddenPath(path: string): boolean {
   const segments = path.split('/')
   return segments.some((s) => s.startsWith('_mentis') || s.startsWith('_assets'))
