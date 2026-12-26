@@ -238,6 +238,9 @@ names is read with the editor's own patterns and marked
   note's new folder, or to the vault's attachment folder for the root, Thoughts
   and templates. One another note uses is copied; a taken name is numbered. The
   note's links are rewritten, and if any step fails everything is put back.
+  Notes moved together in Files share one plan: an attachment moves once, and is
+  copied only if a note that stays uses it. If one of them fails, those already
+  moved stay moved, the rest stay put, and each keeps its attachments.
 - **Delete**: the dialog offers, ticked, to delete the attachments no other note
   uses. Deleting a folder takes only what is in it.
 - **Used by another note** is decided by reading the vault's text files and

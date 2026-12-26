@@ -1,4 +1,5 @@
 import type { FileSystemAdapter } from '@/lib/fs'
+import type { Carried } from '@/lib/notes/note-attachments'
 import { fileTypes } from '@/core/registries'
 import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
 import { updateLinksAfterMoves, updateLinksAfterRename } from '@/lib/links/rename'
@@ -127,20 +128,22 @@ function retarget(oldPath: string, newPath: string) {
   if (selected) setSelectedPath(selected)
 }
 
-const isNote = (path: string) => /\.md$/i.test(path)
+export const isNote = (path: string) => /\.md$/i.test(path)
 
 /**
  * Move a note to another folder with its attachments, its links to them
  * written for where they now are. All of it moves, or none. Resolves to the
- * files that moved with it.
+ * files that moved with it. `ready` is what was carried already, for a note
+ * that moves with others.
  */
 async function moveWithAttachments(
   fs: FileSystemAdapter,
   oldPath: string,
   newPath: string,
+  ready?: Carried,
 ): Promise<[string, string][]> {
   const { carryAttachments } = await import('@/lib/notes/note-attachments')
-  const carried = await carryAttachments(fs, oldPath, newPath)
+  const carried = ready ?? (await carryAttachments(fs, oldPath, newPath))
   let moved = false
   try {
     // Finding what other notes use can take a while: the note may have been typed in since.
@@ -150,6 +153,7 @@ async function moveWithAttachments(
     const text = await fs.readTextFile(newPath)
     const next = await carried.relink(text)
     if (next !== text) await fs.writeTextFile(newPath, next)
+    carried.arrived()
   } catch (err) {
     if (moved) await moveOnDisk(fs, newPath, oldPath)
     await carried.undo()
@@ -161,13 +165,18 @@ async function moveWithAttachments(
 /** The last move's links being followed. The next move waits, or that could write a file back. */
 let linking: Promise<unknown> = Promise.resolve()
 
-async function relocateFile(fs: FileSystemAdapter, oldPath: string, newPath: string) {
+async function relocateFile(
+  fs: FileSystemAdapter,
+  oldPath: string,
+  newPath: string,
+  ready?: Carried,
+) {
   // Links are only followed once the index is open; until then there is nothing to wait for.
   if (isSearchIndexOpen()) await linking
   await settleSaves(oldPath)
   let carried: [string, string][] = []
   if (isNote(oldPath) && parentFolder(oldPath) !== parentFolder(newPath)) {
-    carried = await moveWithAttachments(fs, oldPath, newPath)
+    carried = await moveWithAttachments(fs, oldPath, newPath, ready)
   } else {
     await moveOnDisk(fs, oldPath, newPath)
   }
@@ -218,6 +227,37 @@ export async function moveVaultFile(
   await relocateFile(fs, path, newPath)
   announce()
   return newPath
+}
+
+/**
+ * Move notes from other folders into `dir` together, so that an attachment
+ * several of them use moves once. Stops at the first that cannot be moved:
+ * those before it stay moved, it and the rest stay where they were, and every
+ * one of them has its attachments.
+ */
+export async function moveVaultNotes(
+  fs: FileSystemAdapter,
+  notes: readonly string[],
+  dir: string,
+): Promise<void> {
+  if (notes.length === 0) return
+  // As in `relocateFile`, but for all of them: they are read before the first one moves.
+  if (isSearchIndexOpen()) await linking
+  await Promise.all(notes.map(settleSaves))
+  const { carryBatch } = await import('@/lib/notes/note-attachments')
+  const carried = await carryBatch(fs, notes, dir)
+  try {
+    for (const [i, path] of notes.entries()) {
+      const newPath = join(dir, baseName(path))
+      if (await fs.exists(newPath)) throw new Error('A file with that name is already there')
+      await relocateFile(fs, path, newPath, carried[i])
+      announce()
+    }
+  } catch (err) {
+    await carried[0]!.undo()
+    reconcileSoon(fs)
+    throw err
+  }
 }
 
 /** The attachments only the notes among `paths` use: what deleting those offers to take too. */

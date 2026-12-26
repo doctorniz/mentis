@@ -5,11 +5,17 @@ import type { FileSystemAdapter } from '@/lib/fs'
 import { markdownToTiptapJSON } from '@/lib/editor/markdown-bridge'
 import { updateLinksAfterMoves } from '@/lib/links/rename'
 import { extractLinkTargets } from '@/lib/markdown/parse'
-import { moveVaultFile, renameVaultFile, deletableAttachments } from '@/lib/notes/file-actions'
+import {
+  moveVaultFile,
+  moveVaultNotes,
+  renameVaultFile,
+  deletableAttachments,
+} from '@/lib/notes/file-actions'
 import { mediaReferences, rewriteReferences } from '@/lib/notes/media-refs'
 import {
   attachmentsOf,
   carryAttachments,
+  carryBatch,
   referencedByOther,
   unsharedAttachments,
 } from '@/lib/notes/note-attachments'
@@ -354,6 +360,170 @@ describe('moving a note', () => {
     expect((await carryAttachments(fs, 'A.md', 'Work/A.md')).moves).toEqual([])
     expect(paths()).toContain('Attachments/a.png')
     expect(paths()).toContain('Work/Attachments/a.png')
+  })
+})
+
+describe('moving notes together', () => {
+  const both = '![](Attachments/photo.png)'
+
+  it('moves a photo they share once', async () => {
+    vault({ 'Home/A.md': both, 'Home/B.md': both, 'Home/Attachments/photo.png': 'photo' })
+    await moveVaultNotes(fs, ['Home/A.md', 'Home/B.md'], 'Work')
+    expect(Object.fromEntries(files)).toEqual({
+      'Work/A.md': both,
+      'Work/B.md': both,
+      'Work/Attachments/photo.png': 'photo',
+    })
+  })
+
+  it('writes the links of each for a name that was taken, plain links too', async () => {
+    vault({
+      'Home/A.md': '[see](Attachments/photo.png)',
+      'Home/B.md': both,
+      'Home/Attachments/photo.png': 'photo',
+      'Work/Attachments/photo.png': 'another',
+    })
+    await moveVaultNotes(fs, ['Home/A.md', 'Home/B.md'], 'Work')
+    expect(Object.fromEntries(files)).toEqual({
+      'Work/A.md': '[see](Attachments/photo%202.png)',
+      'Work/B.md': '![](Attachments/photo%202.png)',
+      'Work/Attachments/photo.png': 'another',
+      'Work/Attachments/photo 2.png': 'photo',
+    })
+  })
+
+  it('copies once a photo that a note left behind uses', async () => {
+    vault({
+      'Home/A.md': both,
+      'Home/B.md': both,
+      'Home/C.md': both,
+      'Home/Attachments/photo.png': 'photo',
+    })
+    await moveVaultNotes(fs, ['Home/A.md', 'Home/B.md'], 'Work')
+    expect(Object.fromEntries(files)).toEqual({
+      'Home/C.md': both,
+      'Home/Attachments/photo.png': 'photo',
+      'Work/A.md': both,
+      'Work/B.md': both,
+      'Work/Attachments/photo.png': 'photo',
+    })
+  })
+
+  it('copies when only one of the two that share it moves', async () => {
+    vault({ 'Home/A.md': both, 'Home/B.md': both, 'Home/Attachments/photo.png': 'photo' })
+    await moveVaultNotes(fs, ['Home/A.md'], 'Work')
+    expect(Object.fromEntries(files)).toEqual({
+      'Home/B.md': both,
+      'Home/Attachments/photo.png': 'photo',
+      'Work/A.md': both,
+      'Work/Attachments/photo.png': 'photo',
+    })
+  })
+
+  it('keeps apart different photos of the same name', async () => {
+    vault({
+      'Home/A.md': both,
+      'Trips/B.md': both,
+      'Home/Attachments/photo.png': 'home',
+      'Trips/Attachments/photo.png': 'trips',
+    })
+    await moveVaultNotes(fs, ['Home/A.md', 'Trips/B.md'], 'Work')
+    expect(Object.fromEntries(files)).toEqual({
+      'Work/A.md': both,
+      'Work/B.md': '![](Attachments/photo%202.png)',
+      'Work/Attachments/photo.png': 'home',
+      'Work/Attachments/photo 2.png': 'trips',
+    })
+  })
+
+  it('moves once a photo they name in different case, where case does not count', async () => {
+    vault({
+      'Home/A.md': both,
+      'Home/B.md': '![](Attachments/Photo.png)',
+      'Home/Attachments/photo.png': 'photo',
+    })
+    const { exists } = fs
+    fs.exists = async (p) =>
+      (await exists(p)) || paths().some((f) => f.toLowerCase() === p.toLowerCase())
+    await moveVaultNotes(fs, ['Home/A.md', 'Home/B.md'], 'Work')
+    expect(paths()).toEqual(['Work/A.md', 'Work/Attachments/photo.png', 'Work/B.md'])
+  })
+
+  it('undo puts back what moved and removes what was copied, once', async () => {
+    const before = {
+      'Home/A.md': `${both} ![](Attachments/a.png)`,
+      'Home/B.md': both,
+      'Home/C.md': '![](Attachments/a.png)',
+      'Home/Attachments/photo.png': 'photo',
+      'Home/Attachments/a.png': 'a',
+    }
+    vault(before)
+    const [a, b] = await carryBatch(fs, ['Home/A.md', 'Home/B.md'], 'Work')
+    expect(a!.moves).toEqual([['Home/Attachments/photo.png', 'Work/Attachments/photo.png']])
+    expect(b!.moves).toEqual(a!.moves)
+    expect(files.has('Work/Attachments/a.png')).toBe(true)
+    await b!.undo()
+    expect(Object.fromEntries(files)).toEqual(before)
+    await a!.undo()
+    expect(Object.fromEntries(files)).toEqual(before)
+  })
+
+  it('puts everything back when an attachment cannot be moved', async () => {
+    const before = {
+      'Home/A.md': both,
+      'Home/B.md': '![](Attachments/b.png)',
+      'Home/Attachments/photo.png': 'photo',
+      'Home/Attachments/b.png': 'b',
+    }
+    vault(before)
+    const { rename } = fs
+    fs.rename = async (from, to) => {
+      if (from.endsWith('/b.png')) throw new Error('Disk full')
+      return rename(from, to)
+    }
+    await expect(moveVaultNotes(fs, ['Home/A.md', 'Home/B.md'], 'Work')).rejects.toThrow(
+      'Disk full',
+    )
+    expect(Object.fromEntries(files)).toEqual(before)
+  })
+
+  it('leaves every note its attachments when one of them cannot be moved', async () => {
+    const a = `${both} ![](Attachments/a.png)`
+    const b = `${both} ![](Attachments/b.png) ![](Attachments/kept.png)`
+    const c = '![](Attachments/c.png) [a](Attachments/a.png)'
+    vault({
+      'Home/A.md': a,
+      'Home/B.md': b,
+      'Home/C.md': c,
+      'Home/D.md': '![](Attachments/kept.png)',
+      'Home/Attachments/photo.png': 'photo',
+      'Home/Attachments/a.png': 'a',
+      'Home/Attachments/b.png': 'b',
+      'Home/Attachments/c.png': 'c',
+      'Home/Attachments/kept.png': 'kept',
+    })
+    const read = fs.readTextFile
+    fs.readTextFile = async (p) => {
+      if (p === 'Work/B.md') throw new Error('Disk full')
+      return read(p)
+    }
+    await expect(
+      moveVaultNotes(fs, ['Home/A.md', 'Home/B.md', 'Home/C.md'], 'Work'),
+    ).rejects.toThrow('Disk full')
+    // A arrived with its files; what B and C also use is in both places.
+    expect(Object.fromEntries(files)).toEqual({
+      'Work/A.md': a,
+      'Work/Attachments/photo.png': 'photo',
+      'Work/Attachments/a.png': 'a',
+      'Home/B.md': b,
+      'Home/C.md': c,
+      'Home/D.md': '![](Attachments/kept.png)',
+      'Home/Attachments/photo.png': 'photo',
+      'Home/Attachments/a.png': 'a',
+      'Home/Attachments/b.png': 'b',
+      'Home/Attachments/c.png': 'c',
+      'Home/Attachments/kept.png': 'kept',
+    })
   })
 })
 

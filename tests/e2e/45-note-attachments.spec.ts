@@ -401,4 +401,35 @@ test.describe('45 — A note’s attachments', () => {
     await openVaultFile(page, 'Home/Trip.md')
     await expect(image(page, 'photo')).toHaveJSProperty('naturalWidth', 1)
   })
+
+  test('45.10 Files: a photo two notes share moves once when they move together', async ({
+    vaultPage: page,
+  }) => {
+    await seed(page, {
+      'Home/A.md': '![photo](Attachments/photo.png)\n',
+      'Home/B.md': '![photo](Attachments/photo.png)\n',
+      'Home/Attachments/photo.png': PNG,
+      'Work/Plan.md': 'Plan\n',
+    })
+    await openFilesAt(page, 'Home')
+    await card(page, 'Home/A.md').click()
+    await card(page, 'Home/B.md').click({ modifiers: ['Control'] })
+    await expect(page.getByText('2 selected')).toBeVisible()
+    await page.getByRole('button', { name: 'Move', exact: true }).click()
+    await dialog(page).getByText('Work', { exact: true }).click()
+    await dialog(page).getByRole('button', { name: 'Move here' }).click()
+
+    // The list is read again once both have moved.
+    await expect(card(page, 'Home/A.md')).toHaveCount(0)
+    await expect(card(page, 'Home/B.md')).toHaveCount(0)
+    expect(await listVaultDir(page, 'Work')).toEqual(['A.md', 'Attachments', 'B.md', 'Plan.md'])
+    expect(await listVaultDir(page, 'Work/Attachments')).toEqual(['photo.png'])
+    expect(await listVaultDir(page, 'Home/Attachments')).toEqual([])
+
+    for (const note of ['Work/A.md', 'Work/B.md']) {
+      expect(await readVaultFile(page, note)).toBe('![photo](Attachments/photo.png)\n')
+      await openVaultFile(page, note)
+      await expect(image(page, 'photo')).toHaveJSProperty('naturalWidth', 1)
+    }
+  })
 })

@@ -39,8 +39,10 @@ import { cn } from '@/utils/cn'
 import { detectEditorTabType, titleFromVaultPath } from '@/lib/notes/editor-tab-from-path'
 import {
   deleteVaultPath,
+  isNote,
   moveVaultFile,
   moveVaultFolder,
+  moveVaultNotes,
   renameVaultFile,
 } from '@/lib/notes/file-actions'
 
@@ -505,21 +507,28 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
     if (folder) await vaultFs.mkdir(folder)
     // A name already taken in the folder is left where it is: a move would replace that file.
     const taken: string[] = []
+    // Notes go last and together: they may share attachments, or show a file picked with them.
+    const notes: string[] = []
     try {
       for (const p of paths) {
         const name = p.split('/').pop() ?? p
         const newPath = folder ? `${folder}/${name}` : name
         if (vaultPathsPointToSameFile(newPath, p)) continue
-        if (await vaultFs.exists(newPath)) {
+        const sameName = (n: string) =>
+          vaultPathsPointToSameFile(n.slice(n.lastIndexOf('/') + 1), name)
+        if ((await vaultFs.exists(newPath)) || notes.some(sameName)) {
           taken.push(name)
           continue
         }
         if (rawFiles.find((f) => f.path === p)?.isDirectory) {
           await moveVaultFolder(vaultFs, p, newPath)
+        } else if (isNote(p)) {
+          notes.push(p)
         } else {
           await moveVaultFile(vaultFs, p, folder)
         }
       }
+      await moveVaultNotes(vaultFs, notes, folder)
     } catch (e) {
       console.error('Move failed', e)
       toast.error(e instanceof Error ? e.message : 'Failed to move items')

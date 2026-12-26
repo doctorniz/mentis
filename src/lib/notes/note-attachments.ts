@@ -40,19 +40,37 @@ function isAttachment(ref: MediaReference, path: string, assetsDir: string): boo
   return path.startsWith(`${assetsDir}/`) || folderOfFile(path).split('/').includes(ASSETS_DIR)
 }
 
+/** Each media link of the note at `notePath` that finds a file, with that file's vault path. */
+async function filesNamed(
+  fs: FileSystemAdapter,
+  notePath: string,
+  assetsDir: string,
+): Promise<[MediaReference, string][]> {
+  const found: [MediaReference, string][] = []
+  for (const ref of mediaReferences(await fs.readTextFile(notePath))) {
+    const path = await findVaultMedia(fs, ref.target, folderOfFile(notePath), assetsDir)
+    if (path) found.push([ref, path])
+  }
+  return found
+}
+
+/** Of `named`, the note's attachments, each once. */
+function attachmentsIn(named: readonly [MediaReference, string][], assetsDir: string): string[] {
+  const found: string[] = []
+  for (const [ref, path] of named) {
+    if (!isAttachment(ref, path, assetsDir)) continue
+    if (!found.some((p) => vaultPathsPointToSameFile(p, path))) found.push(path)
+  }
+  return found
+}
+
 /** The vault paths of the attachments of the note at `notePath`, each once. */
 export async function attachmentsOf(
   fs: FileSystemAdapter,
   notePath: string,
   assetsDir = assetsDirNow(),
 ): Promise<string[]> {
-  const found = new Set<string>()
-  for (const ref of mediaReferences(await fs.readTextFile(notePath))) {
-    const path = await findVaultMedia(fs, ref.target, folderOfFile(notePath), assetsDir)
-    if (!path || !isAttachment(ref, path, assetsDir)) continue
-    if (![...found].some((p) => vaultPathsPointToSameFile(p, path))) found.add(path)
-  }
-  return [...found]
+  return attachmentsIn(await filesNamed(fs, notePath, assetsDir), assetsDir)
 }
 
 /**
@@ -206,56 +224,97 @@ export interface Carried {
   moves: [string, string][]
   /** The note's text, with its links right for its new folder. */
   relink(text: string): Promise<string>
-  /** Put everything back, when the note itself could not be moved. */
+  /** The note is in its new folder: `undo` leaves it the files it uses. */
+  arrived(): void
+  /**
+   * Put everything back, when a note could not be moved. Shared by the notes
+   * that move together: what one that has arrived uses stays with it, and is
+   * also put back if one that has not arrived uses it.
+   */
   undo(): Promise<void>
 }
 
 /**
- * Ahead of the note at `oldPath` moving to `newPath`: put its attachments in
- * the attachment folder there, copying any that another note uses.
+ * Ahead of `notes` moving to the folder `toDir` together: put their
+ * attachments in the attachment folder there, each once, copying any that a
+ * note not among them uses. Resolves to what each note needs, in order.
  */
-export async function carryAttachments(
+export async function carryBatch(
   fs: FileSystemAdapter,
-  oldPath: string,
-  newPath: string,
+  notes: readonly string[],
+  toDir: string,
   assetsDir = assetsDirNow(),
-): Promise<Carried> {
-  const toDir = folderOfFile(newPath)
+): Promise<Carried[]> {
   const home = noteAttachmentsDir(toDir, {
     ...(useVaultStore.getState().config ?? DEFAULT_VAULT_CONFIG),
     attachmentFolder: assetsDir,
   })
-  const leaving = (await attachmentsOf(fs, oldPath, assetsDir)).filter(
-    (p) => !p.startsWith(`${home}/`),
-  )
+  /** The files each note names, in any kind of link. */
+  const uses = new Map<string, string[]>()
+  const all = new Set<string>()
+  for (const note of notes) {
+    const named = await filesNamed(fs, note, assetsDir)
+    const files = named.map(([, path]) => path)
+    uses.set(note, files)
+    attachmentsIn(named, assetsDir).forEach((p) => all.add(p))
+  }
+  const leaving = [...all].filter((p) => !p.startsWith(`${home}/`))
   // When there is no telling, a copy is safe.
-  const shared = await usedElsewhere(fs, leaving, [oldPath], assetsDir).catch(
-    () => new Set(leaving),
-  )
+  const shared = await usedElsewhere(fs, leaving, notes, assetsDir).catch(() => new Set(leaving))
 
   const moved = new Map<string, string>()
+  const done: { from: string; to: string; copied: boolean; users: string[] }[] = []
+  const there = new Set<string>()
   const undo = async () => {
-    for (const [from, to] of [...moved].reverse()) {
-      await (shared.has(from) ? fs.remove(to) : fs.rename(to, from)).catch((err: unknown) =>
-        console.error('Could not put an attachment back', err),
+    // Emptied, so that a second call does nothing.
+    for (const { from, to, copied, users } of done.splice(0).reverse()) {
+      const kept = users.some((n) => there.has(n))
+      if (kept && (copied || users.every((n) => there.has(n)))) continue
+      await (kept ? fs.copy(to, from) : copied ? fs.remove(to) : fs.rename(to, from)).catch(
+        (err: unknown) => console.error('Could not put an attachment back', err),
       )
     }
   }
   try {
     if (leaving.length > 0) await fs.mkdir(home)
     for (const from of leaving) {
+      // Two notes may write one file's name in different case: then it has already gone.
+      const twin = done.find((d) => vaultPathsPointToSameFile(d.from, from))
+      if (twin && !(await fs.exists(from))) {
+        moved.set(from, twin.to)
+        continue
+      }
+      const copied = shared.has(from)
       const to = await allocateUniqueFilePath(fs, `${home}/${baseName(from)}`)
-      await (shared.has(from) ? fs.copy(from, to) : fs.rename(from, to))
+      await (copied ? fs.copy(from, to) : fs.rename(from, to))
       moved.set(from, to)
+      const users = notes.filter((n) =>
+        uses.get(n)!.some((p) => vaultPathsPointToSameFile(p, from)),
+      )
+      done.push({ from, to, copied, users })
     }
   } catch (err) {
     await undo()
     throw err
   }
-  return {
-    moves: [...moved].filter(([from]) => !shared.has(from)),
+  return notes.map((note) => ({
+    moves: done
+      .filter((d) => !d.copied && d.users.includes(note))
+      .map((d): [string, string] => [d.from, d.to]),
     relink: async (text) =>
-      (await relink(fs, text, folderOfFile(oldPath), toDir, moved, assetsDir)).text,
+      (await relink(fs, text, folderOfFile(note), toDir, moved, assetsDir)).text,
+    arrived: () => void there.add(note),
     undo,
-  }
+  }))
+}
+
+/** `carryBatch` for one note, at `oldPath` and moving to `newPath`. */
+export async function carryAttachments(
+  fs: FileSystemAdapter,
+  oldPath: string,
+  newPath: string,
+  assetsDir = assetsDirNow(),
+): Promise<Carried> {
+  const [carried] = await carryBatch(fs, [oldPath], folderOfFile(newPath), assetsDir)
+  return carried!
 }
