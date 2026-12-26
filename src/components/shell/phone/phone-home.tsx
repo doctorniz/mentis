@@ -25,6 +25,7 @@ import {
   useNotebookFiles,
   type NotebookFiles,
 } from './use-notebooks'
+import { usePinnedNotebooks, usePinToggle } from './use-pinned-notebooks'
 
 const TABS: { value: HomeTab; label: string }[] = [
   { value: 'notebooks', label: 'Notebooks' },
@@ -134,16 +135,34 @@ function List({ label, empty, children }: { label: string; empty?: string; child
 
 function Notebooks({ notebooks }: { notebooks: NotebookFiles }) {
   const entries = useFolderEntries('')
+  const pinned = usePinnedNotebooks(entries)
   if (!entries) return null
-  const folders = entries.filter((e) => e.isDirectory)
+  // A pinned notebook is listed once, with the pinned ones.
+  const folders = entries.filter((e) => e.isDirectory && !pinned.includes(e.path))
   const loose = entries.some((e) => !e.isDirectory)
+  const rest = folders.length > 0 || loose
   return (
-    <List label="Notebooks" empty={folders.length || loose ? undefined : 'No notebooks yet'}>
-      {folders.map((f) => (
-        <FolderCard key={f.path} path={f.path} notebooks={notebooks} />
-      ))}
-      {loose && <FolderCard path="" notebooks={notebooks} />}
-    </List>
+    <>
+      {pinned.length > 0 && (
+        <>
+          <h2 className="text-fg-tertiary px-1 pb-2 text-[13px]">Pinned</h2>
+          <List label="Pinned">
+            {pinned.map((path) => (
+              <FolderCard key={path} path={path} notebooks={notebooks} />
+            ))}
+          </List>
+          {rest && <h2 className="text-fg-tertiary px-1 pt-3 pb-2 text-[13px]">Notebooks</h2>}
+        </>
+      )}
+      {(rest || !pinned.length) && (
+        <List label="Notebooks" empty={rest ? undefined : 'No notebooks yet'}>
+          {folders.map((f) => (
+            <FolderCard key={f.path} path={f.path} notebooks={notebooks} />
+          ))}
+          {loose && <FolderCard path="" notebooks={notebooks} />}
+        </List>
+      )}
+    </>
   )
 }
 
@@ -274,6 +293,7 @@ function Home() {
 function Notebook({ folder }: { folder: string }) {
   const entries = useFolderEntries(folder)
   const notebooks = useNotebookFiles(useIndexedFiles())
+  const pin = usePinToggle(folder)
   const { back, openSheet } = usePhoneHomeStore.getState()
   const sections = folder ? (entries ?? []).filter((e) => e.isDirectory) : []
   const files = (entries ?? []).filter((e) => !e.isDirectory)
@@ -285,6 +305,7 @@ function Notebook({ folder }: { folder: string }) {
         <h1 className="min-w-0 flex-1 truncate text-xl font-medium">
           {folder ? baseName(folder) : UNFILED}
         </h1>
+        {pin && <IconButton icon={pin.icon} label={pin.label} onClick={pin.toggle} />}
         <IconButton
           icon={Ellipsis}
           label="Notebook options"
