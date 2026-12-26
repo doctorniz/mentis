@@ -313,6 +313,125 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await expect(sheet(page).getByRole('button', { name: 'Icon', exact: true })).toHaveCount(0)
   })
 
+  /** Delete a vault folder behind the app's back, as another program would. */
+  const removeVaultFolder = (page: Page, name: string) =>
+    page.evaluate(async (name) => {
+      const root = await navigator.storage.getDirectory()
+      const vaults = await root.getDirectoryHandle('vaults')
+      const iter = (vaults as unknown as { values(): AsyncIterable<FileSystemHandle> }).values()
+      for await (const vault of iter) {
+        if (vault.kind === 'directory')
+          await (vault as FileSystemDirectoryHandle).removeEntry(name, { recursive: true })
+      }
+    }, name)
+  const storedPins = (page: Page) =>
+    page.evaluate(() =>
+      Object.values(JSON.parse(localStorage.getItem('ink-pinned-notebooks') ?? '{}')).flat(),
+    )
+
+  test('20.4e A pinned notebook is listed once, above the others, with its icon', async ({
+    vaultPage: page,
+  }) => {
+    await seed(page, {
+      'Recipes/Soup.md': '# Soup\n',
+      'Travel/Lisbon.md': '# Lisbon\n',
+      'Travel/_config.md': '---\nicon: plane\n---\n',
+    })
+    const card = (section: string, name: string) =>
+      list(page, section).getByRole('button', { name: new RegExp(`^${name} \\d+ note`) })
+    const option = async (name: string, label: string) => {
+      await page.getByRole('button', { name: `Options for ${name}` }).tap()
+      await sheet(page).getByRole('button', { name: label, exact: true }).tap()
+      await expect(sheet(page)).toHaveCount(0)
+    }
+    await expect(card('Notebooks', 'Travel')).toBeVisible()
+    await expect(home(page).getByRole('heading', { name: 'Pinned' })).toHaveCount(0)
+
+    await option('Travel', 'Pin notebook')
+    await expect(card('Pinned', 'Travel').locator('svg.lucide-plane')).toBeVisible()
+    await expect(card('Notebooks', 'Recipes')).toBeVisible()
+    await expect(card('Notebooks', 'Travel')).toHaveCount(0)
+
+    // On the notebook's own page too. Pins keep the order they were made in.
+    await card('Notebooks', 'Recipes').tap()
+    await page.getByRole('button', { name: 'Pin notebook', exact: true }).tap()
+    await expect(page.getByRole('button', { name: 'Unpin notebook', exact: true })).toBeVisible()
+    await back(page)
+    const pinned = list(page, 'Pinned').getByRole('listitem')
+    await expect(pinned).toHaveText([/^Travel/, /^Recipes/])
+
+    await page.reload()
+    await expect(pinned).toHaveText([/^Travel/, /^Recipes/], { timeout: 30_000 })
+    await expect(card('Pinned', 'Travel').locator('svg.lucide-plane')).toBeVisible()
+
+    await option('Recipes', 'Unpin notebook')
+    await expect(card('Notebooks', 'Recipes')).toBeVisible()
+    await expect(pinned).toHaveText([/^Travel/])
+
+    // Unfiled is not a folder.
+    await writeVaultFile(page, 'Loose.md', '# Loose\n')
+    await page.reload()
+    await page.getByRole('button', { name: 'Options for Unfiled' }).tap({ timeout: 30_000 })
+    await expect(sheet(page).getByRole('button', { name: 'New file' })).toBeVisible()
+    await expect(sheet(page).getByRole('button', { name: 'Pin notebook' })).toHaveCount(0)
+  })
+
+  test('20.4f A pin follows a rename, and goes with its folder', async ({ vaultPage: page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (err) => errors.push(err.message))
+    await seed(page, { 'Recipes/Soup.md': '# Soup\n', 'Travel/Lisbon.md': '# Lisbon\n' })
+    const pinned = list(page, 'Pinned').getByRole('listitem')
+    const option = async (name: string, label: string) => {
+      await page.getByRole('button', { name: `Options for ${name}` }).tap()
+      await sheet(page).getByRole('button', { name: label, exact: true }).tap()
+    }
+    await option('Travel', 'Pin notebook')
+    await option('Recipes', 'Pin notebook')
+    await expect(pinned).toHaveText([/^Travel/, /^Recipes/])
+
+    await option('Travel', 'Rename')
+    await sheet(page).getByRole('textbox').fill('Trips')
+    await sheet(page).getByRole('textbox').press('Enter')
+    await expect(pinned).toHaveText([/^Trips/, /^Recipes/])
+    expect(await storedPins(page)).toEqual(['Trips', 'Recipes'])
+
+    await option('Trips', 'Delete')
+    await sheet(page).getByRole('button', { name: 'Delete' }).tap()
+    await expect(pinned).toHaveText([/^Recipes/])
+    await expect.poll(() => storedPins(page)).toEqual(['Recipes'])
+
+    // Gone behind the app's back: no empty section is left, and the pin is forgotten.
+    await removeVaultFolder(page, 'Recipes')
+    await page.reload()
+    await expect(list(page, 'Notebooks')).toBeVisible({ timeout: 30_000 })
+    await expect(home(page).getByRole('heading', { name: 'Pinned' })).toHaveCount(0)
+    await expect.poll(() => storedPins(page)).toEqual([])
+    await expect(page.getByRole('status')).toHaveCount(0)
+    expect(errors).toEqual([])
+  })
+
+  test('20.4g Settings › Phone lists the pinned notebooks, and unpins them', async ({
+    vaultPage: page,
+  }) => {
+    await seed(page, { 'Travel/Lisbon.md': '# Lisbon\n' })
+    let settings = await openPhoneSettings(page)
+    await expect(settings.getByText('No pinned notebooks')).toBeVisible()
+    await settings.getByRole('button', { name: 'Close settings' }).tap()
+
+    await page.getByRole('button', { name: 'Options for Travel' }).tap()
+    await sheet(page).getByRole('button', { name: 'Pin notebook' }).tap()
+    await expect(list(page, 'Pinned')).toBeVisible()
+    settings = await openPhoneSettings(page)
+    await expect(settings.getByRole('list', { name: 'Pinned notebooks' })).toContainText('Travel')
+    await settings.getByRole('button', { name: 'Unpin Travel' }).tap()
+    await expect(settings.getByText('No pinned notebooks')).toBeVisible()
+    await settings.getByRole('button', { name: 'Close settings' }).tap()
+    await expect(list(page, 'Pinned')).toHaveCount(0)
+    await expect(
+      list(page, 'Notebooks').getByRole('button', { name: /^Travel 1 note/ }),
+    ).toBeVisible()
+  })
+
   test('20.5 Bookmark categories drawer works with touch', async ({ vaultPage: page }) => {
     await phoneGoTo(page, 'Bookmarks')
 
