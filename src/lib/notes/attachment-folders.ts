@@ -1,5 +1,5 @@
 import type { FileSystemAdapter } from '@/lib/fs'
-import { getFileType, type FileEntry } from '@/types/files'
+import { getFileType, isFolderConfig, type FileEntry } from '@/types/files'
 import { ASSETS_DIR } from '@/types/vault'
 
 /**
@@ -14,7 +14,7 @@ type List = (dir: string) => Promise<FileEntry[] | null>
 const NOT_NOTES = new Set(['image', 'video', 'audio', 'other'])
 
 async function holdsNoNotes(dir: string, list: List): Promise<boolean> {
-  const entries = (await list(dir)) ?? []
+  const entries = ((await list(dir)) ?? []).filter((e) => !isFolderConfig(e.name))
   if (entries.some((e) => !e.isDirectory && !NOT_NOTES.has(getFileType(e.name)))) return false
   for (const e of entries) {
     if (e.isDirectory && !(await holdsNoNotes(e.path, list))) return false

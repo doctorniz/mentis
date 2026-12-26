@@ -1,4 +1,12 @@
-import { test, expect, navigateTo, waitForToast, enableChat } from './fixtures'
+import {
+  test,
+  expect,
+  navigateTo,
+  waitForToast,
+  enableChat,
+  readVaultFile,
+  writeVaultFile,
+} from './fixtures'
 
 /**
  * The sidebar has one list of places: the file tree. Chat, Calendar, Tasks,
@@ -34,7 +42,9 @@ const tree = (page: Page) => page.getByRole('tree', { name: 'Vault file tree' })
 async function clickFolderAction(page: Page, folder: string, action: string) {
   const row = tree(page)
     .getByRole('treeitem')
-    .filter({ has: page.getByRole('button', { name: new RegExp(`^(Expand|Collapse) ${folder}$`) }) })
+    .filter({
+      has: page.getByRole('button', { name: new RegExp(`^(Expand|Collapse) ${folder}$`) }),
+    })
     .first()
   await row.hover()
   await page.getByRole('button', { name: action }).click()
@@ -160,5 +170,61 @@ test.describe('35 — Folders in the tree', () => {
     await expect(box).toBeVisible()
     await box.press('Escape')
     await expect(tree(page).getByRole('button', { name: 'Expand Two' })).toBeVisible()
+  })
+
+  test('35.8 A folder’s icon is picked from its menu; its _config.md is listed nowhere', async ({
+    vaultPage: page,
+  }) => {
+    await writeVaultFile(page, 'Work/Plan.md', '# Plan\n')
+    const work = tree(page).getByRole('button', { name: /^(Expand|Collapse) Work$/ })
+    const openPicker = async () => {
+      await work.click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Icon…' }).click()
+      await expect(page.getByRole('dialog', { name: 'Icon' })).toBeVisible()
+    }
+    const choose = (name: string) =>
+      page.getByRole('dialog', { name: 'Icon' }).getByRole('button', { name, exact: true }).click()
+    await expect(work.locator('svg.lucide-folder')).toBeVisible()
+
+    await openPicker()
+    await choose('briefcase')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(work.locator('svg.lucide-briefcase')).toBeVisible()
+    expect(await readVaultFile(page, 'Work/_config.md')).toBe('---\nicon: briefcase\n---\n')
+
+    await page.reload()
+    await expect(work.locator('svg.lucide-briefcase')).toBeVisible({ timeout: 30_000 })
+    // The page still takes clicks, and the folder lists its note alone.
+    await work.click()
+    await expect(tree(page).getByRole('button', { name: 'Plan', exact: true })).toBeVisible()
+    await expect(tree(page).getByText(/_config/)).toHaveCount(0)
+    // A file has no icon to pick.
+    await tree(page).getByRole('button', { name: 'Plan', exact: true }).click({ button: 'right' })
+    await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Icon…' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    await work.click()
+    await expect(tree(page).getByRole('button', { name: 'Expand Work' })).toBeVisible()
+    await clickFolderAction(page, 'Work', 'Rename Work')
+    const box = tree(page).getByRole('textbox', { name: 'New folder name' })
+    await box.fill('Job')
+    await box.press('Enter')
+    const job = tree(page).getByRole('button', { name: /^(Expand|Collapse) Job$/ })
+    await expect(job.locator('svg.lucide-briefcase')).toBeVisible()
+
+    await job.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Icon…' }).click()
+    await choose('None')
+    await expect(job.locator('svg.lucide-folder')).toBeVisible()
+    expect(await listVaultDir(page, 'Job')).toEqual(['Plan.md'])
+
+    await navigateTo(page, 'files')
+    await writeVaultFile(page, 'Job/_config.md', '---\nicon: book\n---\n')
+    await expect(job.locator('svg.lucide-book')).toBeVisible()
+    const main = page.getByRole('main')
+    await main.getByText('Job', { exact: true }).first().dblclick()
+    await expect(main.getByText(/^Plan/).first()).toBeVisible()
+    await expect(main.getByText(/_config/)).toHaveCount(0)
   })
 })

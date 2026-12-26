@@ -60,6 +60,8 @@ Mac). See `docs/ARCHITECTURE.md`, `docs/ANDROID.md` and `docs/IOS.md`.
   sections nest. Root folders starting with `_` are system, not notebooks.
   Loose root-level files appear as an implicit "Unfiled" notebook.
 - **`_config.md`:** YAML frontmatter. Inherits down the tree, nearest wins.
+  `icon` is the folder's own icon and is not inherited. The file syncs like any
+  other, and is never listed or indexed as a note (2026-12-26).
 - **Index:** SQLite + FTS5. Shared table set for search, manifest, sync change
   detection and reminders.
 - **AI:** off until switched on in Settings › AI; off, none of it runs, and

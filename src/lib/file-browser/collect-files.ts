@@ -1,6 +1,6 @@
 import type { FileSystemAdapter } from '@/lib/fs'
 import type { FileEntry } from '@/types/files'
-import { isHiddenPath } from '@/types/files'
+import { isFolderConfig, isHiddenPath } from '@/types/files'
 import type { FbFileItem, FbSort } from '@/types/file-browser'
 
 function toFbItem(e: FileEntry): FbFileItem {
@@ -14,14 +14,16 @@ function toFbItem(e: FileEntry): FbFileItem {
   }
 }
 
-/** Flat list of files in `folder`. Excludes hidden paths by default. */
+/** Flat list of files in `folder`. Excludes hidden paths by default, and `_config.md` always. */
 export async function collectBrowserFiles(
   vaultFs: FileSystemAdapter,
   folder: string,
   showHidden = false,
 ): Promise<FbFileItem[]> {
   const entries = await vaultFs.readdir(folder)
-  return entries.filter((e) => showHidden || !isHiddenPath(e.path)).map(toFbItem)
+  return entries
+    .filter((e) => !isFolderConfig(e.path) && (showHidden || !isHiddenPath(e.path)))
+    .map(toFbItem)
 }
 
 function cmp(a: string | number, b: string | number, dir: 'asc' | 'desc'): number {
