@@ -3,7 +3,6 @@ import type { Editor as TiptapEditor } from '@tiptap/core'
 import { FileText } from 'lucide-react'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import { updateLinksAfterRename } from '@/lib/links/rename'
-import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
 import { NotesWorkspaceProvider, useNotesWorkspace } from '@/contexts/notes-workspace-context'
 import { EditorTabBar } from '@/components/notes/editor-tab-bar'
 import { ChatPanel } from '@/components/chat/chat-panel'
@@ -104,13 +103,14 @@ function NotesViewInner() {
     const fullName = sanitized.endsWith(ext) ? sanitized : `${sanitized}${ext}`
     const parent = oldPath.includes('/') ? oldPath.slice(0, oldPath.lastIndexOf('/')) : ''
     const newPath = parent ? `${parent}/${fullName}` : fullName
-    if (vaultPathsPointToSameFile(newPath, oldPath)) return
-    if ((await vaultFs.exists(newPath)) && !vaultPathsPointToSameFile(newPath, oldPath)) {
-      toast.error('A file with that name already exists')
-      return
-    }
+    if (newPath === oldPath) return
     try {
-      await vaultFs.rename(oldPath, newPath)
+      const { isTaken, moveOnDisk } = await import('@/lib/notes/folder-ops')
+      if (await isTaken(vaultFs, oldPath, newPath)) {
+        toast.error('A file with that name already exists')
+        return
+      }
+      await moveOnDisk(vaultFs, oldPath, newPath)
       removeSearchDocument(oldPath)
       if (isIndexableTextPath(newPath)) await reindexFilePath(vaultFs, newPath)
       void updateLinksAfterRename(vaultFs, oldPath, newPath)

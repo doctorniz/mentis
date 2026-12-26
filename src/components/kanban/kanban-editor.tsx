@@ -10,7 +10,8 @@ import { KanbanColumn } from '@/components/kanban/kanban-column'
 import { reindexFilePath } from '@/lib/search/build-vault-index'
 import { toast } from '@/stores/toast'
 import { fileTypes } from '@/core/registries'
-import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
+import { isTaken, moveOnDisk } from '@/lib/notes/folder-ops'
+import { saveOnLeaving } from '@/lib/notes/save-on-leaving'
 
 const SAVE_DEBOUNCE = 750
 
@@ -78,6 +79,7 @@ export function KanbanEditor({
       onPersisted()
     } catch (e) {
       console.error('Failed to save kanban', e)
+      toast.error('Could not save the board')
     }
   }, [vaultFs, tabId, updateTab, onPersisted])
 
@@ -92,7 +94,7 @@ export function KanbanEditor({
     return () => {
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current)
-        void save()
+        saveOnLeaving(pathRef.current, save)
       }
     }
   }, [save])
@@ -255,11 +257,11 @@ export function KanbanEditor({
       if (newPath === oldPath) return
 
       try {
-        if ((await vaultFs.exists(newPath)) && !vaultPathsPointToSameFile(newPath, oldPath)) {
+        if (await isTaken(vaultFs, oldPath, newPath)) {
           toast.error('A file with that name already exists')
           return
         }
-        await vaultFs.rename(oldPath, newPath)
+        await moveOnDisk(vaultFs, oldPath, newPath)
         await reindexFilePath(vaultFs, newPath)
         void updateLinksAfterRename(vaultFs, oldPath, newPath)
         retargetTabPath(tabId, newPath, newStem)

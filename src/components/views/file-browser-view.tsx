@@ -37,6 +37,7 @@ import { MoveToFolderDialog } from '@/components/file-browser/move-to-folder-dia
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { cn } from '@/utils/cn'
 import { detectEditorTabType, titleFromVaultPath } from '@/lib/notes/editor-tab-from-path'
+import { isTaken } from '@/lib/notes/folder-ops'
 import {
   deleteVaultPath,
   isNote,
@@ -394,7 +395,7 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
       if (item.isDirectory) {
         const parent = item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : ''
         const newPath = parent ? `${parent}/${sanitized}` : sanitized
-        if ((await vaultFs.exists(newPath)) && !vaultPathsPointToSameFile(newPath, item.path)) {
+        if (await isTaken(vaultFs, item.path, newPath)) {
           toast.error('A file with that name already exists')
           return
         }
@@ -642,7 +643,7 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search files and contentâ€¦"
+            placeholder="Search files and content…"
             className="text-fg placeholder:text-fg-muted min-w-0 flex-1 bg-transparent text-sm focus:outline-none"
             aria-label="Search files"
             onKeyDown={(e) => {
@@ -760,7 +761,7 @@ export function FileBrowserView({ showHidden = false }: { showHidden?: boolean }
         )}
       </ConfirmDialog>
 
-      {/* Search results overlay â€” shown when query is active */}
+      {/* Search results overlay — shown when query is active */}
       {searchDebounced.trim() ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
           {searchResults.length === 0 ? (

@@ -29,7 +29,7 @@ import { attachmentsDir } from '@/lib/vault/attachments-dir'
 import type { FileEntry } from '@/types/files'
 import { buildExportHtml, printExportHtml } from '@/lib/notes/export-pdf'
 import { downloadTextFile } from '@/lib/browser/download-file'
-import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
+import { isTaken, moveOnDisk } from '@/lib/notes/folder-ops'
 import type { NoteFrontmatter } from '@/types/editor'
 import { useEditorStore } from '@/stores/editor'
 import { useFileTreeStore } from '@/stores/file-tree'
@@ -838,9 +838,9 @@ export const MarkdownNoteEditor = forwardRef<
     const fileName = sanitized.endsWith('.md') ? sanitized : `${sanitized}.md`
     const parent = parentDir(pathRef.current)
     const newPath = joinPath(parent, fileName)
-    if (vaultPathsPointToSameFile(newPath, pathRef.current)) return
+    if (newPath === pathRef.current) return
 
-    if ((await vaultFs.exists(newPath)) && !vaultPathsPointToSameFile(newPath, pathRef.current)) {
+    if (await isTaken(vaultFs, pathRef.current, newPath)) {
       toast.error('A note with that name already exists')
       setInlineTitle(currentTitle)
       return
@@ -876,7 +876,7 @@ export const MarkdownNoteEditor = forwardRef<
       await vaultFs.writeTextFile(pathRef.current, fileContent)
       frontmatterRef.current = updatedFrontmatter
 
-      await vaultFs.rename(pathRef.current, newPath)
+      await moveOnDisk(vaultFs, pathRef.current, newPath)
       removeSearchDocument(pathRef.current)
       await reindexMarkdownPath(vaultFs, newPath)
       void updateLinksAfterRename(vaultFs, pathRef.current, newPath)

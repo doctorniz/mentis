@@ -119,28 +119,65 @@ test.describe('1.2 — File CRUD Operations', () => {
     ).toBeVisible({ timeout: 10_000 })
   })
 
-  test('1.2.5 Rename with case-only change — no false "already exists" error', async ({
+  test('1.2.5 Rename with case-only change, from the title and from the tree', async ({
     vaultPage: page,
   }) => {
-    await createMarkdownNote(page)
-    await renameOpenNote(page, 'lowercase note')
+    await writeVaultFile(page, 'Plan.md', 'The plan.\n')
+    await writeVaultFile(page, 'Links.md', 'See [[Plan]].\n')
+    await page.reload()
+    await expect(vaultTree(page)).toBeVisible()
+    await openVaultFile(page, 'Links.md')
+    await openVaultFile(page, 'Plan.md')
+    const row = (name: string) => vaultTree(page).getByRole('button', { name, exact: true })
+    const tabBar = page.locator('[role="tablist"][aria-label="Open notes"]')
 
-    // Case-only rename. The app treats old and new path as the same file
-    // (vaultPathsPointToSameFile) and safely no-ops — renaming a file to
-    // its own name with different casing on a case-insensitive FS (Windows
-    // FSAPI) risks self-overwrite. What must NOT happen is a false
-    // "already exists" error.
-    await renameOpenNote(page, 'Lowercase Note')
+    // Its row in the tree.
+    await row('Plan').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Rename' }).click()
+    const box = vaultTree(page).getByRole('textbox')
+    await box.fill('PLAN')
+    await box.press('Enter')
+    await expect(row('PLAN')).toBeVisible()
+    await expect(tabBar.getByText('PLAN', { exact: true })).toBeVisible()
+    await expect.poll(() => readVaultFile(page, 'PLAN.md')).toContain('The plan.')
+    expect(await readVaultFile(page, 'Plan.md')).toBe('')
 
-    const errorToast = page.locator('[role="status"]').filter({ hasText: /already exists/i })
-    await expect(errorToast).not.toBeVisible({ timeout: 2000 })
+    // The title above the note.
+    await renameOpenNote(page, 'plan')
+    await expect(row('plan')).toBeVisible()
+    await expect(tabBar.getByText('plan', { exact: true })).toBeVisible()
+    await expect.poll(() => readVaultFile(page, 'plan.md')).toContain('The plan.')
+    expect(await readVaultFile(page, 'PLAN.md')).toBe('')
+    await expect(page.getByText(/already exists/i)).toHaveCount(0)
 
-    // The note is still intact in the tree (original casing)
-    await expect(
-      vaultTree(page)
-        .getByRole('treeitem')
-        .filter({ hasText: /lowercase note/i }),
-    ).toBeVisible({ timeout: 10_000 })
+    // The link still opens it.
+    await openVaultFile(page, 'Links.md')
+    await page.locator('.tiptap').first().getByText('Plan', { exact: true }).click()
+    await expect(page.locator('.tiptap').first()).toContainText('The plan.')
+    expect(await readVaultFile(page, 'Links.md')).toContain('[[Plan]]')
+  })
+
+  test('1.2.5b A board and a folder renamed in the tree by case only stay what they are', async ({
+    vaultPage: page,
+  }) => {
+    await writeVaultFile(page, 'work/board.kan.md', '## To Do\n\n- [ ] First task\n')
+    // A row's name as it is shown: a folder's button is called Expand or Collapse.
+    const row = (name: string) => vaultTree(page).getByText(name, { exact: true })
+    const rename = async (from: string, to: string) => {
+      await row(from).click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Rename' }).click()
+      const box = vaultTree(page).getByRole('textbox')
+      await box.fill(to)
+      await box.press('Enter')
+      await expect(row(to)).toBeVisible()
+    }
+    await openVaultFile(page, 'work/board.kan.md')
+    await rename('board', 'Board')
+    await expect.poll(() => readVaultFile(page, 'work/Board.kan.md')).toContain('First task')
+    await rename('work', 'Work')
+    await expect.poll(() => readVaultFile(page, 'Work/Board.kan.md')).toContain('First task')
+    expect(await readVaultFile(page, 'work/Board.kan.md')).toBe('')
+    await expect(page.getByRole('heading', { name: 'To Do', level: 3 })).toBeVisible()
   })
 
   test('1.2.6 Delete file — verify removed from tree', async ({ vaultPage: page }) => {

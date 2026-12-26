@@ -29,6 +29,7 @@ import { reindexFilePath } from '@/lib/search/build-vault-index'
 import { removeSearchDocument } from '@/lib/search/index'
 import { titleForPath } from '@/core/registries'
 import { detectEditorTabType } from '@/lib/notes/editor-tab-from-path'
+import { saveOnLeaving } from '@/lib/notes/save-on-leaving'
 import { readListFile } from '@/stores/lists'
 import { useEditorStore } from '@/stores/editor'
 import { toast } from '@/stores/toast'
@@ -118,7 +119,7 @@ export function ListEditor({ path, tabId, onPersisted, actions, scrollClass }: L
     () => () => {
       if (saveTimer.current) {
         clearTimeout(saveTimer.current)
-        void save()
+        saveOnLeaving(pathRef.current, save)
       }
     },
     [save],

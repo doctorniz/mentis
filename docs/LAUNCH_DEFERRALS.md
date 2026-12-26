@@ -61,6 +61,7 @@ _Last reviewed 2026-10-13._
 
 ### To do
 
+- [ ] **Case-only renames on a real disk** — Windows app: rename `Plan` to `PLAN` from the tree and from the note's title, and a folder the same way. The name changes in Explorer, nothing is lost, and links to it still open it.
 - [ ] **16 KB pages on Play** — the first bundle built with NDK 28: Play Console's release page shows no "does not support 16 KB memory page sizes" error, and the app opens on a 16 KB device or emulator (Android 15+ "16 KB page size" system image).
 - [ ] **Android test pass fixes (0.1.4)** — run on the phone 2026-11-21. What failed was fixed for 0.1.5 and is checked again under _Android test pass 2_; an unticked item with no note was not reported.
   - [ ] Voice note: asked for the microphone once, then it records. _Failed: the capture bar's mic only opened Thoughts, and recording needed another press._

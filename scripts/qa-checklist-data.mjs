@@ -114,6 +114,15 @@ export const checklist = {
           ],
         },
         {
+          id: 'case-only-rename',
+          title: 'Case-only renames on a real disk (Windows app)',
+          steps: [
+            'Rename a note Plan to PLAN from the tree, then to plan from its title: Explorer shows each name',
+            'Rename a folder by case only: its files are all still there',
+            'A link to the note in another note still opens it',
+          ],
+        },
+        {
           id: 'one-sidebar-search-new',
           title: 'Search bar, New › Event / Task, calendar clicks',
           steps: [

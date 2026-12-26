@@ -3,6 +3,17 @@ import { uniqueVaultPath } from '@/lib/fs/unique-path'
 import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
 
 /**
+ * Whether something else has the name `to`. Where case does not count, a file
+ * would find itself there, so then the folder is read for that very name.
+ */
+export async function isTaken(fs: FileSystemAdapter, from: string, to: string): Promise<boolean> {
+  if (!vaultPathsPointToSameFile(from, to)) return fs.exists(to)
+  const slash = to.lastIndexOf('/')
+  const siblings = await fs.readdir(to.slice(0, Math.max(0, slash)))
+  return siblings.some((e) => e.name === to.slice(slash + 1))
+}
+
+/**
  * Rename a file, or a folder with everything in it, as one move on disk: dates
  * are kept, and stars follow. Nothing may be at `newPath`.
  */
