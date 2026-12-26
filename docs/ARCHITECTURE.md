@@ -165,6 +165,27 @@ but `Calendar/` in the tree: there the Calendar folder opens the Calendar
 view and lists no files, as the Thoughts folder opens Thoughts and the tasks
 inbox's folder (`Tasks/` in a new vault) opens Tasks.
 
+**A folder's settings** are in its `_config.md`: YAML frontmatter and no body.
+`icon` is the only key read so far, one of 24 Lucide names
+(`src/lib/notes/notebook-config.ts`):
+
+```
+---
+icon: plane
+---
+```
+
+It is the icon of the notebook or section on the phone's Home and in the tree
+(`folder-icon.tsx`), picked from the folder's menu on either. A missing file, a
+name not among them or YAML that cannot be read means the default icon. Picking
+one keeps the other keys, and None removes the key, then the file once it is
+empty. The file is inside the folder, so renaming, moving and deleting the
+folder take it along, and it syncs like any other. It is not a note: the tree,
+the notebooks, Files, link suggestions, templates and Thoughts leave it out and
+the index never holds it (`isFolderConfig` in `src/types/files.ts`). The reader,
+the icons and the picker load after startup, and the YAML parser only for a
+folder that has the file.
+
 **Links to images, video and recordings** may be relative to the note they are
 in. A link is looked for in the note's folder, then in the attachment folder,
 then as written from the vault's root (`src/core/render/resolve-images.ts`,
@@ -455,7 +476,9 @@ Windows, macOS, Linux and Android (`release.yml`, see `docs/DEPLOYMENT.md`).
 - **Android saves** to a picked folder overwrite in place; desktop and
   browser saves go through a temporary file.
 - **`_config.md` inheritance** (per-folder settings, nearest wins) is decided
-  but not built.
+  but not built: the file holds only a folder's own icon.
+- **A `_config.md` changed on two devices before they sync** leaves a conflict
+  copy beside it, which is listed as a note.
 - The desktop cold-start and capture-overlay timings are reported, not yet
   enforced; the Android cold start was measured only on an emulator.
 - **iOS** has vaults only: no reminders, shares, widget or Dropbox sign-in,

@@ -364,6 +364,15 @@ export const checklist = {
           ],
         },
         {
+          id: 'm2-notebook-icons',
+          title: 'Notebook icons',
+          steps: [
+            "A notebook's ⋯ › Icon: tap one, the notebook has it, also after a relaunch and a rename",
+            'After a sync the desktop tree shows the same icon, and its folder menu › Icon… marks it',
+            'None brings the default icon back; _config.md is never listed or found by search',
+          ],
+        },
+        {
           id: 'm2-transcribe',
           title: 'Transcription',
           steps: [
