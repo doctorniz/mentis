@@ -1,26 +1,8 @@
 import { useEffect, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import type { FileSystemAdapter } from '@/lib/fs'
-import { updateLinksAfterRename } from '@/lib/links/rename'
+import { titleFromVaultPath } from '@/lib/notes/editor-tab-from-path'
 import { Button } from '@/components/ui/button'
-import { useEditorStore } from '@/stores/editor'
-import { useFileTreeStore } from '@/stores/file-tree'
-import { removeSearchDocument } from '@/lib/search/index'
-import { reindexMarkdownPath } from '@/lib/search/build-vault-index'
-import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
-
-function parentDir(path: string): string {
-  const i = path.lastIndexOf('/')
-  return i === -1 ? '' : path.slice(0, i)
-}
-
-function joinPath(parent: string, name: string): string {
-  return parent ? `${parent}/${name}` : name
-}
-
-function titleFromPath(path: string): string {
-  return path.replace(/\.md$/i, '').split('/').pop() ?? path
-}
 
 export function RenameNoteDialog({
   open,
@@ -41,8 +23,7 @@ export function RenameNoteDialog({
 
   useEffect(() => {
     if (!open) return
-    const base = currentPath.split('/').pop() ?? ''
-    setName(base.replace(/\.md$/i, ''))
+    setName(titleFromVaultPath(currentPath))
     setError(null)
   }, [open, currentPath])
 
@@ -58,36 +39,13 @@ export function RenameNoteDialog({
       setError('Name cannot contain slashes.')
       return
     }
-    const fileName = trimmed.toLowerCase().endsWith('.md') ? trimmed : `${trimmed}.md`
-    const parent = parentDir(currentPath)
-    const newPath = joinPath(parent, fileName)
-    if (vaultPathsPointToSameFile(newPath, currentPath)) {
-      onOpenChange(false)
-      return
-    }
-    if ((await vaultFs.exists(newPath)) && !vaultPathsPointToSameFile(newPath, currentPath)) {
-      setError('A note with that name already exists.')
-      return
-    }
 
     setBusy(true)
     try {
-      await vaultFs.rename(currentPath, newPath)
-      removeSearchDocument(currentPath)
-      await reindexMarkdownPath(vaultFs, newPath)
-      void updateLinksAfterRename(vaultFs, currentPath, newPath)
-      const newTitle = titleFromPath(newPath)
-      const tabs = useEditorStore.getState().tabs
-      for (const tab of tabs) {
-        if (tab.path === currentPath) {
-          useEditorStore.getState().retargetTabPath(tab.id, newPath, newTitle)
-        }
-      }
-      const sel = useFileTreeStore.getState().selectedPath
-      if (sel === currentPath) {
-        useFileTreeStore.getState().setSelectedPath(newPath)
-      }
-      onRenamed?.()
+      // Loaded when needed: this dialog is part of what startup loads.
+      const { renameVaultFile } = await import('@/lib/notes/file-actions')
+      const newPath = await renameVaultFile(vaultFs, currentPath, trimmed)
+      if (newPath !== currentPath) onRenamed?.()
       onOpenChange(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Rename failed.')
