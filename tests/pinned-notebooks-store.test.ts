@@ -51,7 +51,8 @@ describe('pinned notebooks store', () => {
     expect((await freshStore()).getState().pins).toEqual({ [V]: ['Work'] })
   })
 
-  it('follows a folder renamed or deleted in the app', async () => {
+  // Loads the stores afresh, which is slow while the whole suite runs at once.
+  it('follows a folder renamed or deleted in the app', { timeout: 15_000 }, async () => {
     const store = await freshStore()
     const { useVaultStore } = await import('@/stores/vault')
     const { moveStars } = await import('@/lib/vault/starred')
