@@ -3,6 +3,7 @@ import { cn } from '@/utils/cn'
 import type { CalendarEvent } from '@/types/calendar'
 import type { TaskItem } from '@/types/tasks'
 import { eventOccursOn, toDateStr } from '@/lib/calendar'
+import { layoutTimedEvents, type PlacedEvent } from '@/lib/calendar/week-layout'
 import { getEffectiveDueDate } from '@/lib/tasks/recurrence'
 
 // ─── Layout constants ─────────────────────────────────────────────────────────
@@ -51,15 +52,6 @@ function addDays(date: Date, n: number): Date {
   return d
 }
 
-/** Minutes from midnight for a `YYYY-MM-DDTHH:mm` string. */
-function minutesFromMidnight(s: string): number {
-  if (!s.includes('T')) return 0
-  const [, time] = s.split('T')
-  if (!time) return 0
-  const [h, m] = time.split(':').map(Number) as [number, number]
-  return h * 60 + m
-}
-
 function fmt12h(minutes: number): string {
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
@@ -77,14 +69,12 @@ function hourLabel(h: number): string {
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 interface TimedEventBlockProps {
-  event: CalendarEvent
+  placed: PlacedEvent
   onClick: (ev: CalendarEvent) => void
 }
 
-function TimedEventBlock({ event, onClick }: TimedEventBlockProps) {
-  const startMin = minutesFromMidnight(event.start)
-  const endMin = event.end.includes('T') ? minutesFromMidnight(event.end) : startMin + 60 // default 1 hour if no end time
-  const duration = Math.max(endMin - startMin, 15) // min 15 min display
+function TimedEventBlock({ placed, onClick }: TimedEventBlockProps) {
+  const { event, startMin, endMin, duration, left, width } = placed
   const top = (startMin / 60) * HOUR_HEIGHT
   const height = (duration / 60) * HOUR_HEIGHT
   const colorCls = COLOR_CLS[event.color ?? 'violet'] ?? COLOR_CLS['violet']!
@@ -96,7 +86,14 @@ function TimedEventBlock({ event, onClick }: TimedEventBlockProps) {
         e.stopPropagation()
         onClick(event)
       }}
-      style={{ top, height, left: '2px', right: '2px', position: 'absolute' }}
+      // 2px in from each side of its share of the column, so neighbours do not touch.
+      style={{
+        top,
+        height,
+        left: `calc(${left}% + 2px)`,
+        width: `calc(${width}% - 4px)`,
+        position: 'absolute',
+      }}
       className={cn(
         'z-10 overflow-hidden rounded-sm border-l-2 px-1.5 py-0.5 text-left transition-opacity hover:opacity-80',
         colorCls,
@@ -336,7 +333,7 @@ export function WeekGrid({
               {days.map((day, i) => {
                 const dateStr = toDateStr(day)
                 const isToday = dateStr === today
-                const timedEvs = timedEventsForDate(dateStr)
+                const timedEvs = layoutTimedEvents(timedEventsForDate(dateStr))
 
                 return (
                   <div
@@ -373,10 +370,10 @@ export function WeekGrid({
                         style={{ top: h * HOUR_HEIGHT + HOUR_HEIGHT / 2 }}
                       />
                     ))}
-                    {timedEvs.map((ev) => (
+                    {timedEvs.map((placed) => (
                       <TimedEventBlock
-                        key={`${ev.path}@${ev.start}`}
-                        event={ev}
+                        key={`${placed.event.path}@${placed.event.start}`}
+                        placed={placed}
                         onClick={(evt) => {
                           onEventClick(evt)
                         }}

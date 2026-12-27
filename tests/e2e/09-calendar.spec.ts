@@ -1,4 +1,4 @@
-import { test, expect, waitForView } from './fixtures'
+import { test, expect, waitForView, writeVaultFile } from './fixtures'
 
 test.describe('9 — Calendar', () => {
   test.beforeEach(async ({ vaultPage: page }) => {
@@ -261,6 +261,66 @@ test.describe('9 — Calendar', () => {
         .filter({ hasText: new RegExp(`^${dayNumber}$`) })
 
       await expect(todayCircle.first()).toBeVisible({ timeout: 5_000 })
+    })
+
+    test('9.2.6 a month with room fills the height and does not scroll', async ({
+      vaultPage: page,
+    }) => {
+      const grid = page.getByTestId('month-grid')
+      const { scroll, client } = await grid.evaluate((el) => ({
+        scroll: el.scrollHeight,
+        client: el.clientHeight,
+      }))
+      expect(scroll).toBe(client)
+      const box = (await grid.boundingBox())!
+      const last = (await grid.locator('> div').last().boundingBox())!
+      expect(Math.abs(last.y + last.height - (box.y + box.height))).toBeLessThan(2)
+    })
+  })
+
+  // ─── 9.3 Week View ─────────────────────────────────────────────────────────
+
+  test.describe('9.3 Week View', () => {
+    test('9.3.1 overlapping events sit side by side, and each opens', async ({
+      vaultPage: page,
+    }) => {
+      const now = new Date()
+      const pad = (n: number) => String(n).padStart(2, '0')
+      const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+      const event = (title: string, start: string, end: string) =>
+        writeVaultFile(
+          page,
+          `Calendar/${day} ${title}.md`,
+          `---\nuid: ${title}\nstart: '${day}T${start}'\nend: '${day}T${end}'\nallDay: false\ncolor: sky\n---\n\n# ${title}\n`,
+        )
+      await event('Standup', '10:00', '11:30')
+      await event('Dentist', '10:30', '12:00')
+      // The calendar reads its folder when it opens.
+      await page.reload()
+      await expect(page.getByRole('navigation', { name: 'Main views' })).toBeVisible({
+        timeout: 30_000,
+      })
+      await waitForView(page, 'calendar')
+      await page.getByRole('button', { name: 'week', exact: true }).click()
+
+      // (The day around them is a `div` with the role of a button.)
+      const block = (title: string) => page.locator('button', { hasText: title })
+      await expect(block('Standup')).toBeVisible()
+      await expect(block('Dentist')).toBeVisible()
+      const a = (await block('Standup').boundingBox())!
+      const b = (await block('Dentist').boundingBox())!
+      // At the same time, but not in the same place.
+      expect(b.y).toBeLessThan(a.y + a.height)
+      expect(a.x + a.width).toBeLessThanOrEqual(b.x)
+      expect(Math.abs(a.width - b.width)).toBeLessThan(1)
+
+      for (const title of ['Standup', 'Dentist']) {
+        await block(title).click()
+        const editor = page.getByRole('dialog', { name: 'Edit Event' })
+        await expect(editor.getByPlaceholder('Event title')).toHaveValue(title)
+        await editor.getByRole('button', { name: 'Cancel' }).click()
+        await expect(editor).toBeHidden()
+      }
     })
   })
 })
