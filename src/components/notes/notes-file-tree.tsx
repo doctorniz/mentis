@@ -46,7 +46,6 @@ import { useFileTreeStore } from '@/stores/file-tree'
 import { useEditorStore } from '@/stores/editor'
 import { Button } from '@/components/ui/button'
 import { FolderIcon } from '@/components/notes/folder-icon'
-import { RenameNoteDialog } from '@/components/notes/rename-note-dialog'
 import { cn } from '@/utils/cn'
 
 const DND_TYPE = 'application/x-ink-tree-path'
@@ -137,7 +136,6 @@ export function NotesFileTree({
 }) {
   // Null until the first listing arrives: an empty vault is not the same as a vault not yet read.
   const [rootEntries, setRootEntries] = useState<FileEntry[] | null>(null)
-  const [renamePath, setRenamePath] = useState<string | null>(null)
   const [inlineEditPath, setInlineEditPath] = useState<string | null>(null)
   const [externalDragOver, setExternalDragOver] = useState(false)
   const dragEnterCount = useRef(0)
@@ -402,7 +400,6 @@ export function NotesFileTree({
       onStartInlineEdit={setInlineEditPath}
       onCommitInlineEdit={handleInlineRename}
       onCancelInlineEdit={() => setInlineEditPath(null)}
-      onRenameNote={setRenamePath}
       onDeleteItem={requestDelete}
       onRenameFolder={(path) => setFolderEdit({ kind: 'rename', path })}
       onFolderIcon={setIconFolder}
@@ -417,13 +414,6 @@ export function NotesFileTree({
 
   return (
     <>
-      <RenameNoteDialog
-        open={renamePath !== null}
-        onOpenChange={(o) => !o && setRenamePath(null)}
-        vaultFs={vaultFs}
-        currentPath={renamePath ?? ''}
-        onRenamed={() => onNoteCreated?.()}
-      />
       {iconFolder && (
         <Dialog.Root open onOpenChange={(open) => !open && setIconFolder(null)}>
           <Dialog.Portal>
@@ -786,7 +776,6 @@ function TreeNode({
   onStartInlineEdit,
   onCommitInlineEdit,
   onCancelInlineEdit,
-  onRenameNote,
   onDeleteItem,
   onRenameFolder,
   onFolderIcon,
@@ -811,7 +800,6 @@ function TreeNode({
   onStartInlineEdit: (path: string) => void
   onCommitInlineEdit: (oldPath: string, newName: string) => void
   onCancelInlineEdit: () => void
-  onRenameNote: (path: string) => void
   onDeleteItem: (path: string, isFolder: boolean) => void
   onRenameFolder: (path: string) => void
   onFolderIcon: (path: string) => void
@@ -1231,7 +1219,6 @@ function TreeNode({
               onStartInlineEdit={onStartInlineEdit}
               onCommitInlineEdit={onCommitInlineEdit}
               onCancelInlineEdit={onCancelInlineEdit}
-              onRenameNote={onRenameNote}
               onDeleteItem={onDeleteItem}
               onRenameFolder={onRenameFolder}
               onFolderIcon={onFolderIcon}
