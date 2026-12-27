@@ -395,4 +395,29 @@ test.describe('11 — Search', () => {
       await expect(page.getByText('Rebuilt').first()).toBeVisible({ timeout: 10_000 })
     })
   })
+
+  test('11.8.1 A result’s folder line shows the folder’s icon', async ({ vaultPage: page }) => {
+    await writeVaultFile(page, 'Work/_config.md', '---\nicon: briefcase\n---\n')
+    await writeVaultFile(page, 'Work/Zephyrplan.md', 'Vermilion goals.\n')
+    await writeVaultFile(page, 'Plain/Zephyrlist.md', 'Other words.\n')
+    await writeVaultFile(page, 'Zephyrloose.md', 'At the root.\n')
+    await page.reload()
+    const input = page.locator('input[aria-label="Search vault"]').first()
+    await expect(input).toBeVisible({ timeout: 30_000 })
+    const result = (name: RegExp) => page.getByRole('button', { name })
+
+    // Found by title: the second line is the folder. Results follow the index as it fills.
+    await input.fill('zephyr')
+    await expect(result(/^Zephyrplan Work$/).locator('svg.lucide-briefcase')).toBeVisible({
+      timeout: 20_000,
+    })
+    await expect(result(/^Zephyrlist Plain$/).locator('svg.lucide-folder')).toBeVisible()
+    await expect(result(/^Zephyrloose$/).locator('svg')).toHaveCount(1)
+
+    // Found by its text: the second line is the text, with no folder and no icon.
+    await input.fill('vermilion')
+    const byText = result(/^Zephyrplan Vermilion goals/)
+    await expect(byText.locator('mark')).toHaveText(/vermilion/i)
+    await expect(byText.locator('svg')).toHaveCount(1)
+  })
 })

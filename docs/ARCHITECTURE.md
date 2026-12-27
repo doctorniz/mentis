@@ -194,7 +194,9 @@ icon: plane
 ```
 
 It is the icon of the notebook or section on the phone's Home and in the tree
-(`folder-icon.tsx`), picked from the folder's menu on either. A missing file, a
+(`folder-icon.tsx`), picked from the folder's menu on either, and it stands
+before the folder's name in Home's Recent and Starred files and in search
+results that show their folder. A missing file, a
 name not among them or YAML that cannot be read means the default icon. Picking
 one keeps the other keys, and None removes the key, then the file once it is
 empty. The file is inside the folder, so renaming, moving and deleting the

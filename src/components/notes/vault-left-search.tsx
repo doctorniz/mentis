@@ -4,6 +4,7 @@ import {
   FileText,
   FileType,
   FileType2,
+  Folder,
   GitBranch,
   LayoutGrid,
   Presentation,
@@ -12,6 +13,7 @@ import {
   Table2,
   X,
 } from 'lucide-react'
+import { FolderIcon } from '@/components/notes/folder-icon'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import { searchVault } from '@/lib/search/index'
 import { INDEX_CHANGED_EVENTS } from '@/lib/search/index-events'
@@ -193,7 +195,10 @@ export function VaultLeftSearch({
                       {r.snippetAfter}
                     </p>
                   ) : folder ? (
-                    <p className="text-fg-tertiary mt-0.5 truncate text-[10px]">{folder}</p>
+                    <p className="text-fg-tertiary mt-0.5 flex items-center gap-1 text-[10px]">
+                      <FolderIcon folder={folder} icon={Folder} className="size-3 shrink-0" />
+                      <span className="truncate">{folder}</span>
+                    </p>
                   ) : null}
                 </div>
               </button>
