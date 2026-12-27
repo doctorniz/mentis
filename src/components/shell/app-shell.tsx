@@ -294,7 +294,7 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
   const isPhone = useMediaQuery(MOBILE_NAV_MEDIA_QUERY)
 
   return (
-    <div className="bg-bg safe-top safe-x md:safe-bottom flex h-screen w-full overflow-hidden">
+    <div className="bg-bg safe-top safe-x md:safe-bottom flex h-screen h-svh w-full overflow-hidden">
       <MainSidebar
         onCloseVault={onCloseVault}
         onOpenSettings={() => {
