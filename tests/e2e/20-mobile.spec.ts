@@ -795,6 +795,50 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await expect(page.getByRole('dialog', { name: 'Voice note' })).toBeVisible()
   })
 
+  test('20.12b The bar is on screen without scrolling, in a shell the small viewport’s height', async ({
+    vaultPage: page,
+  }) => {
+    await phoneGoTo(page, 'Thoughts')
+    await expect(bar(page)).toBeVisible()
+    const box = (await bar(page).boundingBox())!
+    const { innerHeight, scrollY, scrollable } = await page.evaluate(() => ({
+      innerHeight: window.innerHeight,
+      scrollY: window.scrollY,
+      scrollable: document.documentElement.scrollHeight > window.innerHeight,
+    }))
+    expect(scrollY).toBe(0)
+    expect(scrollable).toBe(false)
+    expect(box.y + box.height).toBeLessThanOrEqual(innerHeight + 0.5)
+
+    // Here nothing covers the page, so 100svh and 100vh are the same number of
+    // pixels: what tells them apart is which height the stylesheet ends on.
+    const shell = await page.locator('main').evaluate((main) => {
+      const root = main.parentElement!
+      // An older browser keeps the 100vh before it.
+      if (!CSS.supports('height', '100svh')) return null
+      const heights: string[] = []
+      const walk = (rules: CSSRuleList) => {
+        for (const rule of Array.from(rules)) {
+          if (rule instanceof CSSStyleRule) {
+            if (rule.style.height && root.matches(rule.selectorText))
+              heights.push(rule.style.height)
+          } else if (rule instanceof CSSLayerBlockRule) walk(rule.cssRules)
+        }
+      }
+      for (const sheet of Array.from(document.styleSheets)) walk(sheet.cssRules)
+      const probe = document.createElement('div')
+      probe.style.cssText = 'position:fixed;visibility:hidden;height:100svh'
+      document.body.append(probe)
+      const small = probe.getBoundingClientRect().height
+      probe.remove()
+      return { heights, height: root.getBoundingClientRect().height, small }
+    })
+    if (shell) {
+      expect(shell.heights).toEqual(['100vh', '100svh'])
+      expect(shell.height).toBeCloseTo(shell.small, 0)
+    }
+  })
+
   test('20.13 In a notebook: a photo is a note there, and ⋯ makes every other kind', async ({
     vaultPage: page,
   }) => {
