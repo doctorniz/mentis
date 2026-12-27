@@ -566,6 +566,50 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await expect(home(page)).toBeVisible()
   })
 
+  test('20.6e A full six-week month keeps its chips readable, and scrolls', async ({
+    vaultPage: page,
+  }) => {
+    // August 2026 starts on a Saturday: six weeks.
+    await page.clock.setFixedTime(new Date(2026, 7, 12, 9, 0))
+    const files: Record<string, string> = {}
+    for (const day of ['01', '05', '12', '19', '26', '31']) {
+      for (const n of [1, 2, 3]) {
+        files[`Calendar/2026-08-${day} E${n}.md`] =
+          `---\nuid: ${day}-${n}\nstart: '2026-08-${day}'\nend: '2026-08-${day}'\nallDay: true\ncolor: sky\n---\n\n# E${n}\n`
+      }
+    }
+    files['Tasks/Inbox.md'] = ['01', '05', '12', '19', '26', '31']
+      .map((day) => `- [ ] Water plants >2026-08-${day}\n`)
+      .join('')
+    await seed(page, files)
+    await phoneGoTo(page, 'Calendar')
+    await page.getByRole('button', { name: 'month', exact: true }).tap()
+
+    const grid = page.getByTestId('month-grid')
+    const more = grid.getByText('+1 more')
+    await expect(more).toHaveCount(6)
+    const chips = grid.getByRole('button', { name: /^E\d$/ })
+    await expect(chips).toHaveCount(18)
+
+    // Each is all there: its day does not cut it off, and it is not squashed.
+    for (const item of [...(await chips.all()), ...(await more.all())]) {
+      const { height, cut } = await item.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        const cell = el.closest('div[role="button"]')!.getBoundingClientRect()
+        return { height: box.height, cut: box.bottom - cell.bottom }
+      })
+      expect(height).toBeGreaterThan(12)
+      expect(cut).toBeLessThanOrEqual(0)
+    }
+
+    // What does not fit is scrolled to, under day names that stay put.
+    expect(await grid.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0)
+    const names = (await grid.getByText('Sun', { exact: true }).boundingBox())!
+    await more.last().scrollIntoViewIfNeeded()
+    await expect(more.last()).toBeInViewport({ ratio: 1 })
+    expect((await grid.getByText('Sun', { exact: true }).boundingBox())!.y).toBe(names.y)
+  })
+
   test('20.7 Pinch gesture zooms the canvas', async ({ vaultPage: page }) => {
     await page.getByRole('button', { name: 'Vault menu' }).tap()
     await sheet(page).getByRole('button', { name: 'New file' }).tap()

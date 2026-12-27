@@ -80,9 +80,15 @@ export function CalendarGrid({
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // The weeks share the height, and scroll under the day names when they need
+    // more. (`touch-pan-y` again: a scroller does not take it from above, and
+    // without it a sideways swipe does not change the month.)
+    <div
+      data-testid="month-grid"
+      className="flex min-h-0 flex-1 touch-pan-y flex-col overflow-y-auto"
+    >
       {/* Day headers */}
-      <div className="border-border grid grid-cols-7 border-b">
+      <div className="border-border bg-bg sticky top-0 z-10 grid shrink-0 grid-cols-7 border-b">
         {DAY_HEADERS.map((d) => (
           <div key={d} className="text-fg-muted py-2 text-center text-xs font-medium">
             {d}
@@ -90,13 +96,10 @@ export function CalendarGrid({
         ))}
       </div>
 
-      {/* Weeks */}
-      <div className="flex min-h-0 flex-1 flex-col">
+      {/* Weeks: no `min-h-0`, so a row is never shorter than its fullest day. */}
+      <div className="flex flex-auto shrink-0 flex-col">
         {weeks.map((week, wi) => (
-          <div
-            key={wi}
-            className="border-border grid min-h-0 flex-1 grid-cols-7 border-b last:border-b-0"
-          >
+          <div key={wi} className="border-border grid flex-1 grid-cols-7 border-b last:border-b-0">
             {week.map((day) => {
               const isCurrentMonth = day.getMonth() === month
               const dateStr = toDateStr(day)
