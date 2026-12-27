@@ -75,21 +75,31 @@ export function trackViewHistory(): () => void {
   }
 }
 
-/** A page's own step back, taken before leaving it. */
-let withinPage: (() => void) | null = null
+/**
+ * Pages' own steps back, taken before leaving them: last in, first out. One
+ * back runs only the newest, which stays until its owner ends it.
+ */
+const withinPage: { fn: () => void }[] = []
 
-/** While a page shows something it opened (a list), back runs `fn` instead. Returns what ends that. */
+/**
+ * While a page shows something it opened (a list), back runs `fn` instead.
+ * Returns what ends that: it removes this entry only, in any order, and may be
+ * called again.
+ */
 export function onStepBack(fn: () => void): () => void {
-  withinPage = fn
+  const entry = { fn }
+  withinPage.push(entry)
   return () => {
-    if (withinPage === fn) withinPage = null
+    const i = withinPage.indexOf(entry)
+    if (i !== -1) withinPage.splice(i, 1)
   }
 }
 
 /** Go back one step. False if there is nowhere to go back to. */
 export function stepBack(): boolean {
-  if (withinPage) {
-    withinPage()
+  const own = withinPage.at(-1)
+  if (own) {
+    own.fn()
     return true
   }
   const ui = useUiStore.getState()
