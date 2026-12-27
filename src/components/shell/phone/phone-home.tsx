@@ -40,6 +40,7 @@ function Card({
   folder,
   title,
   subtitle,
+  subtitleFolder,
   onOpen,
   onOptions,
 }: {
@@ -48,6 +49,8 @@ function Card({
   folder?: string
   title: string
   subtitle?: string
+  /** The folder the subtitle names, whose icon goes before it. */
+  subtitleFolder?: string
   onOpen: () => void
   onOptions: () => void
 }) {
@@ -66,7 +69,17 @@ function Card({
         <span className="min-w-0">
           <span className="block truncate text-[15.5px] font-medium">{title}</span>
           {subtitle && (
-            <span className="text-fg-tertiary block truncate text-[12.5px]">{subtitle}</span>
+            <span className="text-fg-tertiary flex items-center gap-1 text-[12.5px]">
+              {subtitleFolder && (
+                <FolderIcon
+                  folder={subtitleFolder}
+                  icon={NotebookText}
+                  className="size-3.5 shrink-0"
+                  strokeWidth={1.8}
+                />
+              )}
+              <span className="truncate">{subtitle}</span>
+            </span>
           )}
         </span>
       </button>
@@ -114,6 +127,8 @@ function FileCard({
       icon={(type?.appearance.icon as LucideIcon | undefined) ?? NotebookText}
       title={title}
       subtitle={[showFolder && notebookLabel(path), dayLabel(edited)].filter(Boolean).join(' • ')}
+      // The folder `notebookLabel` names; a root file has none.
+      subtitleFolder={showFolder ? path.split('/').slice(0, -1).join('/') : undefined}
       onOpen={() => {
         openVaultFile(vaultFs, path).catch((err: unknown) => {
           console.error('Opening failed:', err)

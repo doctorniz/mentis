@@ -313,6 +313,42 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await expect(sheet(page).getByRole('button', { name: 'Icon', exact: true })).toHaveCount(0)
   })
 
+  test('20.4i Recent, Starred and search show a folder’s icon beside its name', async ({
+    vaultPage: page,
+  }) => {
+    await seed(page, {
+      'Travel/_config.md': '---\nicon: plane\n---\n',
+      'Travel/Lisbon.md': 'Tiles.\n',
+      'Recipes/_config.md': '---\nicon: book\n---\n',
+      'Recipes/Baking/_config.md': '---\nicon: plane\n---\n',
+      'Recipes/Baking/Focaccia.md': 'Olive oil.\n',
+      'Loose.md': 'No notebook.\n',
+    })
+    const row = (name: string, label: RegExp) =>
+      list(page, name).getByRole('button', { name: label })
+    await page.getByRole('tab', { name: 'Recent' }).tap()
+    const lisbon = row('Recent', /^Lisbon Travel • Today$/)
+    const focaccia = row('Recent', /^Focaccia Baking • Today$/)
+    const loose = row('Recent', /^Loose Unfiled • Today$/)
+    // The file type's icon stays; the notebook's comes with its name.
+    await expect(lisbon.locator('svg')).toHaveCount(2)
+    await expect(lisbon.locator('svg').nth(1)).toHaveClass(/lucide-plane/)
+    // The icon is that of the folder named, not of the one around it.
+    await expect(focaccia.locator('svg').nth(1)).toHaveClass(/lucide-plane/)
+    await expect(loose.locator('svg')).toHaveCount(1)
+    expect((await lisbon.boundingBox())!.height).toBe((await loose.boundingBox())!.height)
+
+    await page.getByRole('button', { name: 'Options for Lisbon' }).tap()
+    await sheet(page).getByRole('button', { name: 'Star', exact: true }).tap()
+    await page.getByRole('tab', { name: 'Starred' }).tap()
+    await expect(row('Starred', /^Lisbon Travel/).locator('svg.lucide-plane')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Search', exact: true }).tap()
+    await page.locator('input[aria-label="Search vault"]').fill('lisbon')
+    const found = home(page).getByRole('button', { name: /^Lisbon Travel$/ })
+    await expect(found.locator('svg.lucide-plane')).toBeVisible({ timeout: 20_000 })
+  })
+
   /** Delete a vault folder behind the app's back, as another program would. */
   const removeVaultFolder = (page: Page, name: string) =>
     page.evaluate(async (name) => {
