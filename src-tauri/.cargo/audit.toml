@@ -1,0 +1,27 @@
+# TEMPORARY exception. It does not fix the vulnerability. Recheck by 2027-01-31:
+# after that date, re-justify it or remove it.
+#
+# RUSTSEC-2026-0724: zbus < 6.9.0 stops reading D-Bus messages with unknown
+# header fields (denial of service). Patched in zbus >= 6.9.0; Cargo.lock has
+# zbus 5.19.0.
+#
+# Why ignored: no published stable fix can be reached.
+# - tauri-plugin-notification, -opener and -single-instance require zbus ^5
+#   (tauri-apps/plugins-workspace#3716; open zbus 6 PRs: #3759 single-instance,
+#   #3792 notification; the opener port is pending).
+# - keyring 4's Linux Secret Service store (zbus-secret-service-keyring-store 1.x
+#   -> secret-service 5.x) requires zbus 5. secret-service 6.0.0 and store 2.0.0
+#   support zbus 6, but keyring 4 does not adopt them (keyring 5 is alpha).
+# - notify-rust 4.19.x already accepts zbus 6.
+#
+# Exposure: Linux/BSD D-Bus paths only (notifications, opener, single-instance,
+# keyring Secret Service). Windows, macOS and mobile do not exercise them.
+#
+# Remove when Cargo.lock can reach zbus >= 6.9.0: the three plugins ship zbus 6
+# releases and keyring's stable store adopts secret-service 6. Delete this file
+# and the --ignore flag in .github/workflows/ci.yml.
+#
+# Why here: cargo-audit 0.22.2 looks for ./.cargo/audit.toml in the current
+# directory only (then $CARGO_HOME), not in parents. CI audits from src-tauri.
+[advisories]
+ignore = ["RUSTSEC-2026-0724"]
