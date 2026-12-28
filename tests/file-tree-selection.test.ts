@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { createElement } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NotesFileTree } from '@/components/notes/notes-file-tree'
+import { VaultFsProvider, type VaultSessionValue } from '@/contexts/vault-fs-context'
 import type { FileSystemAdapter } from '@/lib/fs'
 import type { FileEntry } from '@/types/files'
 import { useFileTreeStore } from '@/stores/file-tree'
@@ -95,5 +96,71 @@ describe('file tree row actions', () => {
 
     act(() => useFileTreeStore.getState().setSelectedPath(NOTE))
     expect(shown()).toBe(true)
+  })
+})
+
+describe('folder row actions', () => {
+  const folderFs = {
+    ...vaultFs,
+    readdir: async (dir: string): Promise<FileEntry[]> =>
+      dir ? [] : [{ name: 'Work', path: 'Work', type: 'other', isDirectory: true }],
+  } as unknown as FileSystemAdapter
+
+  /** Only the no-hover query answers `noHover`; any other media query does not match. */
+  const renderTree = async (noHover: boolean) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: noHover && query.includes('(hover: none)'),
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    useFileTreeStore.setState({ selectedPath: null, expandedPaths: {} })
+    useUiStore.setState({ activeView: 'vault' })
+    render(
+      createElement(VaultFsProvider, {
+        value: { vaultFs: folderFs } as unknown as VaultSessionValue,
+        children: createElement(NotesFileTree, {
+          vaultFs: folderFs,
+          starredPaths: [],
+          pinnedViews: true,
+        }),
+      }),
+    )
+    await screen.findByRole('button', { name: 'Expand Work' })
+  }
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  const classes = () =>
+    ['New subfolder in Work', 'Rename Work', 'Delete Work'].map((name) =>
+      screen.getByRole('button', { name }).className.split(' '),
+    )
+
+  it('stay hidden until hover or focus where a pointer hovers', async () => {
+    await renderTree(false)
+    for (const c of classes()) {
+      expect(c).toEqual(
+        expect.arrayContaining([
+          'pointer-events-none',
+          'opacity-0',
+          'group-hover:pointer-events-auto',
+          'group-hover:opacity-100',
+          'group-focus-within:pointer-events-auto',
+          'group-focus-within:opacity-100',
+        ]),
+      )
+      expect(c).not.toContain('opacity-100')
+      expect(c).not.toContain('pointer-events-auto')
+    }
+  })
+
+  it('show and take taps where nothing hovers', async () => {
+    await renderTree(true)
+    for (const c of classes()) {
+      expect(c).toEqual(expect.arrayContaining(['pointer-events-auto', 'opacity-100']))
+      expect(c).not.toContain('opacity-0')
+      expect(c).not.toContain('pointer-events-none')
+    }
   })
 })

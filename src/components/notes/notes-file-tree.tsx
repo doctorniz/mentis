@@ -30,6 +30,7 @@ import { fileTypes, HOME_VIEW, views, useRegistryConfig } from '@/core/registrie
 import { convertLabel, convertVaultFile } from '@/core/convert/convert-file'
 import { detectEditorTabType, titleFromVaultPath } from '@/lib/notes/editor-tab-from-path'
 import type { FileEntry } from '@/types/files'
+import { useNoHover } from '@/lib/browser/use-no-hover'
 import { listFolder } from '@/lib/notes/tree-listing'
 import { vaultPathsPointToSameFile } from '@/lib/fs/vault-path-equiv'
 import { createUntitledNote } from '@/lib/notes/new-note'
@@ -815,6 +816,9 @@ function TreeNode({
   const toggleStarred = useFileTreeStore((s) => s.toggleStarred)
   const starred = useFileTreeStore((s) => s.starredPaths.includes(entry.path))
   const expanded = Boolean(expandedPaths[entry.path])
+  // Tapping a folder does not select it, so without hover its actions always show.
+  const noHover = useNoHover()
+  const folderAction = cn(ROW_ACTION, noHover && 'pointer-events-auto opacity-100')
   const [children, setChildren] = useState<FileEntry[] | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const inlineInputRef = useRef<HTMLInputElement>(null)
@@ -1121,7 +1125,7 @@ function TreeNode({
             type="button"
             className={cn(
               'text-fg-muted hover:text-fg shrink-0 rounded p-1 transition-opacity',
-              ROW_ACTION,
+              folderAction,
             )}
             aria-label={`New subfolder in ${entry.name}`}
             title="New subfolder"
@@ -1136,7 +1140,7 @@ function TreeNode({
             type="button"
             className={cn(
               'text-fg-muted hover:text-fg shrink-0 rounded p-1 transition-opacity',
-              ROW_ACTION,
+              folderAction,
             )}
             aria-label={`Rename ${entry.name}`}
             title="Rename folder"
@@ -1151,7 +1155,7 @@ function TreeNode({
             type="button"
             className={cn(
               'text-fg-muted shrink-0 rounded p-1 transition-opacity hover:text-red-500',
-              ROW_ACTION,
+              folderAction,
             )}
             aria-label={`Delete ${entry.name}`}
             title="Delete folder"
