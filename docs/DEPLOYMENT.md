@@ -148,9 +148,16 @@ Beta App Review has passed its first build.
 
 CI's `audit` job checks dependencies for known vulnerabilities.
 
-- **Rust:** `cargo audit` fails the build on any vulnerability. Two warnings
-  remain (unmaintained `proc-macro-error`, unsound `glib`), both in Tauri's
-  Linux GTK stack; warnings do not fail it.
+- **Rust:** `cargo audit` fails the build on any vulnerability but one temporary
+  exception, RUSTSEC-2026-0724 (`zbus` < 6.9.0, denial of service), ignored in
+  `src-tauri/.cargo/audit.toml` and by CI's `--ignore` flag. This does not fix
+  it: the patched `zbus` is out of reach while three Tauri plugins
+  ([#3716](https://github.com/tauri-apps/plugins-workspace/issues/3716),
+  [#3759](https://github.com/tauri-apps/plugins-workspace/pull/3759),
+  [#3792](https://github.com/tauri-apps/plugins-workspace/pull/3792)) and
+  `keyring` 4's Secret Service store still need `zbus` 5. Only D-Bus on Linux
+  and BSD is exposed. Remove both once `Cargo.lock` can reach `zbus` 6.9.0;
+  recheck by 2027-01-31. Warnings (15 now) do not fail the build.
 - **npm:** `pnpm audit --prod` only reports, as a warning and in the job
   summary. The advisories in shipped code were fixed in October 2026
   (`prosemirror-view`, `fabric` 7, `@xmldom/xmldom`, `linkify-it`, `js-yaml`,
