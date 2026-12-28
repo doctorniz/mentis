@@ -235,3 +235,32 @@ test.describe('35 — Folders in the tree', () => {
     await expect(main.getByText(/_config/)).toHaveCount(0)
   })
 })
+
+// A phone has no tree (its Home lists the folders), so the touch screen that shows one is a tablet.
+test.describe('35 — Folders in the tree, by touch', () => {
+  test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true })
+
+  test('35.9 A folder’s actions show and take a tap, with nothing hovered', async ({
+    vaultPage: page,
+  }) => {
+    expect(await page.evaluate(() => window.matchMedia('(hover: none)').matches)).toBe(true)
+    await page.getByRole('button', { name: 'New folder', exact: true }).first().tap()
+    const box = tree(page).getByRole('textbox', { name: 'Folder name' })
+    await box.fill('Work')
+    await box.press('Enter')
+    await expect(tree(page).getByRole('button', { name: 'Expand Work' })).toBeVisible()
+
+    // Playwright counts opacity 0 as visible: check the style itself.
+    for (const name of ['New subfolder in Work', 'Rename Work', 'Delete Work']) {
+      const action = tree(page).getByRole('button', { name })
+      await expect(action).toHaveCSS('opacity', '1')
+      await expect(action).toHaveCSS('pointer-events', 'auto')
+    }
+
+    await tree(page).getByRole('button', { name: 'New subfolder in Work' }).tap()
+    await expect(box).toBeVisible()
+    await box.fill('Reports')
+    await box.press('Enter')
+    await expect.poll(() => listVaultDir(page, 'Work')).toEqual(['Reports'])
+  })
+})
