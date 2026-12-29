@@ -50,6 +50,28 @@ async function clickFolderAction(page: Page, folder: string, action: string) {
   await page.getByRole('button', { name: action }).click()
 }
 
+/** A file's row, by the title it shows. */
+const fileRow = (page: Page, title: string) =>
+  tree(page)
+    .getByRole('treeitem')
+    .filter({ has: page.getByRole('button', { name: title, exact: true }) })
+    .last()
+
+/** A finger held still on `target` past the menu's 700 ms, then lifted: real touch events, by DevTools. */
+async function longPress(page: Page, target: ReturnType<Page['locator']>) {
+  await target.scrollIntoViewIfNeeded()
+  const b = await target.boundingBox()
+  if (!b) throw new Error('not on screen')
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }],
+  })
+  await page.waitForTimeout(900)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+}
+
 test.describe('35 — Folders in the tree', () => {
   test('35.1 The pages are the first rows, once each, and the main nav lists none of them', async ({
     vaultPage: page,
@@ -262,5 +284,66 @@ test.describe('35 — Folders in the tree, by touch', () => {
     await box.fill('Reports')
     await box.press('Enter')
     await expect.poll(() => listVaultDir(page, 'Work')).toEqual(['Reports'])
+  })
+
+  test('35.10 A file’s actions show and take a tap in an open folder, without selecting it', async ({
+    vaultPage: page,
+  }) => {
+    await writeVaultFile(page, 'Work/Plan.md', '# Plan\n')
+    await tree(page).getByRole('button', { name: 'Expand Work' }).tap()
+    const row = fileRow(page, 'Plan')
+    await expect(row).toHaveAttribute('aria-selected', 'false')
+    for (const name of ['Star note', 'Rename Plan.md', 'Delete Plan.md']) {
+      const action = row.getByRole('button', { name })
+      await expect(action).toHaveCSS('opacity', '1')
+      await expect(action).toHaveCSS('pointer-events', 'auto')
+    }
+
+    await row.getByRole('button', { name: 'Rename Plan.md' }).tap()
+    const box = tree(page).getByRole('textbox')
+    await expect(box).toHaveValue('Plan')
+    await box.press('Escape')
+    await expect(box).toHaveCount(0)
+
+    await row.getByRole('button', { name: 'Star note' }).tap()
+    await expect(row.getByRole('button', { name: 'Remove star' })).toHaveCSS('opacity', '1')
+    await expect(row).toHaveAttribute('aria-selected', 'false')
+
+    // The name still opens the note on the first tap.
+    await row.getByRole('button', { name: 'Plan', exact: true }).tap()
+    await expect(row).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('.tiptap').filter({ hasText: 'Plan' })).toBeVisible()
+  })
+
+  test('35.11 A long press on a file or a folder opens its menu', async ({ vaultPage: page }) => {
+    await writeVaultFile(page, 'Work/Plan.md', '# Plan\n')
+    const work = tree(page).getByRole('button', { name: 'Expand Work' })
+    const menu = page.getByRole('menu')
+    const item = (name: string) => menu.getByRole('menuitem', { name, exact: true })
+
+    await longPress(page, work)
+    for (const name of ['New subfolder', 'Rename', 'Icon…', 'Delete folder']) {
+      await expect(item(name)).toBeVisible()
+    }
+    await item('Icon…').tap()
+    await expect(page.getByRole('dialog', { name: 'Icon' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
+    // The press opened the menu only: the folder is still closed.
+    await work.tap()
+    const row = fileRow(page, 'Plan')
+    const name = row.getByRole('button', { name: 'Plan', exact: true })
+    await longPress(page, name)
+    for (const label of ['Open', 'Star', 'Rename', 'Delete Plan.md']) {
+      await expect(item(label)).toBeVisible()
+    }
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(row).toHaveAttribute('aria-selected', 'false')
+
+    await longPress(page, name)
+    await item('Rename').tap()
+    await expect(tree(page).getByRole('textbox')).toHaveValue('Plan')
   })
 })

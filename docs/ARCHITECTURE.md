@@ -91,7 +91,7 @@ view no longer puts it in a list: it names the view the tree row highlights.
 Folders are named in the tree itself — a text box in the new or renamed
 folder's own row (`FolderNameInput`), no dialog. Star, rename and delete on a
 tree row stay hidden until the row is hovered, focused, or (for a file) selected;
-a folder's always show where nothing hovers (`useNoHover`), and
+file and folder actions always show where nothing hovers (`useNoHover`), and
 a starred file keeps its star visible. The note editor's right column starts
 collapsed; the rail's Chat button opens the column with the chat panel
 expanded. Outline is left out when the note has no headings. Opening a

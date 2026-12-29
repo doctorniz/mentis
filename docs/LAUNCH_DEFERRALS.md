@@ -187,7 +187,7 @@ _Last reviewed 2026-10-13._
 - [ ] **Canvas (mobile / narrow)** — visible drawing area, repaint after view switches, pinch-zoom/two-finger pan, gesture aborts strokes and selections.
 - [ ] **PDF suite** — on a phone: fitted width, finger pan, two-finger resize; side column (P2), text boxes, pen vs highlight colors (P14), autosave (P12/P13/P15), persistence + thumbnails, comments (P6/P7), signatures (P8), add page (P9), forms (P10), text search (P11).
 - [ ] **Backlinks section** — wide vs narrow layout in the unified right column; collapse persistence; resize edge cases.
-- [ ] **Notes vault tree** — collapse/expand, mobile drawer, DnD refresh (C21), context menu (C21b). On a phone, star/rename/delete stay hidden until a file row is selected; a long-press still opens the row menu. A starred file still shows its star.
+- [ ] **Notes vault tree** — collapse/expand, mobile drawer, DnD refresh (C21), context menu (C21b). On a tablet, star/rename/delete show on every file row, selected or not; a long-press still opens the row menu. A starred file still shows its star.
 - [ ] **Note right column** — a first open starts collapsed to the thin rail. Expand it: Outline is absent on a note with no headings, and appears once a heading is added. With chat on, the rail's Chat button opens the chat panel. Collapse again, reload: it stays collapsed.
 - [ ] **Sync — Settings & OAuth** — Sync tab connect/disconnect, `/auth/dropbox` return, push-after-save without a separate enable toggle, remote edits pull on poll.
 - [ ] **Branding / license** — Mentis naming everywhere; the brain icon on the web, Windows and Android; README + LICENSE agreement.
