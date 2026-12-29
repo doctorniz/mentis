@@ -76,26 +76,73 @@ describe('the open note in the file tree', () => {
   })
 })
 
+/** Only the no-hover query answers `noHover`; any other media query does not match. */
+const stubHover = (noHover: boolean) =>
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: noHover && query.includes('(hover: none)'),
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+
 describe('file tree row actions', () => {
-  beforeEach(async () => {
+  const renderTree = async (noHover: boolean, starredPaths: string[] = []) => {
+    stubHover(noHover)
     onDisk = NOTE
-    useFileTreeStore.setState({ selectedPath: null })
+    useFileTreeStore.setState({ selectedPath: null, starredPaths })
     useUiStore.setState({ activeView: 'vault' })
+    // The Starred list is left out: only the row is under test.
     render(createElement(NotesFileTree, { vaultFs, starredPaths: [], pinnedViews: true }))
     await screen.findByRole('treeitem', { name: /Welcome/ })
+  }
+  afterEach(() => {
+    cleanup()
+    useFileTreeStore.setState({ starredPaths: [] })
+    vi.unstubAllGlobals()
   })
-  afterEach(cleanup)
 
-  it('stay hidden until the file is selected', () => {
-    const shown = () =>
-      screen
-        .getByRole('button', { name: 'Rename Welcome.md' })
-        .className.split(' ')
-        .includes('opacity-100')
-    expect(shown()).toBe(false)
+  const classes = (name: string) => screen.getByRole('button', { name }).className.split(' ')
+  const ACTIONS = ['Star note', 'Rename Welcome.md', 'Delete Welcome.md']
+  const expectShown = (c: string[]) => {
+    expect(c).toEqual(expect.arrayContaining(['pointer-events-auto', 'opacity-100']))
+    expect(c).not.toContain('opacity-0')
+    expect(c).not.toContain('pointer-events-none')
+  }
+
+  it('stay hidden until the file is selected', async () => {
+    await renderTree(false)
+    for (const c of ACTIONS.map(classes)) {
+      expect(c).toEqual(
+        expect.arrayContaining([
+          'pointer-events-none',
+          'opacity-0',
+          'group-hover:opacity-100',
+          'group-focus-within:opacity-100',
+        ]),
+      )
+      expect(c).not.toContain('opacity-100')
+      expect(c).not.toContain('pointer-events-auto')
+    }
 
     act(() => useFileTreeStore.getState().setSelectedPath(NOTE))
-    expect(shown()).toBe(true)
+    ACTIONS.map(classes).forEach(expectShown)
+  })
+
+  it('show and take taps on an unselected file where nothing hovers', async () => {
+    await renderTree(true)
+    expect(noteRow().getAttribute('aria-selected')).toBe('false')
+    ACTIONS.map(classes).forEach(expectShown)
+  })
+
+  it.each([false, true])('keep a starred file’s star as it is (no hover: %s)', async (noHover) => {
+    await renderTree(noHover, [NOTE])
+    expect(classes('Remove star')).toEqual([
+      'shrink-0',
+      'rounded',
+      'p-1',
+      'transition-opacity',
+      'text-accent',
+      'opacity-100',
+    ])
   })
 })
 
@@ -106,13 +153,8 @@ describe('folder row actions', () => {
       dir ? [] : [{ name: 'Work', path: 'Work', type: 'other', isDirectory: true }],
   } as unknown as FileSystemAdapter
 
-  /** Only the no-hover query answers `noHover`; any other media query does not match. */
   const renderTree = async (noHover: boolean) => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: noHover && query.includes('(hover: none)'),
-      addEventListener() {},
-      removeEventListener() {},
-    }))
+    stubHover(noHover)
     useFileTreeStore.setState({ selectedPath: null, expandedPaths: {} })
     useUiStore.setState({ activeView: 'vault' })
     render(
