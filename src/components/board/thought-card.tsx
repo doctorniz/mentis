@@ -21,34 +21,43 @@ import { useMediaQuery } from '@/lib/browser/use-media-query'
 import { useNoHover } from '@/lib/browser/use-no-hover'
 import { useBoardStore } from '@/stores/board'
 import { useVaultStore } from '@/stores/vault'
-import type { BoardItem, ThoughtColor } from '@/types/board'
+import { THOUGHT_COLORS, type BoardItem, type ThoughtColor } from '@/types/board'
 import { cn } from '@/utils/cn'
 import { useUiStore } from '@/stores/ui'
 import { useEditorStore } from '@/stores/editor'
 import { HOME_VIEW } from '@/core/registries'
 import { toast } from '@/stores/toast'
 
-const COLOR_CLASSES: Record<ThoughtColor, { bg: string; border: string }> = {
+const COLOR_CLASSES: Record<ThoughtColor, { bg: string; border: string; dot: string }> = {
   yellow: {
     bg: 'bg-amber-50 dark:bg-amber-900/40',
     border: 'border-amber-200/60 dark:border-amber-800/40',
+    dot: 'bg-amber-400',
   },
-  blue: { bg: 'bg-sky-50 dark:bg-sky-900/40', border: 'border-sky-200/60 dark:border-sky-800/40' },
+  blue: {
+    bg: 'bg-sky-50 dark:bg-sky-900/40',
+    border: 'border-sky-200/60 dark:border-sky-800/40',
+    dot: 'bg-sky-400',
+  },
   pink: {
     bg: 'bg-pink-50 dark:bg-pink-900/40',
     border: 'border-pink-200/60 dark:border-pink-800/40',
+    dot: 'bg-pink-400',
   },
   green: {
     bg: 'bg-emerald-50 dark:bg-emerald-900/40',
     border: 'border-emerald-200/60 dark:border-emerald-800/40',
+    dot: 'bg-emerald-400',
   },
   purple: {
     bg: 'bg-violet-50 dark:bg-violet-900/40',
     border: 'border-violet-200/60 dark:border-violet-800/40',
+    dot: 'bg-violet-400',
   },
   white: {
     bg: 'bg-white dark:bg-zinc-800',
     border: 'border-zinc-200/60 dark:border-zinc-700/40',
+    dot: 'bg-zinc-300 dark:bg-zinc-600',
   },
 }
 
@@ -338,6 +347,53 @@ function TranscribeButton({ item }: { item: BoardItem }) {
   )
 }
 
+/** The colours a thought can have. `large`: a finger's size, for the sheet. */
+function ColorDots({
+  color,
+  onPick,
+  large = false,
+}: {
+  color: ThoughtColor
+  onPick: (color: ThoughtColor) => void
+  large?: boolean
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Color"
+      className={cn('flex items-center', large && 'justify-between py-1')}
+    >
+      {THOUGHT_COLORS.map((c) => (
+        <button
+          key={c}
+          type="button"
+          onClick={() => onPick(c)}
+          aria-label={`${c[0]!.toUpperCase()}${c.slice(1)}`}
+          aria-pressed={c === color}
+          className={cn('flex items-center justify-center', large ? 'size-11' : 'size-[22px]')}
+        >
+          <span
+            className={cn(
+              'rounded-full',
+              large ? 'size-7' : 'size-3.5',
+              COLOR_CLASSES[c].dot,
+              c === color && 'ring-2 ring-current',
+            )}
+          />
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Every save an editor has started, including the one it makes as it closes. */
+async function savesDone() {
+  for (let save: Promise<void> | null = null; save !== lastSave; ) {
+    save = lastSave
+    await save
+  }
+}
+
 /** Delete a thought and its recording, with an Undo that puts both back. */
 async function deleteThought(fs: FileSystemAdapter, item: BoardItem) {
   try {
@@ -372,6 +428,7 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
   const activeItemPath = useBoardStore((s) => s.activeItemPath)
   const setActiveItem = useBoardStore((s) => s.setActiveItem)
   const moveToVault = useBoardStore((s) => s.moveToVault)
+  const updateItemMeta = useBoardStore((s) => s.updateItemMeta)
   const isEditing = activeItemPath === item.path
   const highlighted = useBoardStore((s) => s.highlightPath === item.path)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -379,6 +436,7 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
   const phone = useMediaQuery(MOBILE_NAV_MEDIA_QUERY)
   const noHover = useNoHover()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [coloring, setColoring] = useState(false)
 
   // Just added from elsewhere: bring it into view and mark it for a moment.
   useEffect(() => {
@@ -418,6 +476,13 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
     })()
   }
 
+  const recolor = (color: ThoughtColor) => {
+    endEdit()
+    setColoring(false)
+    // A save writes the whole file: only after it, or one would undo the other.
+    void savesDone().then(() => updateItemMeta(vaultFs, item.path, { color }))
+  }
+
   const isEmpty = !item.body.trim() && !item.title
 
   return (
@@ -436,7 +501,10 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
           highlighted && ['ring-accent ring-2', !phone && 'shadow-md'],
         )}
         onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
+        onMouseLeave={() => {
+          setHovered(false)
+          setColoring(false)
+        }}
         onClick={() => {
           if (!isEditing) setActiveItem(item.path)
         }}
@@ -514,6 +582,17 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => e.stopPropagation()}
               >
+                {coloring && <ColorDots color={item.color} onPick={recolor} />}
+                <button
+                  type="button"
+                  onClick={() => setColoring((on) => !on)}
+                  className="text-fg-tertiary hover:text-accent hover:bg-accent/10 rounded-md p-1 transition-colors"
+                  aria-label="Change color"
+                  aria-expanded={coloring}
+                  title="Change color"
+                >
+                  <span className={cn('block size-3.5 rounded-full', colors.dot)} />
+                </button>
                 <button
                   type="button"
                   onClick={move}
@@ -538,6 +617,14 @@ export function ThoughtCard({ item }: { item: BoardItem }) {
       </div>
       {menuOpen && (
         <Sheet title={item.title || 'Thought'} showTitle onClose={() => setMenuOpen(false)}>
+          <ColorDots
+            large
+            color={item.color}
+            onPick={(color) => {
+              setMenuOpen(false)
+              recolor(color)
+            }}
+          />
           <SheetRow
             icon={ArrowUpRight}
             label="Move to Vault"

@@ -1,11 +1,11 @@
-import { test, expect, navigateTo, writeVaultFile } from './fixtures'
+import { test, expect, navigateTo, readVaultFile, writeVaultFile } from './fixtures'
 
 /**
  * Board (quick capture) E2E tests — QA plan section 6.
  *
  * The Board is a masonry-layout notice board at Ctrl+5. Thoughts are
- * markdown files in Thoughts/. Cards support inline Tiptap editing,
- * color on creation, and audio/image attachments.
+ * markdown files in Thoughts/. They are added from the bar at the bottom;
+ * cards support inline Tiptap editing, a color, and audio/image attachments.
  */
 
 /* ------------------------------------------------------------------ */
@@ -16,17 +16,56 @@ import { test, expect, navigateTo, writeVaultFile } from './fixtures'
 async function openBoard(page: import('@playwright/test').Page) {
   await navigateTo(page, 'board')
   await page.waitForTimeout(600)
-  await expect(page.getByRole('heading', { name: 'Thoughts' })).toBeVisible()
+  await expect(captureBar(page)).toBeVisible()
 }
 
-/** Create a thought via the toolbar button and wait for editor to mount. */
+/** The bar docked at the bottom of Thoughts. */
+function captureBar(page: import('@playwright/test').Page) {
+  return page.getByRole('main').getByRole('textbox', { name: 'Capture' })
+}
+
+/** Capture a thought from the bottom bar. */
+async function captureThought(page: import('@playwright/test').Page, text: string) {
+  await captureBar(page).fill(text)
+  await captureBar(page).press('Enter')
+  await expect(captureBar(page)).toHaveValue('')
+  await expect(cardByText(page, text)).toBeVisible()
+}
+
+/** Capture a thought, open it, and empty its editor. */
 async function createThought(page: import('@playwright/test').Page) {
-  // Use the "Add thought" button (empty state) or toolbar "Thought" button
-  const addBtn = page
-    .getByRole('button', { name: /add thought/i })
-    .or(page.getByRole('button', { name: /^Thought$/i }))
-  await addBtn.first().click()
-  await page.waitForTimeout(600)
+  await captureThought(page, 'New idea')
+  await cardByText(page, 'New idea').locator('.board-card-prose').click()
+  await expect(boardEditor(page)).toBeFocused()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Delete')
+}
+
+/** The text of the only file in Thoughts/, or '' until there is one. */
+async function onlyThought(page: import('@playwright/test').Page) {
+  const names = await vaultFileNames(page, 'Thoughts')
+  return names.length === 1 ? readVaultFile(page, `Thoughts/${names[0]}`) : ''
+}
+
+/** What a folder of the vault holds. */
+async function vaultFileNames(page: import('@playwright/test').Page, folder: string) {
+  return page.evaluate(async (folder) => {
+    type Dir = FileSystemDirectoryHandle & { values(): AsyncIterable<FileSystemHandle> }
+    const names: string[] = []
+    try {
+      const root = await navigator.storage.getDirectory()
+      const vaults = (await root.getDirectoryHandle('vaults')) as Dir
+      for await (const vault of vaults.values()) {
+        const dir = (await (vault as Dir).getDirectoryHandle(folder)) as Dir
+        for await (const entry of dir.values()) {
+          if (entry.kind === 'file') names.push(entry.name)
+        }
+      }
+    } catch {
+      // Not there yet.
+    }
+    return names
+  }, folder)
 }
 
 /** Locate a card in the masonry grid by its visible text. */
@@ -66,33 +105,36 @@ test.describe('6.1 Thought CRUD', () => {
     ).toBeVisible()
   })
 
-  test('6.1.2 Set color — verify visual change on creation', async ({ vaultPage: page }) => {
-    // Right-click the "Thought" / "Add thought" button to get the color picker
-    const addBtn = page
-      .getByRole('button', { name: /add thought/i })
-      .or(page.getByRole('button', { name: /^Thought$/i }))
-    await addBtn.first().click({ button: 'right' })
-    await page.waitForTimeout(400)
+  test('6.1.2 Change color — on the card and in the file', async ({ vaultPage: page }) => {
+    await captureThought(page, 'Paint the shed')
+    const card = cardByText(page, 'Paint the shed')
+    await expect(card).toHaveClass(/bg-amber-50/)
 
-    // Pick a non-default color (e.g. blue)
-    const blueOption = page.getByRole('button', { name: /blue thought/i })
-    if (await blueOption.isVisible({ timeout: 2_000 }).catch(() => false)) {
-      await blueOption.click()
-      await page.waitForTimeout(600)
+    await card.hover()
+    await card.getByRole('button', { name: 'Change color' }).click()
+    await expect(card.getByRole('button', { name: 'Yellow' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await card.getByRole('button', { name: 'Blue' }).click()
 
-      const editor = boardEditor(page)
-      await expect(editor).toBeVisible()
-      await editor.pressSequentially('# Blue thought')
-      await page.keyboard.press('Escape')
-      await page.waitForTimeout(400)
+    await expect(card).toHaveClass(/bg-sky-50/)
+    await expect(card.getByRole('group', { name: 'Color' })).toBeHidden()
+    await expect.poll(() => onlyThought(page)).toMatch(/^color: blue$/m)
+    expect(await onlyThought(page)).toContain('Paint the shed')
+  })
 
-      // The card should have a blue-tinted background class
-      const card = cardByText(page, 'Blue thought')
-      await expect(card).toBeVisible()
-      // Blue cards get blue bg/border classes from thought-card.tsx
-      const classes = await card.getAttribute('class')
-      expect(classes).toMatch(/sky/) // "blue" maps to sky-* classes in thought-card.tsx
-    }
+  test('6.1.2b Change color while typing — keeps the text', async ({ vaultPage: page }) => {
+    await createThought(page)
+    await page.keyboard.type('Half a sentence')
+    const card = page.locator('.break-inside-avoid')
+    await card.getByRole('button', { name: 'Change color' }).click()
+    await card.getByRole('button', { name: 'Green' }).click()
+
+    await expect(card).toHaveClass(/bg-emerald-50/)
+    await expect(card).toContainText('Half a sentence')
+    await expect.poll(() => onlyThought(page)).toMatch(/^color: green$/m)
+    expect(await onlyThought(page)).toContain('Half a sentence')
   })
 
   test('6.1.3 Inline edit title — blur — verify saved', async ({ vaultPage: page }) => {
@@ -173,7 +215,9 @@ test.describe('6.1 Thought CRUD', () => {
     // Card should be removed
     await expect(cardByText(page, 'Delete me')).toBeHidden()
 
-    await page.getByRole('button', { name: 'Undo' }).click()
+    // The capture bar still offers its own Undo.
+    const toast = page.getByRole('status').filter({ hasText: 'Deleted the thought' })
+    await toast.getByRole('button', { name: 'Undo' }).click()
     await expect(cardByText(page, 'Delete me')).toBeVisible()
   })
 
@@ -211,15 +255,23 @@ test.describe('6.1 Thought CRUD', () => {
 /* ================================================================== */
 
 test.describe('6.2 Image Thoughts', () => {
-  test.fixme('6.2.1 Drag image onto board — image thought created', async ({ vaultPage: page }) => {
-    // The board uses a file picker (Image button), not native drag-drop.
-    // To automate: locate the hidden file input behind the Image button
-    // and use page.setInputFiles(). Manual drag-drop testing recommended.
+  test('6.2.1 Photo in the bottom bar — image thought created', async ({ vaultPage: page }) => {
     await openBoard(page)
+    const chooser = page.waitForEvent('filechooser')
+    await page.getByRole('main').getByRole('button', { name: 'Photo', exact: true }).click()
+    const picker = await chooser
+    // An image is chosen, not taken: no camera on a tablet either.
+    expect(await picker.element().getAttribute('capture')).toBeNull()
+    await picker.setFiles({
+      name: 'dot.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>'),
+    })
 
-    // The Image button triggers a hidden <input type="file">
-    // await page.getByRole('button', { name: 'Add image to board' }).click()
-    // await page.locator('input[type="file"][accept="image/*"]').setInputFiles('path/to/image.png')
+    await expect(page.locator('[data-highlighted] img')).toHaveJSProperty('naturalWidth', 8)
+    await expect(cardByText(page, 'Photo')).toHaveCount(1)
+    expect(await vaultFileNames(page, 'Attachments')).toEqual([expect.stringMatching(/\.svg$/)])
+    expect(await onlyThought(page)).toMatch(/!\[Photo [^\]]+\]\(Attachments\/[^)]+\.svg\)/)
   })
 })
 
@@ -241,7 +293,9 @@ test.describe('6.3 Layout & Edge Cases', () => {
   test('6.3.2 Empty board — shows empty state', async ({ vaultPage: page }) => {
     // On a fresh vault, the board should be empty
     await expect(page.getByText('Your board is empty.')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Add a thought' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add a thought' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Add image to board' })).toHaveCount(0)
+    await expect(captureBar(page)).toBeVisible()
   })
 
   test('6.3.4 Rapid create/delete — no state desync', async ({ vaultPage: page }) => {
