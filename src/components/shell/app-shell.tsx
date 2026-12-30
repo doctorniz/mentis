@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { MainSidebar } from '@/components/shell/main-sidebar'
 import { markShellReady } from '@/lib/startup-mark'
 import { ViewRouter } from '@/components/shell/view-router'
@@ -124,16 +124,19 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
   const [loginPrompt, setLoginPrompt] = useState<DesktopSettings | null>(null)
   if (paletteOpen && !paletteMounted) setPaletteMounted(true)
 
+  /** The one way settings open; without a tab, where they open by default. */
+  const openSettings = useCallback((tab?: SettingsTabId) => {
+    setSettingsInitialTab(tab)
+    setSettingsOpen(true)
+  }, [])
+
   const paletteShell = useMemo(
     () => ({
-      openSettings: (tab?: SettingsTabId) => {
-        setSettingsInitialTab(tab)
-        setSettingsOpen(true)
-      },
+      openSettings,
       openShortcuts: () => setShortcutsOpen(true),
       closeVault: onCloseVault,
     }),
-    [onCloseVault],
+    [onCloseVault, openSettings],
   )
 
   const [remindersReady, setRemindersReady] = useState(false)
@@ -213,13 +216,10 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
   }, [vaultFs])
 
   useEffect(() => {
-    function onOpenAiSettings() {
-      setSettingsInitialTab('models')
-      setSettingsOpen(true)
-    }
+    const onOpenAiSettings = () => openSettings('models')
     window.addEventListener('ink:open-settings-ai', onOpenAiSettings)
     return () => window.removeEventListener('ink:open-settings-ai', onOpenAiSettings)
-  }, [])
+  }, [openSettings])
 
   useEffect(() => {
     function onBeforeUnload(e: BeforeUnloadEvent) {
@@ -296,13 +296,7 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
 
   return (
     <div className="bg-bg safe-top safe-x md:safe-bottom flex h-screen h-svh w-full overflow-hidden">
-      <MainSidebar
-        onCloseVault={onCloseVault}
-        onOpenSettings={() => {
-          setSettingsInitialTab(undefined)
-          setSettingsOpen(true)
-        }}
-      />
+      <MainSidebar onCloseVault={onCloseVault} onOpenSettings={() => openSettings()} />
       <main className="bg-bg md:bg-bg-secondary flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {isPhone && (
           <Suspense fallback={null}>
@@ -313,13 +307,7 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
         <ViewRouter />
         {isPhone ? (
           <Suspense fallback={null}>
-            <PhoneSheets
-              onCloseVault={onCloseVault}
-              onOpenSettings={() => {
-                setSettingsInitialTab(undefined)
-                setSettingsOpen(true)
-              }}
-            />
+            <PhoneSheets onCloseVault={onCloseVault} onOpenSettings={() => openSettings()} />
           </Suspense>
         ) : (
           <Suspense fallback={null}>
@@ -362,10 +350,7 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
         <Suspense fallback={null}>
           <SettingsDialog
             open={settingsOpen}
-            onOpenChange={(o) => {
-              setSettingsOpen(o)
-              if (!o) setSettingsInitialTab(undefined)
-            }}
+            onOpenChange={setSettingsOpen}
             initialTab={settingsInitialTab}
           />
         </Suspense>

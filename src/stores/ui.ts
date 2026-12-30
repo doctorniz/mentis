@@ -75,7 +75,6 @@ function readStoredTheme(): ThemeChoice {
 }
 
 function readStoredTabView(): TabView {
-  if (typeof window === 'undefined') return 'auto'
   try {
     const v = localStorage.getItem('ink-tab-view')
     if (v === 'always' || v === 'never') return v

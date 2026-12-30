@@ -53,7 +53,7 @@ export interface ChatUsage {
   output: number
 }
 
-/** Supported provider ids. */
+/** The built-in providers. */
 export type ChatProviderId =
   | 'openrouter'
   | 'anthropic'
@@ -62,15 +62,30 @@ export type ChatProviderId =
   | 'ollama'
   | 'llamacpp'
 
+/** A provider the person added. Generated once and never derived from its name or address, so either can change. */
+export type CustomProviderId = `custom:${string}`
+
+/** Any provider: built in, or one of `ChatSettings.providers`. */
+export type ChatProviderRef = ChatProviderId | CustomProviderId
+
+/** An OpenAI-compatible server the person added. Syncs with the vault; its key does not. */
+export interface ChatProviderInstance {
+  id: CustomProviderId
+  name: string
+  /** Requests go to exactly this address plus `/models` or `/chat/completions`. */
+  baseUrl: string
+  keyRequired: boolean
+}
+
 /** A model chosen in Settings, to switch to from the composer. */
 export interface ChatPick {
-  provider: ChatProviderId
+  provider: ChatProviderRef
   model: string
 }
 
 /** Provider + model of a thread's first message. Informational: the model can change per message. */
 export interface ChatThreadBinding {
-  provider: ChatProviderId
+  provider: ChatProviderRef
   model: string
 }
 
@@ -118,8 +133,8 @@ export interface ChatThread {
 }
 
 /**
- * Per-vault AI settings. API keys do NOT live here — they go in the
- * IndexedDB key store keyed by `(provider, vaultId)`. Config that IS safe
+ * Per-vault AI settings. API keys do NOT live here — they go in this
+ * device's key store, one per provider (`key-store.ts`). Config that IS safe
  * to ship in the vault's `config.json` (and therefore sync to Dropbox)
  * lives here.
  */
@@ -127,19 +142,21 @@ export interface ChatSettings {
   /** Chat is off until the person turns it on in Settings. Off, none of it runs, and only the phone's greyed-out Ask shows. */
   enabled: boolean
   /** The provider chat uses now: the last model picked. Null until one is chosen. */
-  provider: ChatProviderId | null
+  provider: ChatProviderRef | null
   /** Model id as the provider names it, e.g. `anthropic/claude-sonnet-4`. Empty until chosen. */
   model: string
   /** The models to switch between in the composer, from any provider. */
   picks: ChatPick[]
+  /** Providers the person added, besides the built-in ones. */
+  providers?: ChatProviderInstance[]
   /**
    * Context window in tokens, typed per model (key `provider|model`). Wins over
    * what the provider reports, and fills in where it reports none.
    */
   contextWindows?: Record<string, number>
   /**
-   * Base URL per provider; blank or absent = the provider's default. Kept per
-   * provider so an address typed for one never receives another's key.
+   * Base URL per built-in provider; blank or absent = the provider's default.
+   * Kept per provider so an address typed for one never receives another's key.
    */
   baseUrls?: Partial<Record<ChatProviderId, string>>
   /**

@@ -1,3 +1,4 @@
+import { providerInfo, typedBaseUrl } from '@/lib/chat/providers/meta'
 import { useChatModels } from '@/lib/chat/use-chat-models'
 import { contextWindowFor } from '@/lib/chat/usage'
 import type { ChatSettings } from '@/types/chat'
@@ -15,9 +16,9 @@ export function useContextWindow(
   const pick = provider && model ? { provider, model } : null
   const typed = pick ? contextWindowFor(settings, pick) : undefined
   const { models } = useChatModels(
-    provider,
+    provider && providerInfo(provider, settings.providers),
     apiKey,
-    provider ? settings.baseUrls?.[provider] : undefined,
+    provider ? typedBaseUrl(provider, settings) : undefined,
     !!pick && typed === undefined,
   )
   if (!pick) return undefined

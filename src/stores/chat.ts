@@ -17,7 +17,7 @@ import {
   summaryWire,
 } from '@/lib/chat/compact'
 import { getProvider, toWire } from '@/lib/chat/providers'
-import { providerNeedsApiKey } from '@/lib/chat/providers/meta'
+import { providerNeedsApiKey, typedBaseUrl } from '@/lib/chat/providers/meta'
 import type { ChatMessage, ChatSettings, ChatThread } from '@/types/chat'
 
 /**
@@ -192,13 +192,13 @@ export const useChatStore = create<ChatState>()(
         })
         return
       }
-      if (!apiKey && providerNeedsApiKey(settings.provider)) {
+      if (!apiKey && providerNeedsApiKey(settings.provider, settings.providers)) {
         set((s) => {
           s.error = 'Add an API key in Settings → Models & Providers to start chatting.'
         })
         return
       }
-      const provider = getProvider(settings.provider)
+      const provider = getProvider(settings.provider, settings.providers)
       if (!provider) {
         set((s) => {
           s.error = `Provider "${settings.provider}" is not available yet.`
@@ -222,7 +222,7 @@ export const useChatStore = create<ChatState>()(
             provider,
             model: settings.model,
             apiKey,
-            baseUrl: settings.baseUrls?.[settings.provider],
+            baseUrl: typedBaseUrl(settings.provider, settings),
             messages: thread.messages,
             summary,
             signal: abort.signal,
@@ -317,7 +317,7 @@ export const useChatStore = create<ChatState>()(
           model: settings.model,
           messages: wire,
           apiKey,
-          baseUrl: settings.baseUrls?.[settings.provider],
+          baseUrl: typedBaseUrl(settings.provider, settings),
           signal: abort.signal,
         })) {
           if (abort.signal.aborted) break

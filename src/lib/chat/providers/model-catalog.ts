@@ -7,7 +7,7 @@
 import type { ChatProviderId } from '@/types/chat'
 import { ollamaDesktopHint } from './ollama'
 import { plainBase, v1Base } from './openai-compat'
-import { providerMeta } from './meta'
+import { isCustomProvider, providerMeta, type ProviderInfo } from './meta'
 
 export interface ModelEntry {
   id: string
@@ -75,19 +75,34 @@ async function llamaServerWindow(base: string, headers?: Record<string, string>)
   }
 }
 
+/** The request never got an answer, as opposed to getting an error. */
+const unreachable = (err: unknown) =>
+  err instanceof TypeError || (err instanceof DOMException && err.name === 'TimeoutError')
+
 /**
  * The models a provider offers right now. Throws, with a message fit to show,
  * when the provider cannot be reached or refuses the key.
  */
 export async function fetchModels(
-  provider: ChatProviderId,
+  provider: ChatProviderId | ProviderInfo,
   apiKey: string,
   baseUrl?: string,
 ): Promise<ModelEntry[]> {
-  const meta = providerMeta(provider)
+  const meta: ProviderInfo = typeof provider === 'string' ? providerMeta(provider) : provider
+  const { id } = meta
   const bearer = apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined
 
-  switch (provider) {
+  if (isCustomProvider(id)) {
+    const base = plainBase(baseUrl, meta.defaultBaseUrl)
+    try {
+      return fromOpenAIList(await getJson<OpenAIList>(meta.label, `${base}/models`, bearer))
+    } catch (err) {
+      if (unreachable(err)) throw new Error(`Cannot reach ${meta.label} at ${base}.`)
+      throw err
+    }
+  }
+
+  switch (id) {
     case 'openai': {
       const base = plainBase(baseUrl, meta.defaultBaseUrl)
       const json = await getJson<OpenAIList>('OpenAI', `${base}/models`, bearer)
@@ -147,7 +162,7 @@ export async function fetchModels(
       try {
         const json = await getJson<OpenAIList>(meta.label, `${base}/models`, bearer)
         const models = fromOpenAIList(json)
-        if (provider === 'llamacpp') {
+        if (id === 'llamacpp') {
           // One server runs one window; the model's training length is the fallback.
           const running = await llamaServerWindow(base, bearer)
           return models.map((m) => {
@@ -158,11 +173,8 @@ export async function fetchModels(
         }
         return models
       } catch (err) {
-        if (
-          err instanceof TypeError ||
-          (err instanceof DOMException && err.name === 'TimeoutError')
-        ) {
-          const hint = provider === 'ollama' ? ollamaDesktopHint() : ''
+        if (unreachable(err)) {
+          const hint = id === 'ollama' ? ollamaDesktopHint() : ''
           throw new Error(`Cannot reach ${meta.label} at ${base}.${hint}`)
         }
         throw err

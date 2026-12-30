@@ -1,5 +1,5 @@
-import type { ChatPick, ChatSettings } from '@/types/chat'
-import { providerMeta } from '@/lib/chat/providers/meta'
+import type { ChatPick, ChatSettings, CustomProviderId } from '@/types/chat'
+import { customInfo, PROVIDERS_META } from '@/lib/chat/providers/meta'
 
 export const samePick = (a: ChatPick, b: ChatPick) =>
   a.provider === b.provider && a.model === b.model
@@ -33,5 +33,18 @@ export function withoutPick(s: ChatSettings, pick: ChatPick): ChatSettings {
   return { ...s, picks, provider: next?.provider ?? null, model: next?.model ?? '' }
 }
 
-/** Provider name and model, for a thread's header or a picker row. */
-export const pickLabel = (p: ChatPick) => `${providerMeta(p.provider).label} · ${p.model}`
+/**
+ * The settings without an added provider: its models and their windows go with
+ * it, and if one was in use, the first pick left is. Its key is cleared apart.
+ */
+export function withoutProvider(s: ChatSettings, id: CustomProviderId): ChatSettings {
+  const next = s.picks.filter((p) => p.provider === id).reduce(withoutPick, s)
+  return { ...next, providers: next.providers?.filter((p) => p.id !== id) }
+}
+
+/** The picks under their provider's name: built-in ones first, then those added, each in its list's order. */
+export function groupPicks(s: Pick<ChatSettings, 'picks' | 'providers'>) {
+  return [...PROVIDERS_META, ...(s.providers ?? []).map(customInfo)]
+    .map(({ id, label }) => ({ id, label, picks: s.picks.filter((p) => p.provider === id) }))
+    .filter((g) => g.picks.length > 0)
+}

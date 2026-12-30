@@ -107,6 +107,10 @@ export function ChatPanel({
     return () => window.removeEventListener(CHAT_KEY_CHANGED_EVENT, handler)
   }, [])
 
+  // A local server needs no key; one is sent only if it was saved.
+  const optional =
+    !!settings.provider && !providerNeedsApiKey(settings.provider, settings.providers)
+
   useEffect(() => {
     let cancelled = false
     setKeyChecked(false)
@@ -115,8 +119,6 @@ export function ChatPanel({
       setKeyChecked(true)
       return
     }
-    // A local server needs no key; one is sent only if it was saved.
-    const optional = !providerNeedsApiKey(settings.provider)
     void getChatKey(settings.provider)
       .then((rec) => {
         if (cancelled) return
@@ -131,7 +133,7 @@ export function ChatPanel({
     return () => {
       cancelled = true
     }
-  }, [settings.provider, keyVersion])
+  }, [settings.provider, optional, keyVersion])
 
   // Autoscroll to bottom on new messages / streaming deltas.
   useEffect(() => {

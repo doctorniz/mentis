@@ -764,6 +764,27 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await expect(settings).toBeHidden()
   })
 
+  test('20.9c A provider’s settings fit a 390px screen', async ({ vaultPage: page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await enableChat(page)
+    await page.keyboard.press('Control+,')
+    const settings = page.getByRole('dialog', { name: 'Settings' })
+    await settings.getByRole('button', { name: 'Models & Providers' }).tap()
+    await settings.getByRole('button', { name: 'Add provider' }).tap()
+    await settings.getByLabel('Provider name').fill('A provider with a rather long name')
+    await settings.getByLabel('Provider address').fill('http://192.168.1.9:1234/v1')
+    await settings.getByRole('button', { name: 'Add', exact: true }).tap()
+    await expect(settings.getByRole('button', { name: 'Delete provider' })).toBeVisible()
+    await settings.getByRole('button', { name: /^OpenAI/ }).tap()
+    for (const field of await settings.locator('input, select, textarea').all()) {
+      const box = (await field.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(390)
+    }
+    const page_ = settings.locator('.overflow-y-auto').first()
+    expect(await page_.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  })
+
   test('20.10 Settings › Appearance picks the three tiles, kept across a relaunch', async ({
     vaultPage: page,
   }) => {

@@ -1,7 +1,7 @@
-import { providerMeta } from '@/lib/chat/providers/meta'
+import { providerInfo } from '@/lib/chat/providers/meta'
 import { uniqueVaultPath } from '@/lib/fs/unique-path'
 import type { FileSystemAdapter } from '@/lib/fs/types'
-import type { ChatProviderId, ChatThread } from '@/types/chat'
+import type { ChatSettings, ChatThread } from '@/types/chat'
 import { CHAT_DIR, type VaultConfig } from '@/types/vault'
 
 /** A chat saved to the vault: `Title.chat.md`, in the chat folder. */
@@ -28,10 +28,13 @@ export async function savedChatPath(
   return uniqueVaultPath(fs, path, CHAT_SUFFIX)
 }
 
-export function chatProviderLabel(id: ChatProviderId | null | undefined): string {
-  if (!id) return '—'
-  // A thread from a provider that no longer exists keeps its id as its name.
-  return providerMeta(id)?.label ?? id
+/** The name of the provider in use. */
+export function chatProviderLabel({
+  provider,
+  providers,
+}: Pick<ChatSettings, 'provider' | 'providers'>): string {
+  if (!provider) return '—'
+  return providerInfo(provider, providers)?.label ?? provider
 }
 
 export function vaultChatGreeting(): string {

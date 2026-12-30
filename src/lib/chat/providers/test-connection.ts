@@ -4,6 +4,7 @@
  */
 
 import type { ChatProviderId } from '@/types/chat'
+import type { ProviderInfo } from './meta'
 import { fetchModels, type ModelEntry } from './model-catalog'
 
 export interface TestResult {
@@ -13,7 +14,7 @@ export interface TestResult {
 }
 
 export async function testConnection(
-  provider: ChatProviderId,
+  provider: ChatProviderId | ProviderInfo,
   apiKey: string,
   baseUrl?: string,
 ): Promise<TestResult> {
