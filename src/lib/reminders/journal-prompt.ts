@@ -5,7 +5,7 @@ import { journalPath } from '@/lib/journal'
 import { toDateStr } from '@/lib/calendar'
 
 /**
- * The evening journal prompt: at the time set in Settings › Journal, a
+ * The evening journal prompt: at the time set in Settings › Behaviour, a
  * reminder to write, but only while the day has no journal yet. It has no
  * file of its own to record Done or Snooze in, so those are kept per vault in
  * this browser; losing them means at most one extra prompt.

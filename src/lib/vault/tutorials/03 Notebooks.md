@@ -5,7 +5,7 @@ A notebook is a folder. Folders inside it are its sections, and notes outside an
 - Home lists your notebooks. The folder button in the bar makes a new one.
 - In a notebook, the bar adds a note, photo or voice note there. **⋯** adds a canvas, mindmap, kanban board and more.
 - Tap **⋯** beside a note or notebook to rename, star, move or delete it.
-- Choose the tiles at the top of Home in Settings › Phone.
+- Choose the tiles at the top of Home in Settings › Appearance.
 
 **On a wide screen**
 

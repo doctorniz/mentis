@@ -26,7 +26,7 @@ function toParseResult(
 }
 
 /**
- * A task: a checkbox line added to the inbox note (Settings › Vault). Explicit modifiers first (`!2 #home
+ * A task: a checkbox line added to the inbox note (Settings › Behaviour). Explicit modifiers first (`!2 #home
  * >friday`, `every monday`); then, if no date was given, a natural-language
  * one — a day only, since a task has no time or range to keep the rest in.
  */

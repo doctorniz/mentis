@@ -108,7 +108,7 @@ Narrow screens (the phone app and the web app on a phone) share one layout:
 - Home (`components/shell/phone/phone-home.tsx`, the `tree` view): search and
   the vault menu (Bookmarks, Chat history, Graph, Files, New file, Settings,
   Close vault), today's journal, up to three tiles — Calendar, Tasks and
-  Thoughts until Settings › Phone picks others, this device's choice
+  Thoughts until Settings › Appearance picks others, this device's choice
   (`localStorage`) — and the vault's folders as notebooks, with Recent and
   Starred beside them. A notebook lists its folders as sections, then its
   files; root files are in Unfiled. A notebook's or section's ⋯ has Icon, kept
@@ -137,7 +137,7 @@ Narrow screens (the phone app and the web app on a phone) share one layout:
 
 Shared by the canvas and PDF ink (`src/lib/browser/pen.ts`):
 
-- **Palm rejection.** Settings › Editor › Pen › _Draw with_, kept on the
+- **Palm rejection.** Settings › Behaviour › Pen › _Draw with_, kept on the
   device: _Automatic_ (fingers draw until a pen is used, then only scroll and
   zoom for the session), _Pen only_, or _Pen and finger_. On the canvas,
   whatever lands while a pen or mouse is down is ignored, and a pen that lands

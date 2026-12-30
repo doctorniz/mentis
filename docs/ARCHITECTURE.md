@@ -73,6 +73,19 @@ File types are matched by suffix, longest first, so compound extensions work:
 views are `React.lazy` — opening a note never loads the PDF engine, the
 canvas or the spreadsheet grid.
 
+**Settings** has four fixed tabs (`SETTINGS_TABS` in `core/registries/settings.ts`):
+Appearance, Behaviour (one page: Vault, Editor, Data, and Desktop in the desktop
+app), Models & Providers, and Sync (absent on iOS). A section names its tab by id,
+and callers open settings by id (`openSettings('models')`), so a label can change.
+Opened without one they show Behaviour, or on a phone the list of tabs: there the
+dialog fills the screen and each tab is a page. The registry
+(`settings-registry.ts`) loads with the dialog, not at startup. Fields go to
+`config.json` through the dialog's draft and sync with the vault. A device's own
+choices are never put there, and save themselves as they change: theme, Tab view
+(`ink-tab-view`: the editor's tabs with two or more files open, always, or never),
+Open to, what is pinned to Home, Draw with, and the desktop's hotkey and launch at
+login.
+
 **Layout.** On a wide screen one sidebar holds everything: a search bar (a real
 input: typing replaces the tree below with results, clearing it brings the tree
 back; Ctrl+F focuses it; its text is `vaultSearchQuery` in the UI store) and
@@ -114,7 +127,7 @@ Pins are folder paths kept per vault in `localStorage`
 (`stores/pinned-notebooks.ts`): this device's, like the tiles and unlike stars,
 which are in the vault and sync. A pin follows a rename made in the app, through
 the same listener as stars (`lib/vault/starred.ts`); one whose folder is gone is
-forgotten once the disk has been read. Settings › Phone lists them, and there is
+forgotten once the disk has been read. Settings › Appearance lists them, and there is
 no pinning outside the phone layout. The bottom bar (`phone-bar.tsx`) is on Home, in each
 notebook, on Thoughts, where it takes the place of the page's docked capture
 bar and its photo button, on Tasks and its lists, and on the Calendar's day (not its
@@ -134,7 +147,7 @@ list before it leaves Tasks (`onStepBack` in `lib/browser/view-history.ts`).
 
 **Opening a vault.** What a vault opens to is a choice for the device, not the
 vault (`lib/vault/start-view.ts`, kept in `localStorage` as `mentis.startView`;
-Settings › Vault › Open to): Notes (the default: Home on a phone, the editor
+Settings › Behaviour › Open to): Notes (the default: Home on a phone, the editor
 beside the sidebar elsewhere), Today, New note, Last file opened (the last file
 shown is remembered per vault), Calendar, Tasks or Chat (Notes while chat is off).
 A vault created in an empty folder gets a Tutorials notebook
@@ -270,7 +283,7 @@ dropped; footnotes and callouts are kept as written. A loose list whose items
 are single paragraphs comes back tight.
 
 What is _not_ in files is derived or per-device: the index (§5), per-device
-preferences in `localStorage` (theme, panel widths, "Draw with"), OAuth tokens
+preferences in `localStorage` (theme, Tab view, panel widths, "Draw with"), OAuth tokens
 in IndexedDB, chat API keys (see §8), the desktop's `app-settings.json`.
 
 ---
@@ -358,14 +371,14 @@ ticking a weekly task adds the next one above it. A reminder's Snooze writes
 into the index's `tasks` table, which the Tasks view, the calendar and
 reminders read; edits rewrite the one line in its note (found again by its
 text if lines above it moved) and reindex that note. New tasks are added to
-`Tasks/Inbox.md` in a new vault (Settings › Vault). Kanban, slides, mindmap and list files are not
+`Tasks/Inbox.md` in a new vault (Settings › Behaviour). Kanban, slides, mindmap and list files are not
 read for tasks.
 
 **Lists** are `.list.md` files (the tree shows them without the suffix, with
 a list icon). The note editor's "Make this a list" renames `Shop.md` to
 `Shop.list.md`; the list editor's "Turn into a note" renames it back. Tasks ›
 Lists and `/list` find them in the index by type (`pathsOfType`). New lists
-go to `Lists/` (Settings › Vault).
+go to `Lists/` (Settings › Behaviour).
 
 **Calendar and Tasks.** Tasks, grouped By date (Overdue, Today, Next 7 days,
 Later, No date) or By note, with Lists (checklists, ordered lists, scheduled
@@ -411,14 +424,24 @@ desktop app (RFC 8252), and on Android to mentis.ink's `/auth/dropbox`, which
 hands it to the app as a `mentis://auth/dropbox` link. See [`CLOUD_SYNC.md`](./CLOUD_SYNC.md).
 
 **AI chat** is read-and-answer only (no writes), and off until `chat.enabled`
-is set in Settings › AI. Off, it is absent rather than hidden: the views,
+is set in Settings › Models & Providers. Off, it is absent rather than hidden: the views,
 commands and capture registries take an `enabled(config)` check, the document
 chat panel is not mounted, and nothing writes a `chatAssetId` into a note or
-`_mentis/_chats/index.json`. Providers are a fixed list (`providers/meta.ts`):
+`_mentis/_chats/index.json`. The built-in providers are a fixed list (`providers/meta.ts`):
 bring-your-own keys (OpenRouter, Anthropic, OpenAI, Gemini), or a server the
 user runs, on this machine or the LAN (Ollama, llama.cpp; both speak the
 OpenAI API under `/v1`, and the address may be typed with or without it). Each
 provider has its own base URL, so a key is only ever sent to its own host.
+A person can add others that speak the OpenAI API, kept in `chat.providers` as
+`{ id, name, baseUrl, keyRequired }`. That syncs; their keys do not. The id is
+generated (`custom:<uuid>`), so a new name or address keeps the key and the models.
+The address is used exactly as typed: no `/v1` is added. Whatever names a provider
+goes through `providerInfo`, `typedBaseUrl` and `getProvider`, given the settings in
+use. `migrateChatSettings` drops picks and windows of a provider that is gone, and
+puts the first pick left in use. Deleting one saves the settings, then removes its
+key from this device; another device's copy of the key stays there, unused. A phone
+cannot ask any added provider at a loopback address, which means the computer it was
+typed on.
 There is no on-device model. API keys are one per provider per device, never in
 the vault or `config.json` (`key-store.ts`). The desktop app keeps them in the
 operating system's credential store through the `keyring` crate (`secrets.rs`;

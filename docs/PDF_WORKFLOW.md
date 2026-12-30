@@ -41,7 +41,7 @@ own (the folder is watched). The search index picks them up in the background.
    part of the page, like a pen on paper.
 3. Each stroke has one width; pen pressure is not used (a choice, not a limit
    of the format — each segment could take its own width).
-4. With a pen on a touch screen, palm rejection applies (Settings › Editor ›
+4. With a pen on a touch screen, palm rejection applies (Settings › Behaviour ›
    Pen): once a pen is used, fingers scroll instead of drawing.
 5. The pen's eraser end removes strokes **not yet saved**; once auto-save has
    drawn them into the page they are permanent (undo via Version history).
@@ -88,7 +88,7 @@ own (the folder is watched). The search index picks them up in the background.
 ## 11. Blank Pages
 
 There is no "new PDF" command; blank pages are added to an open PDF with **Add
-page** in the toolbar, in the style chosen in Settings › Vault › PDF
+page** in the toolbar, in the style chosen in Settings › Behaviour › PDF
 (_Blank_, _Lined_ or _Grid_; _Dot grid_ exists in code but not in the setting).
 
 ### Page Style Specifications
