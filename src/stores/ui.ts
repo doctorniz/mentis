@@ -7,6 +7,9 @@ import { MOBILE_NAV_MEDIA_QUERY } from '@/lib/browser/breakpoints'
 
 export type ThemeChoice = 'light' | 'dark' | 'system'
 
+/** When the editor lists its open files as tabs: `auto` with two or more, `always` with any. */
+export type TabView = 'auto' | 'always' | 'never'
+
 interface UiState {
   /** A view id or legacy alias from the view registry. */
   activeView: ViewId
@@ -14,6 +17,7 @@ interface UiState {
   isSidebarOpen: boolean
   sidebarWidth: number
   theme: ThemeChoice
+  tabView: TabView
   activeModal: string | null
   /**
    * Vault search was asked for (Ctrl+F, the Search tab). Kept until a search
@@ -54,6 +58,7 @@ interface UiState {
   setSidebarOpen: (open: boolean) => void
   setSidebarWidth: (width: number) => void
   setTheme: (theme: ThemeChoice) => void
+  setTabView: (tabView: TabView) => void
   openModal: (id: string) => void
   closeModal: () => void
 }
@@ -67,6 +72,17 @@ function readStoredTheme(): ThemeChoice {
     /* noop */
   }
   return 'system'
+}
+
+function readStoredTabView(): TabView {
+  if (typeof window === 'undefined') return 'auto'
+  try {
+    const v = localStorage.getItem('ink-tab-view')
+    if (v === 'always' || v === 'never') return v
+  } catch {
+    /* noop */
+  }
+  return 'auto'
 }
 
 function applyThemeClass(theme: ThemeChoice) {
@@ -95,6 +111,7 @@ export const useUiStore = create<UiState>()(
     isSidebarOpen: true,
     sidebarWidth: 260,
     theme: readStoredTheme(),
+    tabView: readStoredTabView(),
     activeModal: null,
     vaultSearchRequested: false,
     vaultSearchQuery: '',
@@ -219,6 +236,16 @@ export const useUiStore = create<UiState>()(
           /* noop */
         }
         applyThemeClass(theme)
+      }),
+
+    setTabView: (tabView) =>
+      set((state) => {
+        state.tabView = tabView
+        try {
+          localStorage.setItem('ink-tab-view', tabView)
+        } catch {
+          /* noop */
+        }
       }),
 
     openModal: (id) =>

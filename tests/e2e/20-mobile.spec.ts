@@ -741,6 +741,7 @@ test.describe('20 — Mobile (Pixel 5)', () => {
 
     await settings.getByRole('radio', { name: 'Dark' }).tap()
     await expect(page.locator('html')).toHaveClass(/dark/)
+    await expect(settings.getByLabel('Tab view')).toHaveValue('auto')
 
     await row('Back').tap()
     for (const name of ['Appearance', 'Behaviour', 'Models & Providers', 'Sync']) {

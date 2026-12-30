@@ -14,6 +14,13 @@ const sections: readonly SettingsSection[] = [
     panel: () => import('./theme-setting'),
   },
   {
+    id: 'shell.tab-view',
+    tab: 'appearance',
+    order: 20,
+    title: 'Editor',
+    panel: () => import('./tab-view-setting'),
+  },
+  {
     id: 'shell.pinned-tiles',
     tab: 'appearance',
     order: 30,

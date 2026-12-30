@@ -1,7 +1,9 @@
 import {
   test,
   expect,
+  createMarkdownNote,
   navigateTo,
+  readVaultFile,
   writeVaultFile,
 } from './fixtures'
 
@@ -264,6 +266,47 @@ test.describe('16.2 — Appearance', () => {
     await dialog.getByRole('radio', { name: 'Dark' }).click()
     await expect(page.locator('html')).toHaveClass(/dark/)
     await expect(dialog.getByRole('heading', { name: 'Pinned to Home' })).toHaveCount(0)
+  })
+
+  test('16.2.2 Tab view: hidden, always shown, or shown from two files; kept on the device', async ({
+    vaultPage: page,
+  }) => {
+    const tabBar = page.getByRole('tablist', { name: 'Open notes' })
+    const choose = async (label: string) => {
+      const dialog = await appearance(page)
+      await dialog.getByLabel('Tab view').selectOption({ label })
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+    }
+
+    // A new vault opens on its first tutorial; this is the second file.
+    await createMarkdownNote(page)
+    await expect(tabBar.getByRole('tab')).toHaveCount(2)
+
+    await choose('Never')
+    await expect(tabBar).toHaveCount(0)
+
+    await choose('Always')
+    await expect(tabBar.getByRole('tab')).toHaveCount(2)
+    await tabBar.getByRole('tab').first().hover()
+    await tabBar
+      .getByRole('button', { name: /^Close / })
+      .first()
+      .click()
+    await expect(tabBar.getByRole('tab')).toHaveCount(1)
+
+    await choose('Auto (hide with one file)')
+    await expect(tabBar).toHaveCount(0)
+
+    await choose('Always')
+    expect(await page.evaluate(() => localStorage.getItem('ink-tab-view'))).toBe('always')
+    expect(await readVaultFile(page, '_mentis/config.json')).not.toMatch(/tab-?view/i)
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Open settings' })).toBeVisible({
+      timeout: 30_000,
+    })
+    const dialog = await appearance(page)
+    await expect(dialog.getByLabel('Tab view')).toHaveValue('always')
   })
 })
 
