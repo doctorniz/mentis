@@ -7,7 +7,7 @@ import { toast } from '@/stores/toast'
 /**
  * Asked once, on the first desktop launch: should Mentis start at login and
  * wait in the tray, so the capture hotkey works before the window is opened?
- * Either answer is final here; Settings › Desktop can change it later.
+ * Either answer is final here; Settings › Behaviour can change it later.
  */
 export default function LoginPrompt({
   settings,
@@ -54,14 +54,14 @@ export default function LoginPrompt({
                 ) : (
                   <>
                     A hotkey can open capture over any app. {hotkey.label} is already used by
-                    another app, so choose another in Settings › Desktop.
+                    another app, so choose another in Settings › Behaviour.
                   </>
                 )}
               </p>
               <p>
                 For that to work before you open Mentis, it can start when you sign in and wait in
                 the tray. Closing the window keeps it there; choose Quit from the tray icon to stop
-                it. You can change this in Settings › Desktop.
+                it. You can change this in Settings › Behaviour.
               </p>
             </div>
           </Dialog.Description>

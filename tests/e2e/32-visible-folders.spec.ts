@@ -3,7 +3,7 @@ import { test, expect, navigateTo, waitForToast, writeVaultFile } from './fixtur
 /**
  * Thoughts live in an ordinary visible folder (`Thoughts/` by default),
  * one note per thought named by its time and first words, and the folder
- * can be moved in Settings › Editor. Events live in `Calendar/`, one note
+ * can be moved in Settings › Behaviour. Events live in `Calendar/`, one note
  * per event named by its day and title.
  */
 
@@ -43,7 +43,7 @@ async function captureThought(page: Page, text: string) {
 async function moveThoughtsTo(page: Page, folder: string) {
   await page.keyboard.press('Control+,')
   const dialog = page.locator('[role="dialog"]:has-text("Settings")')
-  await dialog.getByRole('tab', { name: 'Editor' }).click()
+  await dialog.getByRole('tab', { name: 'Behaviour' }).click()
   await dialog.getByRole('textbox', { name: 'Thoughts folder' }).fill(folder)
   await dialog.getByRole('button', { name: 'Move' }).first().click()
 }
@@ -129,7 +129,10 @@ test.describe('32 — Visible folders', () => {
 
     await navigateTo(page, 'search')
     await page.locator('input[aria-label="Search vault"]').first().fill('zephyrine')
-    await page.getByText(/Kayak trip/).first().click()
+    await page
+      .getByText(/Kayak trip/)
+      .first()
+      .click()
 
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByPlaceholder('Event title')).toHaveValue('Kayak trip', {

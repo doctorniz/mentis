@@ -4,8 +4,9 @@ import { ASSETS_DIR } from '@/types/vault'
 const sections: readonly SettingsSection[] = [
   {
     id: 'markdown.attachments',
-    tab: 'Editor',
-    order: 20,
+    tab: 'behaviour',
+    group: 'Vault',
+    order: 12,
     title: 'Attachments',
     fields: [
       {
@@ -20,8 +21,9 @@ const sections: readonly SettingsSection[] = [
   },
   {
     id: 'markdown.daily-notes',
-    tab: 'Editor',
-    order: 22,
+    tab: 'behaviour',
+    group: 'Vault',
+    order: 14,
     title: 'Daily Notes',
     fields: [
       {
@@ -45,8 +47,9 @@ const sections: readonly SettingsSection[] = [
   },
   {
     id: 'markdown.journal-template',
-    tab: 'Editor',
-    order: 23,
+    tab: 'behaviour',
+    group: 'Vault',
+    order: 15,
     panel: () => import('./journal-template-setting'),
   },
 ]

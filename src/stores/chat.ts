@@ -188,13 +188,13 @@ export const useChatStore = create<ChatState>()(
       if (!thread) return
       if (!settings.provider) {
         set((s) => {
-          s.error = 'Select a chat provider in Settings → AI first.'
+          s.error = 'Select a chat provider in Settings → Models & Providers first.'
         })
         return
       }
       if (!apiKey && providerNeedsApiKey(settings.provider)) {
         set((s) => {
-          s.error = 'Add an API key in Settings → AI to start chatting.'
+          s.error = 'Add an API key in Settings → Models & Providers to start chatting.'
         })
         return
       }

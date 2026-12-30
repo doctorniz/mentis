@@ -18,7 +18,7 @@ interface Props {
   onChange: (next: ChatSettings) => void
 }
 
-/** One provider in Settings › AI: its key, address and the models chosen from it. */
+/** One provider in Settings › Models & Providers: its key, address and the models chosen from it. */
 export function ProviderSection({ provider, chat, open, onToggle, onChange }: Props) {
   const meta = providerMeta(provider)
   const needsKey = providerNeedsApiKey(provider)

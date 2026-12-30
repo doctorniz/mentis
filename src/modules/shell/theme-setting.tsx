@@ -8,7 +8,7 @@ const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: 'dark', label: 'Dark', icon: Moon },
 ]
 
-/** The sidebar's theme switch, for a phone, which has no sidebar. */
+/** The sidebar's theme switch; on a phone, which has no sidebar, the only one. */
 export default function ThemeSetting() {
   const theme = useUiStore((s) => s.theme)
   const setTheme = useUiStore((s) => s.setTheme)

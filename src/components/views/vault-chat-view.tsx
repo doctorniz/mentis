@@ -497,9 +497,9 @@ export function VaultChatView() {
   )
 
   const composerPlaceholder = useMemo(() => {
-    if (providerMissing) return 'Choose a provider in Settings → AI'
-    if (keyMissing) return 'Add an API key in Settings → AI'
-    if (modelMissing) return 'Choose a model in Settings → AI'
+    if (providerMissing) return 'Choose a provider in Settings → Models & Providers'
+    if (keyMissing) return 'Add an API key in Settings → Models & Providers'
+    if (modelMissing) return 'Choose a model in Settings → Models & Providers'
     return 'Ask your vault anything'
   }, [providerMissing, keyMissing, modelMissing])
 

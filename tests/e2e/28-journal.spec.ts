@@ -32,7 +32,7 @@ async function write(page: Page, text: string) {
 async function chooseJournalTemplate(page: Page, name: string) {
   await page.keyboard.press('Control+,')
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('tab', { name: 'Editor' }).click()
+  await dialog.getByRole('tab', { name: 'Behaviour' }).click()
   await dialog.getByLabel('Journal template').selectOption({ label: name })
   await expect(dialog.getByText(/New days get the tabs/)).toBeVisible({ timeout: 5_000 })
   await dialog.getByRole('button', { name: 'Done' }).click()

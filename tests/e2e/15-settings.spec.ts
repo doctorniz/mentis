@@ -1,6 +1,11 @@
-import { test, expect, navigateTo, writeVaultFile } from './fixtures'
+import {
+  test,
+  expect,
+  navigateTo,
+  writeVaultFile,
+} from './fixtures'
 
-const SETTINGS_TAB_LABELS = ['Vault', 'Editor', 'Snapshots', 'Sync', 'AI', 'Calendar'] as const
+const SETTINGS_TAB_LABELS = ['Appearance', 'Behaviour', 'Models & Providers', 'Sync'] as const
 
 /**
  * Open the Settings dialog via the sidebar gear button.
@@ -39,7 +44,7 @@ test.describe('16.1 — Settings Behavior', () => {
     const dialog = page.locator('[role="dialog"]')
     await expect(dialog).toBeVisible()
 
-    // The Vault tab should be active by default and show the vault name input
+    // The Behaviour tab should be active by default and show the vault name input
     const vaultNameInput = dialog.locator('input[placeholder="My Vault"]')
     await expect(vaultNameInput).toBeVisible({ timeout: 5_000 })
 
@@ -157,17 +162,17 @@ test.describe('16.1 — Settings Behavior', () => {
     const vaultNameInput = dialog.locator('input[placeholder="My Vault"]')
     await expect(vaultNameInput).toBeVisible({ timeout: 5_000 })
 
-    // Modify vault name on the Vault tab
+    // Modify vault name on the Behaviour tab
     const original = await vaultNameInput.inputValue()
     await vaultNameInput.clear()
     await vaultNameInput.fill('Tab-Switch-Test')
 
-    // Switch to the Editor tab
-    await dialog.getByRole('tab', { name: 'Editor' }).click()
+    // Switch to the Appearance tab
+    await dialog.getByRole('tab', { name: 'Appearance' }).click()
     await page.waitForTimeout(300)
 
-    // Switch back to the Vault tab
-    await dialog.getByRole('tab', { name: 'Vault' }).click()
+    // Switch back to the Behaviour tab
+    await dialog.getByRole('tab', { name: 'Behaviour' }).click()
     await page.waitForTimeout(300)
 
     // The modified name should be preserved
@@ -186,7 +191,6 @@ test.describe('16.1 — Settings Behavior', () => {
     const dialog = page.getByRole('dialog', { name: 'Settings' })
     const named = (name: string) => dialog.getByRole('switch', { name, exact: true })
 
-    await dialog.getByRole('tab', { name: 'Editor' }).click()
     await expect(named("Show today's date in sidebar")).toBeVisible()
     await expect(named('Timestamp entries added from capture')).toBeVisible()
     await expect(named('Enable auto-save')).toBeVisible()
@@ -196,19 +200,17 @@ test.describe('16.1 — Settings Behavior', () => {
     await prompt.click()
     await expect(prompt).toHaveAttribute('aria-checked', 'true')
 
-    await dialog.getByRole('tab', { name: 'Snapshots' }).click()
     await expect(named('Enable version history')).toBeVisible()
 
-    await dialog.getByRole('tab', { name: 'AI' }).click()
+    await dialog.getByRole('tab', { name: 'Models & Providers' }).click()
     await expect(named('Chat')).toBeVisible()
   })
 
-  test('16.1.7 All 6 tabs accessible: Vault,Editor, Snapshots, Sync, AI, Calendar', async ({
-    vaultPage: page,
-  }) => {
+  test('16.1.7 The four tabs are listed in order, and each opens', async ({ vaultPage: page }) => {
     await openSettings(page)
 
     const dialog = page.locator('[role="dialog"]')
+    await expect(dialog.getByRole('tab')).toHaveText([...SETTINGS_TAB_LABELS])
 
     for (const label of SETTINGS_TAB_LABELS) {
       const tab = dialog.getByRole('tab', { name: label })
@@ -221,6 +223,47 @@ test.describe('16.1 — Settings Behavior', () => {
       // The active tab should have the accent styling
       await expect(tab).toHaveClass(/border-accent|text-accent/, { timeout: 3_000 })
     }
+  })
+
+  test('16.1.8 Behaviour holds what were the Vault, Editor, Snapshots and Calendar tabs', async ({
+    vaultPage: page,
+  }) => {
+    await openSettings(page)
+    const dialog = page.getByRole('dialog', { name: 'Settings' })
+    const group = (name: string) => dialog.getByRole('region', { name, exact: true })
+
+    await expect(group('Vault').getByLabel('Open to')).toBeVisible()
+    await expect(group('Vault').getByRole('textbox', { name: 'Thoughts folder' })).toBeVisible()
+    await expect(group('Vault').getByRole('textbox', { name: 'Calendar folder' })).toBeVisible()
+    await expect(group('Vault').getByText('Google Calendar')).toBeVisible()
+    await expect(group('Editor').getByText('Blank page style')).toBeVisible()
+    await expect(group('Editor').getByRole('switch', { name: 'Enable auto-save' })).toBeVisible()
+    await expect(
+      group('Data').getByRole('switch', { name: 'Enable version history' }),
+    ).toBeVisible()
+    await expect(group('Data').getByRole('button', { name: 'Clean up' })).toBeVisible()
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/*  16.2 — Appearance                                                  */
+/* ------------------------------------------------------------------ */
+
+test.describe('16.2 — Appearance', () => {
+  const appearance = async (page: import('@playwright/test').Page) => {
+    await openSettings(page)
+    const dialog = page.getByRole('dialog', { name: 'Settings' })
+    await dialog.getByRole('tab', { name: 'Appearance' }).click()
+    return dialog
+  }
+
+  test('16.2.1 The theme can be chosen, and pinning is only for a phone', async ({
+    vaultPage: page,
+  }) => {
+    const dialog = await appearance(page)
+    await dialog.getByRole('radio', { name: 'Dark' }).click()
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await expect(dialog.getByRole('heading', { name: 'Pinned to Home' })).toHaveCount(0)
   })
 })
 

@@ -303,9 +303,9 @@ export function ChatPanel({
         isStreaming={isStreaming}
         placeholder={
           providerMissing
-            ? 'Choose a provider and model in Settings → AI'
+            ? 'Choose a provider and model in Settings → Models & Providers'
             : keyMissing
-              ? 'Add an API key in Settings → AI'
+              ? 'Add an API key in Settings → Models & Providers'
               : undefined
         }
         onSend={handleSend}
@@ -329,16 +329,16 @@ function EmptyState({
         <>
           <p className="font-medium">Chat isn&apos;t set up yet</p>
           <p className="text-fg-muted mt-1 text-xs">
-            Choose a provider and model in Settings → AI to start asking questions about this
-            document.
+            Choose a provider and model in Settings → Models & Providers to start asking questions
+            about this document.
           </p>
         </>
       ) : keyMissing ? (
         <>
           <p className="font-medium">API key required</p>
           <p className="text-fg-muted mt-1 text-xs">
-            Open Settings → AI and paste your key for this provider. Keys are stored locally in the
-            browser, never synced.
+            Open Settings → Models & Providers and paste your key for this provider. Keys are stored
+            locally in the browser, never synced.
           </p>
         </>
       ) : (

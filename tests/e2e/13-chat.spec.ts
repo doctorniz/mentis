@@ -33,7 +33,7 @@ async function setUpLocalChat(page: Page) {
   await serveJson(page, 'http://localhost:8080/v1/models', { data: [{ id: 'my-model.gguf' }] })
   await page.keyboard.press('Control+,')
   const dialog = page.getByRole('dialog', { name: 'Settings' })
-  await dialog.getByRole('tab', { name: 'AI' }).click()
+  await dialog.getByRole('tab', { name: 'Models & Providers' }).click()
   await dialog.getByRole('switch', { name: 'Chat' }).click()
   await dialog.getByRole('button', { name: /^llama\.cpp/ }).click()
   await expect(dialog.getByRole('button', { name: 'Remove my-model.gguf' })).toBeVisible({
@@ -47,11 +47,11 @@ async function setUpLocalChat(page: Page) {
 }
 
 test.describe('13 — AI Chat', () => {
-  /** Opens Settings › AI. */
+  /** Opens Settings › Models & Providers. */
   async function openAISettings(page: Page) {
     await page.keyboard.press('Control+,')
     const dialog = page.getByRole('dialog', { name: 'Settings' })
-    await dialog.getByRole('tab', { name: 'AI' }).click()
+    await dialog.getByRole('tab', { name: 'Models & Providers' }).click()
     await expect(dialog.getByRole('switch', { name: 'Chat' })).toBeVisible({ timeout: 10_000 })
     return dialog
   }
@@ -60,7 +60,9 @@ test.describe('13 — AI Chat', () => {
     const section = (dialog: Locator, label: string) =>
       dialog.getByRole('button', { name: new RegExp(`^${label}`) })
 
-    test('14.1.0 Chat is off: only its switch is in Settings › AI', async ({ vaultPage: page }) => {
+    test('14.1.0 Chat is off: only its switch is in Settings › Models & Providers', async ({
+      vaultPage: page,
+    }) => {
       const dialog = await openAISettings(page)
       await expect(dialog.getByRole('switch', { name: 'Chat' })).toHaveAttribute(
         'aria-checked',
@@ -626,7 +628,7 @@ data: [DONE]
       await serveJson(page, 'https://api.openai.com/v1/models', { data: [{ id: 'gpt-next' }] })
       await page.keyboard.press('Control+,')
       let dialog = page.getByRole('dialog', { name: 'Settings' })
-      await dialog.getByRole('tab', { name: 'AI' }).click()
+      await dialog.getByRole('tab', { name: 'Models & Providers' }).click()
       await dialog.getByRole('switch', { name: 'Chat' }).click()
       await dialog.getByRole('button', { name: /^OpenAI/ }).click()
       await dialog.getByLabel('OpenAI API key').fill('sk-test-777')
@@ -729,7 +731,9 @@ data: [DONE]
     test('14.6.3 On, with no provider chosen — says to choose one', async ({ vaultPage: page }) => {
       await enableChat(page)
       await navigateTo(page, 'chat')
-      await expect(page.getByPlaceholder('Choose a provider in Settings → AI')).toBeVisible({
+      await expect(
+        page.getByPlaceholder('Choose a provider in Settings → Models & Providers'),
+      ).toBeVisible({
         timeout: 10_000,
       })
       await expect(page.locator('textarea').first()).toBeDisabled()

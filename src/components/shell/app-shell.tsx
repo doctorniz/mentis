@@ -16,6 +16,7 @@ import { usePdfStore } from '@/stores/pdf'
 import { useCanvasStore } from '@/stores/canvas'
 import { HOME_VIEW, views } from '@/core/registries'
 import { currentCommandContexts, type CommandScopes } from '@/core/registries/commands'
+import type { SettingsTabId } from '@/core/registries/settings'
 import { MOBILE_NAV_MEDIA_QUERY } from '@/lib/browser/breakpoints'
 import { useMediaQuery } from '@/lib/browser/use-media-query'
 
@@ -45,7 +46,7 @@ async function checkDesktopOnce(): Promise<DesktopSettings | null> {
     if (settings.loginPromptAnswered && !settings.hotkey.registered) {
       toast.warning(
         `${settings.hotkey.label} is already used by another app, so the capture hotkey is off. ` +
-          'Choose another in Settings › Desktop, or use New capture in the tray menu.',
+          'Choose another in Settings › Behaviour, or use New capture in the tray menu.',
         12_000,
       )
     }
@@ -112,7 +113,7 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
   const toggleSidebar = useUiStore((s) => s.toggleSidebar)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [settingsInitialTab, setSettingsInitialTab] = useState('vault')
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTabId>()
   const [settingsMounted, setSettingsMounted] = useState(false)
   if (settingsOpen && !settingsMounted) setSettingsMounted(true)
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -125,7 +126,7 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
 
   const paletteShell = useMemo(
     () => ({
-      openSettings: (tab = 'vault') => {
+      openSettings: (tab?: SettingsTabId) => {
         setSettingsInitialTab(tab)
         setSettingsOpen(true)
       },
@@ -213,7 +214,7 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
 
   useEffect(() => {
     function onOpenAiSettings() {
-      setSettingsInitialTab('ai')
+      setSettingsInitialTab('models')
       setSettingsOpen(true)
     }
     window.addEventListener('ink:open-settings-ai', onOpenAiSettings)
@@ -264,7 +265,7 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
       }
       if (e.key === ',') {
         e.preventDefault()
-        setSettingsInitialTab('vault')
+        setSettingsInitialTab(undefined)
         setSettingsOpen((o) => !o)
         return
       }
@@ -298,7 +299,7 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
       <MainSidebar
         onCloseVault={onCloseVault}
         onOpenSettings={() => {
-          setSettingsInitialTab('vault')
+          setSettingsInitialTab(undefined)
           setSettingsOpen(true)
         }}
       />
@@ -315,7 +316,7 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
             <PhoneSheets
               onCloseVault={onCloseVault}
               onOpenSettings={() => {
-                setSettingsInitialTab('vault')
+                setSettingsInitialTab(undefined)
                 setSettingsOpen(true)
               }}
             />
@@ -363,7 +364,7 @@ export function AppShell({ onCloseVault }: { onCloseVault: () => void }) {
             open={settingsOpen}
             onOpenChange={(o) => {
               setSettingsOpen(o)
-              if (!o) setSettingsInitialTab('vault')
+              if (!o) setSettingsInitialTab(undefined)
             }}
             initialTab={settingsInitialTab}
           />

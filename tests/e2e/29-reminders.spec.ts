@@ -201,7 +201,7 @@ test.describe('29 — Reminders: tab', () => {
   test('29.6 The evening prompt shows until the day has a journal', async ({ vaultPage: page }) => {
     await page.keyboard.press('Control+,')
     const dialog = page.getByRole('dialog')
-    await dialog.getByRole('tab', { name: 'Editor' }).click()
+    await dialog.getByRole('tab', { name: 'Behaviour' }).click()
     await dialog
       .locator('div.flex.items-start', { hasText: 'Evening prompt' })
       .getByRole('switch')

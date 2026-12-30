@@ -5,8 +5,9 @@ import type { VaultConfig } from '@/types/vault'
 const sections: readonly SettingsSection[] = [
   {
     id: 'pdf.pages',
-    tab: 'Vault',
-    order: 12,
+    tab: 'behaviour',
+    group: 'Editor',
+    order: 21,
     title: 'PDF',
     fields: [
       {
@@ -26,8 +27,9 @@ const sections: readonly SettingsSection[] = [
   },
   {
     id: 'pdf.auto-save',
-    tab: 'Editor',
-    order: 24,
+    tab: 'behaviour',
+    group: 'Editor',
+    order: 22,
     title: 'PDF auto-save',
     fields: [
       {
@@ -60,7 +62,8 @@ const sections: readonly SettingsSection[] = [
   },
   {
     id: 'pdf.version-history',
-    tab: 'Snapshots',
+    tab: 'behaviour',
+    group: 'Data',
     order: 30,
     title: 'PDF version history',
     description: 'A snapshot of a PDF is kept the first time you edit it in a session.',

@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import type { FileSystemAdapter } from '@/lib/fs/types'
+import type { SettingsTabId } from '@/core/registries/settings'
 import type { VaultConfig } from '@/types/vault'
 
 /**
@@ -29,8 +30,8 @@ export interface GlobalCommandContext {
   createFile: (fileTypeId: string) => Promise<void>
   /** Open a vault file in the editor. */
   openFile: (path: string) => void
-  /** Open settings, on this tab (a tab label in lower case). */
-  openSettings: (tab?: string) => void
+  /** Open settings, on this tab or where they open by default. */
+  openSettings: (tab?: SettingsTabId) => void
   openShortcuts: () => void
   closeVault: () => void
 }
