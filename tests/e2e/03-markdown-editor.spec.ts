@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test'
+import matter from 'gray-matter'
 import {
   test,
   expect,
@@ -472,6 +474,225 @@ This is the body after frontmatter.`
         // But the body content should be visible
         await expect(editor).toContainText('Body Content')
       }
+    })
+  })
+
+  // ── 3.10 Attributes table ─────────────────────────────────────────
+
+  test.describe('3.10 Attributes table', () => {
+    const NOTE = `---
+title: Trip
+created: '2026-03-04T10:00:00.000Z'
+modified: '2026-03-05T10:00:00.000Z'
+tags: [Travel, summer]
+status: draft
+rating: 3
+done: true
+people: [Ann, Bo]
+chatAssetId: 0b1c2d3e-0000-4000-8000-000000000000
+audioDuration: 12
+---
+
+Pack a hat. #packing
+`
+    const table = (page: Page) => page.getByRole('region', { name: 'Attributes' })
+    const labels = (page: Page) => table(page).locator('dt')
+    const input = (page: Page, name: string) =>
+      table(page).getByRole('textbox', { name, exact: true })
+    const row = (page: Page, label: string) =>
+      table(page)
+        .locator('dl > div')
+        .filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) })
+    /** Options given, so gray-matter does not answer from its cache. */
+    const onDisk = async (page: Page, path = 'Trip.md') =>
+      matter(await readVaultFile(page, path), {}).data
+
+    async function openNote(page: Page, text: string) {
+      await writeVaultFile(page, 'Trip.md', text)
+      await openVaultFile(page, 'Trip.md')
+      await expect(page.locator('.tiptap').first()).toContainText('Pack a hat.')
+      await expect(table(page)).toBeVisible()
+    }
+
+    async function reopen(page: Page) {
+      await page.reload()
+      await expect(page.getByRole('tree', { name: 'Vault file tree' })).toBeVisible()
+      await openVaultFile(page, 'Trip.md')
+      await expect(table(page)).toBeVisible()
+    }
+
+    test('3.10.1 Shows each kind of field as it may be used', async ({ vaultPage: page }) => {
+      await openNote(page, NOTE)
+      await expect(labels(page)).toHaveText([
+        'Created',
+        'Modified',
+        'Tags',
+        'status',
+        'rating',
+        'done',
+        'people',
+      ])
+      for (const label of ['Created', 'Modified']) {
+        await expect(row(page, label)).toContainText('2026')
+        await expect(row(page, label).locator('input, button')).toHaveCount(0)
+      }
+      await expect(row(page, 'Tags').getByRole('button')).toHaveCount(2)
+      await expect(row(page, 'Tags')).not.toContainText('packing')
+      await expect(input(page, 'Value for status')).toHaveValue('draft')
+      await expect(input(page, 'Value for rating')).toHaveValue('3')
+      await expect(row(page, 'done').locator('dd')).toHaveText('true')
+      await expect(row(page, 'people').locator('dd')).toHaveText('["Ann","Bo"]')
+      for (const label of ['done', 'people']) {
+        await expect(row(page, label).locator('input, button')).toHaveCount(0)
+      }
+      // Looking at a note does not write it.
+      await waitForAutoSave(page)
+      expect(await readVaultFile(page, 'Trip.md')).toBe(NOTE)
+    })
+
+    test('3.10.2 Edits keep their type and leave the rest alone', async ({ vaultPage: page }) => {
+      await openNote(page, NOTE)
+      const before = await onDisk(page)
+
+      await input(page, 'Value for status').fill('dropped')
+      await input(page, 'Value for status').press('Escape')
+      await expect(input(page, 'Value for status')).toHaveValue('draft')
+
+      await input(page, 'Value for status').fill('42')
+      await input(page, 'Value for status').press('Enter')
+      await input(page, 'Value for rating').fill('4.5')
+      await input(page, 'Value for rating').blur()
+
+      await expect.poll(async () => (await onDisk(page)).rating).toBe(4.5)
+      const after = await onDisk(page)
+      expect(after).toEqual({ ...before, status: '42', rating: 4.5, modified: after.modified })
+      expect(new Date(after.modified).getTime()).toBeGreaterThan(
+        new Date(before.modified).getTime(),
+      )
+      expect(matter(await readVaultFile(page, 'Trip.md'), {}).content.trim()).toBe(
+        'Pack a hat. #packing',
+      )
+    })
+
+    test('3.10.3 Adds a field, and removes one by clearing it', async ({ vaultPage: page }) => {
+      await openNote(page, NOTE)
+      await input(page, 'Field name').fill('Created')
+      await input(page, 'Field name').press('Enter')
+      await expect(input(page, 'Field name')).toBeFocused()
+      await input(page, 'Field value').fill('today')
+      await input(page, 'Field value').press('Enter')
+      await expect(table(page).getByRole('alert')).toHaveText('That name is reserved')
+
+      await input(page, 'Field name').fill('budget')
+      await input(page, 'Field value').fill('250')
+      await input(page, 'Field value').press('Enter')
+      await expect(input(page, 'Value for budget')).toHaveValue('250')
+      await expect(input(page, 'Field name')).toHaveValue('')
+
+      await input(page, 'Value for status').fill('')
+      await input(page, 'Value for status').press('Enter')
+      await expect(row(page, 'status')).toHaveCount(0)
+
+      await expect.poll(async () => (await onDisk(page)).budget).toBe(250)
+      const { status, ...rest } = matter(NOTE, {}).data
+      expect(status).toBe('draft')
+      const after = await onDisk(page)
+      expect(after).toEqual({ ...rest, budget: 250, modified: after.modified })
+    })
+
+    test('3.10.4 Tags are added and removed', async ({ vaultPage: page }) => {
+      await openNote(page, NOTE)
+      await table(page).getByRole('button', { name: 'Remove tag summer' }).click()
+      await input(page, 'New tag').fill('#Beach')
+      await input(page, 'New tag').press('Enter')
+      await input(page, 'New tag').pressSequentially('travel,sun,')
+      await expect.poll(async () => (await onDisk(page)).tags).toEqual(['Travel', 'Beach', 'sun'])
+
+      await reopen(page)
+      for (const tag of ['Travel', 'Beach', 'sun']) {
+        await table(page)
+          .getByRole('button', { name: `Remove tag ${tag}` })
+          .click()
+      }
+      await expect.poll(async () => 'tags' in (await onDisk(page))).toBe(false)
+      expect((await onDisk(page)).status).toBe('draft')
+    })
+
+    test('3.10.5 The source and the table follow each other', async ({ vaultPage: page }) => {
+      await openNote(page, NOTE)
+      const source = page.getByRole('textbox', { name: 'Raw markdown source' })
+
+      // Straight to the source, before the edit is saved.
+      await input(page, 'Value for status').fill('packed')
+      await page.getByRole('tab', { name: 'Source (raw markdown)' }).click()
+      await expect(source).toContainText('status: packed')
+      await expect(table(page)).toHaveCount(0)
+
+      await source.getByText('status: packed').click()
+      await page.keyboard.press('End')
+      await page.keyboard.type(' twice')
+      await page.getByRole('tab', { name: 'Visual editor' }).click()
+      await expect(input(page, 'Value for status')).toHaveValue('packed twice')
+      await expect.poll(async () => (await onDisk(page)).status).toBe('packed twice')
+    })
+
+    test('3.10.6 A note with no frontmatter can be given some', async ({ vaultPage: page }) => {
+      await openNote(page, 'Pack a hat.\n')
+      await expect(labels(page)).toHaveText(['Created', 'Modified', 'Tags'])
+      await expect(row(page, 'Created').locator('dd')).toHaveText('—')
+      await expect(row(page, 'Modified').locator('dd')).toHaveText('—')
+      await expect(row(page, 'Tags').getByRole('button')).toHaveCount(0)
+
+      await input(page, 'Field name').fill('status')
+      await input(page, 'Field name').press('Enter')
+      await expect(input(page, 'Field value')).toBeFocused()
+      await input(page, 'Field value').fill('new')
+      await input(page, 'Field value').blur()
+      await expect.poll(async () => (await onDisk(page)).status).toBe('new')
+      expect(Object.keys(await onDisk(page)).sort()).toEqual(['modified', 'status'])
+    })
+
+    test('3.10.7 The table shows what sync brought in', async ({ vaultPage: page }) => {
+      await openNote(page, NOTE)
+      const text = NOTE.replace('status: draft', 'status: synced').replace(', summer', '')
+      await writeVaultFile(page, 'Trip.md', text)
+      await page.evaluate(
+        (detail) => window.dispatchEvent(new CustomEvent('ink:note-written', { detail })),
+        { path: 'Trip.md', text },
+      )
+      await expect(input(page, 'Value for status')).toHaveValue('synced')
+      await expect(row(page, 'Tags').getByRole('button')).toHaveCount(1)
+    })
+
+    test('3.10.8 Frontmatter that cannot be read is not editable', async ({ vaultPage: page }) => {
+      const broken = '---\nstatus: [draft\n---\n\nPack a hat.\n'
+      await writeVaultFile(page, 'Other.md', 'Other.\n')
+      await writeVaultFile(page, 'Trip.md', broken)
+      await openVaultFile(page, 'Trip.md')
+      // The second read gets the parser's cached answer, which is not an error.
+      for (let i = 0; i < 2; i++) {
+        await expect(labels(page)).toHaveText(['Created', 'Modified', 'Tags'])
+        await expect(table(page).locator('input, button')).toHaveCount(0)
+        await openVaultFile(page, 'Other.md')
+        await expect(input(page, 'Field name')).toBeVisible()
+        await openVaultFile(page, 'Trip.md')
+      }
+      expect(await readVaultFile(page, 'Trip.md')).toBe(broken)
+    })
+
+    test('3.10.9 Renaming the note keeps an edit just made', async ({ vaultPage: page }) => {
+      await openNote(page, NOTE)
+      await input(page, 'Value for status').fill('packed')
+      await page.getByRole('textbox', { name: 'Note title' }).fill('Journey')
+      await page.getByRole('textbox', { name: 'Note title' }).press('Enter')
+      await expect.poll(async () => (await onDisk(page, 'Journey.md')).status).toBe('packed')
+      const { title, rating, tags } = await onDisk(page, 'Journey.md')
+      expect({ title, rating, tags }).toEqual({
+        title: 'Journey',
+        rating: 3,
+        tags: ['Travel', 'summer'],
+      })
+      await expect(input(page, 'Value for status')).toHaveValue('packed')
     })
   })
 

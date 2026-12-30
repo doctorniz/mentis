@@ -16,6 +16,7 @@ import { setVideoVaultFs } from '@/lib/editor/vault-video-extension'
 import { setPdfEmbedVaultFs } from '@/lib/editor/pdf-embed-extension'
 import { markdownToTiptapJSON, tiptapJSONToMarkdown } from '@/lib/editor/markdown-bridge'
 import { parseNote, resolveWikiLinkPath, serializeNote } from '@/lib/markdown'
+import { frontmatterReadable, patchFrontmatter } from '@/lib/markdown/attributes'
 import { reindexFilePath, reindexMarkdownPath } from '@/lib/search/build-vault-index'
 import { listPathForNote } from '@/lib/lists'
 import { updateLinksAfterRename } from '@/lib/links/rename'
@@ -30,7 +31,7 @@ import type { FileEntry } from '@/types/files'
 import { buildExportHtml, printExportHtml } from '@/lib/notes/export-pdf'
 import { downloadTextFile } from '@/lib/browser/download-file'
 import { isTaken, moveOnDisk } from '@/lib/notes/folder-ops'
-import type { NoteFrontmatter } from '@/types/editor'
+import type { NoteDocument, NoteFrontmatter } from '@/types/editor'
 import { useEditorStore } from '@/stores/editor'
 import { useFileTreeStore } from '@/stores/file-tree'
 import { useVaultStore } from '@/stores/vault'
@@ -41,6 +42,7 @@ import { Mic } from 'lucide-react'
 import { AudioPlayer } from '@/components/audio/audio-player'
 import { NoteEditorDialogs } from '@/components/notes/note-editor-dialogs'
 import type { InsertImageFn } from '@/components/notes/note-editor-dialogs'
+import { NoteAttributes } from '@/components/notes/note-attributes'
 import { NoteEditorModeBar } from '@/components/notes/note-editor-mode-bar'
 import { MarkdownSourceEditor } from '@/components/notes/markdown-source-editor'
 import { TableControlsMenu } from '@/components/notes/table-controls-menu'
@@ -245,6 +247,24 @@ export const MarkdownNoteEditor = forwardRef<
   const editorRef = useRef<Editor | null>(null)
   const loadingRef = useRef(true)
   const frontmatterRef = useRef<NoteFrontmatter>({})
+  /** False when the file's YAML could not be read: the attributes table must not write over it. */
+  const frontmatterReadableRef = useRef(false)
+  /** While a rename writes, moves and reloads the file, which would drop a change made meanwhile. */
+  const renamingRef = useRef(false)
+  /** What the two refs above hold, for the attributes table; null until the note has loaded. */
+  const [attributes, setAttributes] = useState<{
+    frontmatter: NoteFrontmatter
+    readable: boolean
+  } | null>(null)
+  /** The only way to replace the frontmatter, so the ref and the table cannot differ. */
+  const setFrontmatter = useCallback(
+    (next: NoteFrontmatter, readable = frontmatterReadableRef.current) => {
+      frontmatterRef.current = next
+      frontmatterReadableRef.current = readable
+      setAttributes({ frontmatter: next, readable })
+    },
+    [],
+  )
   /**
    * Holds a `chatAssetId` minted before the on-disk frontmatter has
    * finished loading. The bootstrap effect merges it into
@@ -510,16 +530,26 @@ export const MarkdownNoteEditor = forwardRef<
           pendingChatAssetIdRef.current = id
           return id
         }
-        frontmatterRef.current = {
-          ...frontmatterRef.current,
-          chatAssetId: id,
-        }
+        setFrontmatter({ ...frontmatterRef.current, chatAssetId: id })
         markDirty(tabIdRef.current, true)
         scheduleSaveRef.current()
         return id
       },
     }),
-    [markDirty],
+    [markDirty, setFrontmatter],
+  )
+
+  /** A change from the attributes table, saved with the next autosave. False when not taken. */
+  const applyFrontmatter = useCallback(
+    (patch: Record<string, unknown>): boolean => {
+      if (loadingRef.current || renamingRef.current || showRawRef.current) return false
+      if (!frontmatterReadableRef.current) return false
+      setFrontmatter(patchFrontmatter(frontmatterRef.current, patch))
+      markDirty(tabIdRef.current, true)
+      scheduleSaveRef.current()
+      return true
+    },
+    [markDirty, setFrontmatter],
   )
 
   useEffect(() => {
@@ -560,7 +590,7 @@ export const MarkdownNoteEditor = forwardRef<
           scheduleSaveRef.current()
         }
         pendingChatAssetIdRef.current = null
-        frontmatterRef.current = doc.frontmatter
+        setFrontmatter(doc.frontmatter, frontmatterReadable(doc))
         const diskChatId = doc.frontmatter.chatAssetId
         if (
           typeof diskChatId === 'string' &&
@@ -591,6 +621,7 @@ export const MarkdownNoteEditor = forwardRef<
       } catch (e) {
         console.error(e)
         toast.error('Failed to load note')
+        if (!cancelled) setFrontmatter({}, false)
         setVoiceAttach(null)
         setWordCount(0)
         if (!useEditorStore.getState().tabs.find((t) => t.id === tabId)?.showRawSource) {
@@ -657,7 +688,7 @@ export const MarkdownNoteEditor = forwardRef<
         }
       })
     }
-  }, [editor, path, vaultFs, tabId, updateTab, markDirty, syncPush])
+  }, [editor, path, vaultFs, tabId, updateTab, markDirty, syncPush, setFrontmatter])
 
   // This note was written elsewhere (sync, a task ticked, a reminder's Done):
   // show it as it is now, unless there are edits here still to save.
@@ -669,8 +700,14 @@ export const MarkdownNoteEditor = forwardRef<
       const show = (raw: string) => {
         if (written !== pathRef.current || loadingRef.current) return
         if (editsRef.current !== savedEditsRef.current) return
-        const doc = parseNote(written, raw)
-        frontmatterRef.current = doc.frontmatter
+        let doc: NoteDocument
+        try {
+          doc = parseNote(written, raw)
+        } catch (e) {
+          setFrontmatter(frontmatterRef.current, false)
+          throw e
+        }
+        setFrontmatter(doc.frontmatter, frontmatterReadable(doc))
         if (showRawRef.current) {
           setRawText(raw)
           setRawVersion((v) => v + 1)
@@ -689,7 +726,7 @@ export const MarkdownNoteEditor = forwardRef<
     }
     window.addEventListener(NOTE_WRITTEN_EVENT, onWritten)
     return () => window.removeEventListener(NOTE_WRITTEN_EVENT, onWritten)
-  }, [editor, vaultFs])
+  }, [editor, vaultFs, setFrontmatter])
 
   // Auto-focus and select the title for newly created notes
   const clearNew = useEditorStore((s) => s.clearNew)
@@ -783,7 +820,7 @@ export const MarkdownNoteEditor = forwardRef<
           syncPush(pathRef.current)
         }
         const doc = parseNote(pathRef.current, latest)
-        frontmatterRef.current = doc.frontmatter
+        setFrontmatter(doc.frontmatter, frontmatterReadable(doc))
         setVoiceAttach(voiceAttachmentFromFrontmatter(doc.frontmatter))
         const ed = editorRef.current
         if (ed) {
@@ -846,6 +883,7 @@ export const MarkdownNoteEditor = forwardRef<
       return
     }
 
+    renamingRef.current = true
     try {
       // Cancel any pending auto-save so we control the final write
       if (saveTimerRef.current) {
@@ -874,7 +912,7 @@ export const MarkdownNoteEditor = forwardRef<
       // Write the updated content THEN rename — loading effect will pick up the
       // correct title from frontmatter when it re-runs after the path changes.
       await vaultFs.writeTextFile(pathRef.current, fileContent)
-      frontmatterRef.current = updatedFrontmatter
+      setFrontmatter(updatedFrontmatter)
 
       await moveOnDisk(vaultFs, pathRef.current, newPath)
       removeSearchDocument(pathRef.current)
@@ -891,8 +929,10 @@ export const MarkdownNoteEditor = forwardRef<
       console.error('Rename failed', e)
       toast.error('Failed to rename note')
       setInlineTitle(currentTitle)
+    } finally {
+      renamingRef.current = false
     }
-  }, [vaultFs, onRenamed])
+  }, [vaultFs, onRenamed, setFrontmatter])
 
   /**
    * Rename the note to `.list.md` and show it in this tab in the list editor.
@@ -1082,6 +1122,13 @@ export const MarkdownNoteEditor = forwardRef<
               placeholder="Untitled"
             />
           </div>
+          {attributes && !showRawSource && (
+            <NoteAttributes
+              frontmatter={attributes.readable ? attributes.frontmatter : {}}
+              editable={attributes.readable}
+              onChange={applyFrontmatter}
+            />
+          )}
           {voiceAttach && (
             <div className="px-10">
               <NoteVoiceAttachment
