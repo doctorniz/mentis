@@ -184,6 +184,14 @@ but `Calendar/` in the tree: there the Calendar folder opens the Calendar
 view and lists no files, as the Thoughts folder opens Thoughts and the tasks
 inbox's folder (`Tasks/` in a new vault) opens Tasks.
 
+**A note's attributes** are its YAML frontmatter, shown in the visual editor as
+a table under the title (`components/notes/note-attributes.tsx`): Created and
+Modified are read-only, tags and text or number fields can be edited, and other
+values are only shown. The keys the app manages (`title`, `chatAssetId`,
+`audioPath`, `audioDuration`, `transcript`, `starred`, `template`, `type`) are left out
+(`lib/markdown/attributes.ts`). Frontmatter that cannot be read is not editable
+there. The source view edits the YAML itself, with no such limits.
+
 **A folder's settings** are in its `_config.md`: YAML frontmatter and no body.
 `icon` is the only key read so far, one of 24 Lucide names
 (`src/lib/notes/notebook-config.ts`):
