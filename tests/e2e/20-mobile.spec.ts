@@ -52,7 +52,7 @@ async function openPhoneSettings(page: Page) {
   await page.getByRole('button', { name: 'Vault menu' }).tap()
   await sheet(page).getByRole('button', { name: 'Settings' }).tap()
   const settings = page.getByRole('dialog', { name: 'Settings' })
-  await settings.getByRole('tab', { name: 'Phone' }).tap()
+  await settings.getByRole('button', { name: 'Appearance' }).tap()
   return settings
 }
 
@@ -446,7 +446,7 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     expect(errors).toEqual([])
   })
 
-  test('20.4g Settings › Phone lists the pinned notebooks, and unpins them', async ({
+  test('20.4g Settings › Appearance lists the pinned notebooks, and unpins them', async ({
     vaultPage: page,
   }) => {
     await seed(page, { 'Travel/Lisbon.md': '# Lisbon\n' })
@@ -724,11 +724,68 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await expect(ask).toHaveAttribute('aria-checked', 'false')
     await sheet(page).getByRole('button', { name: 'Set up AI in Settings to ask' }).tap()
     await expect(
-      page.getByRole('dialog', { name: 'Settings' }).getByRole('tab', { name: 'AI' }),
-    ).toHaveAttribute('aria-selected', 'true')
+      page
+        .getByRole('dialog', { name: 'Settings' })
+        .getByRole('heading', { name: 'Models & Providers' }),
+    ).toBeVisible()
   })
 
-  test('20.10 Settings › Phone picks the three tiles, kept across a relaunch', async ({
+  test('20.9b Settings fills the screen: a list, a page for each row, and back', async ({
+    vaultPage: page,
+  }) => {
+    const settings = await openPhoneSettings(page)
+    const row = (name: string) => settings.getByRole('button', { name, exact: true })
+    const box = await settings.boundingBox()
+    expect(box).toMatchObject({ x: 0, y: 0, width: page.viewportSize()!.width })
+    expect(box!.height).toBe(await page.evaluate(() => window.innerHeight))
+
+    await settings.getByRole('radio', { name: 'Dark' }).tap()
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await expect(settings.getByLabel('Tab view')).toHaveValue('auto')
+
+    await row('Back').tap()
+    for (const name of ['Appearance', 'Behaviour', 'Models & Providers', 'Sync']) {
+      await row(name).tap()
+      await expect(settings.getByRole('heading', { name, exact: true })).toBeVisible()
+      // Nothing is wider than the screen.
+      const wide = await settings.evaluate((el) => el.scrollWidth - el.clientWidth)
+      expect(wide).toBe(0)
+      await row('Back').tap()
+    }
+
+    // An edit made on a page is saved, and still there when it is opened again.
+    await row('Behaviour').tap()
+    await settings.getByPlaceholder('My Vault').fill('Phone vault')
+    await row('Back').tap()
+    await expect.poll(() => readVaultFile(page, '_mentis/config.json')).toContain('Phone vault')
+    await row('Behaviour').tap()
+    await expect(settings.getByPlaceholder('My Vault')).toHaveValue('Phone vault')
+    await page.keyboard.press('Escape')
+    await expect(settings).toBeHidden()
+  })
+
+  test('20.9c A provider’s settings fit a 390px screen', async ({ vaultPage: page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await enableChat(page)
+    await page.keyboard.press('Control+,')
+    const settings = page.getByRole('dialog', { name: 'Settings' })
+    await settings.getByRole('button', { name: 'Models & Providers' }).tap()
+    await settings.getByRole('button', { name: 'Add provider' }).tap()
+    await settings.getByLabel('Provider name').fill('A provider with a rather long name')
+    await settings.getByLabel('Provider address').fill('http://192.168.1.9:1234/v1')
+    await settings.getByRole('button', { name: 'Add', exact: true }).tap()
+    await expect(settings.getByRole('button', { name: 'Delete provider' })).toBeVisible()
+    await settings.getByRole('button', { name: /^OpenAI/ }).tap()
+    for (const field of await settings.locator('input, select, textarea').all()) {
+      const box = (await field.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(390)
+    }
+    const page_ = settings.locator('.overflow-y-auto').first()
+    expect(await page_.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  })
+
+  test('20.10 Settings › Appearance picks the three tiles, kept across a relaunch', async ({
     vaultPage: page,
   }) => {
     const tile = (name: string) =>

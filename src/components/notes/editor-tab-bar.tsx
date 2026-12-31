@@ -1,15 +1,21 @@
 import { X } from 'lucide-react'
 import { cn } from '@/utils/cn'
 import { useEditorStore } from '@/stores/editor'
+import { useUiStore } from '@/stores/ui'
 
-/** The open files. A phone shows one at a time and goes back through them instead. */
+/**
+ * The open files, shown as Settings › Appearance › Tab view says. A phone shows one at a
+ * time and goes back through them instead, whatever the setting.
+ */
 export function EditorTabBar() {
   const tabs = useEditorStore((s) => s.tabs)
   const activeTabId = useEditorStore((s) => s.activeTabId)
   const setActiveTab = useEditorStore((s) => s.setActiveTab)
   const closeTab = useEditorStore((s) => s.closeTab)
 
-  if (tabs.length <= 1) return null
+  const tabView = useUiStore((s) => s.tabView)
+
+  if (tabView === 'never' || tabs.length < (tabView === 'always' ? 1 : 2)) return null
 
   return (
     <div

@@ -344,6 +344,10 @@ export function VaultChatView() {
     return () => window.removeEventListener(CHAT_KEY_CHANGED_EVENT, handler)
   }, [])
 
+  // A local server needs no key; one is sent only if it was saved.
+  const optional =
+    !!settings.provider && !providerNeedsApiKey(settings.provider, settings.providers)
+
   useEffect(() => {
     let cancelled = false
     setKeyChecked(false)
@@ -352,8 +356,6 @@ export function VaultChatView() {
       setKeyChecked(true)
       return
     }
-    // A local server needs no key; one is sent only if it was saved.
-    const optional = !providerNeedsApiKey(settings.provider)
     void getChatKey(settings.provider)
       .then((rec) => {
         if (cancelled) return
@@ -368,7 +370,7 @@ export function VaultChatView() {
     return () => {
       cancelled = true
     }
-  }, [settings.provider, keyVersion])
+  }, [settings.provider, optional, keyVersion])
 
   const contextWindow = useContextWindow(settings, keyChecked ? apiKey : null)
   const providerMissing = !settings.provider
@@ -381,7 +383,7 @@ export function VaultChatView() {
   const headerProviderId = settings.provider
   const headerModelId = settings.model
   const headerHasPair = Boolean(headerProviderId && headerModelId)
-  const headerProviderLabel = chatProviderLabel(headerProviderId)
+  const headerProviderLabel = chatProviderLabel(settings)
   const headerModelLabel = headerModelId || '—'
 
   const handleSend = useCallback(
@@ -497,9 +499,9 @@ export function VaultChatView() {
   )
 
   const composerPlaceholder = useMemo(() => {
-    if (providerMissing) return 'Choose a provider in Settings → AI'
-    if (keyMissing) return 'Add an API key in Settings → AI'
-    if (modelMissing) return 'Choose a model in Settings → AI'
+    if (providerMissing) return 'Choose a provider in Settings → Models & Providers'
+    if (keyMissing) return 'Add an API key in Settings → Models & Providers'
+    if (modelMissing) return 'Choose a model in Settings → Models & Providers'
     return 'Ask your vault anything'
   }, [providerMissing, keyMissing, modelMissing])
 

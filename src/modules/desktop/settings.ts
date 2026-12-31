@@ -5,8 +5,9 @@ import { isDesktopApp } from '@/lib/fs/platform'
 const sections: readonly SettingsSection[] = [
   {
     id: 'desktop.capture',
-    tab: 'Desktop',
-    order: 70,
+    tab: 'behaviour',
+    group: 'Desktop',
+    order: 40,
     title: 'Capture from anywhere',
     when: isDesktopApp,
     panel: () => import('./settings-panel'),

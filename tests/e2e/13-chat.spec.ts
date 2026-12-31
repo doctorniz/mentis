@@ -33,7 +33,7 @@ async function setUpLocalChat(page: Page) {
   await serveJson(page, 'http://localhost:8080/v1/models', { data: [{ id: 'my-model.gguf' }] })
   await page.keyboard.press('Control+,')
   const dialog = page.getByRole('dialog', { name: 'Settings' })
-  await dialog.getByRole('tab', { name: 'AI' }).click()
+  await dialog.getByRole('tab', { name: 'Models & Providers' }).click()
   await dialog.getByRole('switch', { name: 'Chat' }).click()
   await dialog.getByRole('button', { name: /^llama\.cpp/ }).click()
   await expect(dialog.getByRole('button', { name: 'Remove my-model.gguf' })).toBeVisible({
@@ -47,11 +47,11 @@ async function setUpLocalChat(page: Page) {
 }
 
 test.describe('13 — AI Chat', () => {
-  /** Opens Settings › AI. */
+  /** Opens Settings › Models & Providers. */
   async function openAISettings(page: Page) {
     await page.keyboard.press('Control+,')
     const dialog = page.getByRole('dialog', { name: 'Settings' })
-    await dialog.getByRole('tab', { name: 'AI' }).click()
+    await dialog.getByRole('tab', { name: 'Models & Providers' }).click()
     await expect(dialog.getByRole('switch', { name: 'Chat' })).toBeVisible({ timeout: 10_000 })
     return dialog
   }
@@ -60,7 +60,9 @@ test.describe('13 — AI Chat', () => {
     const section = (dialog: Locator, label: string) =>
       dialog.getByRole('button', { name: new RegExp(`^${label}`) })
 
-    test('14.1.0 Chat is off: only its switch is in Settings › AI', async ({ vaultPage: page }) => {
+    test('14.1.0 Chat is off: only its switch is in Settings › Models & Providers', async ({
+      vaultPage: page,
+    }) => {
       const dialog = await openAISettings(page)
       await expect(dialog.getByRole('switch', { name: 'Chat' })).toHaveAttribute(
         'aria-checked',
@@ -228,6 +230,170 @@ test.describe('13 — AI Chat', () => {
         'aria-pressed',
         'true',
       )
+    })
+  })
+
+  test.describe('14.8 Providers the person adds', () => {
+    const BASE = 'https://models.example.test/api'
+    const CONFIG = '_mentis/config.json'
+
+    test('14.8.1 Add one, test it, choose its model, chat with it, and delete it', async ({
+      vaultPage: page,
+    }) => {
+      const seen: { auth?: string } = {}
+      await serveJson(page, `${BASE}/models`, { data: [{ id: 'mix-1' }, { id: 'mix-2' }] }, seen)
+      await serveJson(page, 'http://localhost:11434/v1/models', { data: [{ id: 'qwen3:8b' }] })
+      const sent: { model: string }[] = []
+      await page.route(`${BASE}/chat/completions`, (route) => {
+        const req = route.request()
+        if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
+        sent.push(req.postDataJSON())
+        return route.fulfill({
+          status: 200,
+          headers: { ...CORS, 'content-type': 'text/event-stream' },
+          body: 'data: {"choices":[{"delta":{"content":"Hello from mine"}}]}\n\ndata: [DONE]\n\n',
+        })
+      })
+
+      let dialog = await openAISettings(page)
+      await dialog.getByRole('switch', { name: 'Chat' }).click()
+      // A built-in one with one model, which is picked, and so in use.
+      await dialog.getByRole('button', { name: /^Ollama/ }).click()
+      await expect(dialog.getByLabel('Default model')).toHaveValue('ollama|qwen3:8b')
+
+      await dialog.getByRole('button', { name: 'Add provider' }).click()
+      const form = dialog.getByRole('form', { name: 'Add provider' })
+      const add = form.getByRole('button', { name: 'Add', exact: true })
+      await form.getByLabel('Provider name').fill('openai')
+      await form.getByLabel('Provider address').fill('models.example.test')
+      await add.click()
+      await expect(form.getByRole('alert')).toHaveText('That name is already used.')
+      await form.getByLabel('Provider name').fill('My models')
+      await add.click()
+      await expect(form.getByRole('alert')).toContainText('Enter a full address')
+      const required = form.getByRole('switch', { name: 'API key required' })
+      await form.getByLabel('Provider address').fill('http://192.168.1.5/v1')
+      await expect(required).toHaveAttribute('aria-checked', 'false')
+      await form.getByLabel('Provider address').fill(BASE)
+      await expect(required).toHaveAttribute('aria-checked', 'true')
+      await add.click()
+      await expect(form).toHaveCount(0)
+
+      // Its section is open, waiting for the key.
+      await dialog.getByLabel('My models API key', { exact: true }).fill('sk-mine-123')
+      await dialog.getByRole('button', { name: 'Test' }).click()
+      await expect(dialog.getByText('Connected')).toBeVisible()
+      expect(seen.auth).toBe('Bearer sk-mine-123')
+      await expect(dialog.getByText('2 available')).toBeVisible()
+      await dialog.getByLabel('Add a My models model').fill('mix-1')
+      await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+      await expect(dialog.getByRole('button', { name: 'Remove mix-1' })).toBeVisible()
+      await dialog.getByLabel('Default model').selectOption({ label: 'mix-1' })
+      await expect(dialog.getByRole('button', { name: 'Use mix-1' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+
+      const saved = async () => JSON.parse(await readVaultFile(page, CONFIG)).chat
+      await expect.poll(async () => (await saved())?.model).toBe('mix-1')
+      const chat = await saved()
+      const [instance] = chat.providers
+      expect(instance).toEqual({
+        id: expect.stringMatching(/^custom:/),
+        name: 'My models',
+        baseUrl: BASE,
+        keyRequired: true,
+      })
+      expect(chat.provider).toBe(instance.id)
+      expect(chat.picks).toContainEqual({ provider: instance.id, model: 'mix-1' })
+      expect(await readVaultFile(page, CONFIG)).not.toContain('sk-mine-123')
+
+      // After a reload the composer groups it by name, and it answers.
+      await page.reload()
+      await page.waitForSelector('[data-testid="main-sidebar"]:visible, nav:visible', {
+        timeout: 30_000,
+      })
+      await navigateTo(page, 'chat')
+      const picker = page.getByLabel('Model', { exact: true })
+      await expect(picker).toHaveValue(`${instance.id}|mix-1`)
+      expect(
+        await picker
+          .locator('optgroup')
+          .evaluateAll((els) => els.map((e) => e.getAttribute('label'))),
+      ).toEqual(['Ollama', 'My models'])
+      await page.locator('textarea').first().fill('hi')
+      await page.keyboard.press('Enter')
+      await expect(page.getByText('Hello from mine')).toBeVisible({ timeout: 15_000 })
+      expect(sent[0]!.model).toBe('mix-1')
+
+      // Deleted: its model and key go, and what is left is in use.
+      dialog = await openAISettings(page)
+      await dialog.getByRole('button', { name: /^My models/ }).click()
+      await dialog.getByRole('button', { name: 'Delete provider' }).click()
+      await page
+        .getByRole('dialog', { name: 'Delete My models?' })
+        .getByRole('button', { name: 'Delete', exact: true })
+        .click()
+      await expect(dialog.getByRole('button', { name: /^My models/ })).toHaveCount(0)
+      await expect(dialog.getByLabel('Default model')).toHaveValue('ollama|qwen3:8b')
+      await expect.poll(async () => (await saved()).provider).toBe('ollama')
+      expect(await readVaultFile(page, CONFIG)).not.toContain(instance.id)
+      const key = () =>
+        page.evaluate(async (name) => {
+          const db = await new Promise<IDBDatabase>((res) => {
+            const r = indexedDB.open('mentis-secrets', 1)
+            r.onsuccess = () => res(r.result)
+          })
+          return new Promise<boolean>((res) => {
+            const q = db.transaction('secrets').objectStore('secrets').getKey(name)
+            q.onsuccess = () => {
+              db.close()
+              res(q.result !== undefined)
+            }
+          })
+        }, `llm:${instance.id}`)
+      await expect.poll(key).toBe(false)
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+    })
+
+    test('14.8.2 A new name keeps its key and models; a half-typed address is not asked', async ({
+      vaultPage: page,
+    }) => {
+      const asked: string[] = []
+      await page.route(/models\.exam/, (route) => {
+        asked.push(route.request().url())
+        return route.fulfill({
+          status: 200,
+          headers: { ...CORS, 'content-type': 'application/json' },
+          body: '{"data":[]}',
+        })
+      })
+      const dialog = await openAISettings(page)
+      await dialog.getByRole('switch', { name: 'Chat' }).click()
+      await dialog.getByRole('button', { name: 'Add provider' }).click()
+      const form = dialog.getByRole('form', { name: 'Add provider' })
+      await form.getByLabel('Provider name').fill('First')
+      await form.getByLabel('Provider address').fill(`${BASE}/one`)
+      await form.getByLabel('Provider API key').fill('sk-kept')
+      await form.getByLabel('Provider API key').press('Enter')
+      await dialog.getByLabel('Add a First model').fill('m-1')
+      await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+      await expect.poll(() => asked).toContain(`${BASE}/one/models`)
+
+      asked.length = 0
+      const address = dialog.getByLabel('First address')
+      await address.fill('')
+      await expect(dialog.getByRole('alert')).toContainText('Enter a full address')
+      await address.pressSequentially(`${BASE}/two`)
+      await dialog.getByLabel('First name').fill('Second')
+      await expect.poll(() => asked).toEqual([`${BASE}/two/models`])
+
+      await expect(dialog.getByLabel('Second API key', { exact: true })).toHaveValue('sk-kept')
+      await expect(dialog.getByRole('button', { name: 'Remove m-1' })).toBeVisible()
+      await expect
+        .poll(async () => JSON.parse(await readVaultFile(page, CONFIG)).chat?.providers?.[0])
+        .toMatchObject({ name: 'Second', baseUrl: `${BASE}/two` })
     })
   })
 
@@ -626,7 +792,7 @@ data: [DONE]
       await serveJson(page, 'https://api.openai.com/v1/models', { data: [{ id: 'gpt-next' }] })
       await page.keyboard.press('Control+,')
       let dialog = page.getByRole('dialog', { name: 'Settings' })
-      await dialog.getByRole('tab', { name: 'AI' }).click()
+      await dialog.getByRole('tab', { name: 'Models & Providers' }).click()
       await dialog.getByRole('switch', { name: 'Chat' }).click()
       await dialog.getByRole('button', { name: /^OpenAI/ }).click()
       await dialog.getByLabel('OpenAI API key').fill('sk-test-777')
@@ -729,7 +895,9 @@ data: [DONE]
     test('14.6.3 On, with no provider chosen — says to choose one', async ({ vaultPage: page }) => {
       await enableChat(page)
       await navigateTo(page, 'chat')
-      await expect(page.getByPlaceholder('Choose a provider in Settings → AI')).toBeVisible({
+      await expect(
+        page.getByPlaceholder('Choose a provider in Settings → Models & Providers'),
+      ).toBeVisible({
         timeout: 10_000,
       })
       await expect(page.locator('textarea').first()).toBeDisabled()

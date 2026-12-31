@@ -38,7 +38,7 @@ const commands: AnyCommand[] = [
     keywords: ['chat', 'provider', 'model', 'api key', 'llm'],
     icon: Sparkles,
     scope: 'global',
-    run: (ctx) => ctx.openSettings('ai'),
+    run: (ctx) => ctx.openSettings('models'),
   },
   {
     id: 'shell.toggle-sidebar',

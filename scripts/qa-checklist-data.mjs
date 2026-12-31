@@ -80,7 +80,7 @@ export const checklist = {
           id: 'visible-folders-move',
           title: 'Moving the Thoughts folder',
           steps: [
-            'Settings → Editor → Thoughts: Move to Ideas — the board shows the same thoughts, Thoughts/ is gone',
+            'Settings → Behaviour → Thoughts: Move to Ideas — the board shows the same thoughts, Thoughts/ is gone',
             'Move to a folder that has notes in it — refused, nothing moved',
             'With Dropbox sync on: the moved files arrive on a second device',
           ],
@@ -152,7 +152,7 @@ export const checklist = {
           id: 'cleanup-real-vault',
           title: 'Drawing-data cleanup on your real vault',
           steps: [
-            'Close all canvas tabs, open Settings → Vault → Maintenance',
+            'Close all canvas tabs, open Settings → Behaviour → Maintenance',
             'Click "Clean up" — note the toast count',
             'Reopen a few canvases: every layer renders (nothing live was reaped)',
             'Click again: "Nothing to clean"',
@@ -387,7 +387,7 @@ export const checklist = {
           steps: [
             'Pin a notebook from its ⋯ and another from its page: under Pinned on Home, in that order, not repeated below, also after a relaunch',
             'Rename a pinned notebook here: still pinned. Rename one on another device and sync: its pin goes, no message',
-            'Settings › Phone lists the pins and × unpins; another device shows none of them',
+            'Settings › Appearance lists the pins and × unpins; another device shows none of them',
           ],
         },
         {
@@ -431,7 +431,7 @@ export const checklist = {
           title: 'Open to',
           steps: [
             'Relaunch: the app opens on the Notes tree',
-            'Settings › Vault › Open to: Today, New note, Last file opened, Calendar, Tasks, Chat — each is where a relaunch lands',
+            'Settings › Behaviour › Open to: Today, New note, Last file opened, Calendar, Tasks, Chat — each is where a relaunch lands',
             'The desktop sharing the vault keeps its own choice',
             'A new vault: tap a file in the tree, that file opens (not the first tutorial)',
           ],
@@ -502,7 +502,7 @@ export const checklist = {
           title: 'Home, bottom bar + section drawers',
           steps: [
             'Home: tiles open Calendar, Tasks and Thoughts; the vault menu has the rest',
-            'Settings › Phone swaps the three tiles',
+            'Settings › Appearance swaps the three tiles',
             'The Mentis button opens a sheet that saves; Ask is greyed out with no AI provider',
             'In a notebook, a photo and a voice note are notes there; ⋯ makes a canvas, kanban, mindmap…',
             'On Thoughts the bar has Photo, Voice note, New thought and Mentis; all save to Thoughts',

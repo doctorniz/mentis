@@ -74,13 +74,15 @@ async function seedVault(page: Page) {
 }
 
 /**
- * Chat is off until it is switched on in Settings › AI. Turn it on and close
+ * Chat is off until it is switched on in Settings › Models & Providers. Turn it on and close
  * the dialog; the nav, shortcut and capture destination appear at once.
  */
 export async function enableChat(page: Page) {
   await page.keyboard.press('Control+,')
   const dialog = page.getByRole('dialog', { name: 'Settings' })
-  await dialog.getByRole('tab', { name: 'AI' }).click()
+  // A tab beside the settings, or on a phone a row in the list.
+  const name = 'Models & Providers'
+  await dialog.getByRole('tab', { name }).or(dialog.getByRole('button', { name })).click()
   const toggle = dialog.getByRole('switch', { name: 'Chat' })
   await expect(toggle).toBeVisible({ timeout: 10_000 })
   if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click()

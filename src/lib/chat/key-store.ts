@@ -1,5 +1,5 @@
 /**
- * API keys for the chat providers: one per provider, per device. They are never
+ * API keys for the chat providers, built in or added: one per provider, per device. They are never
  * in `config.json` and never sync; nothing readable by someone who copies the
  * vault, the browser profile or the disk.
  *
@@ -17,8 +17,9 @@
  */
 
 import { isDesktopApp } from '@/lib/fs/platform'
-import type { ChatKeyRecord, ChatProviderId } from '@/types/chat'
+import type { ChatKeyRecord, ChatProviderId, ChatProviderRef } from '@/types/chat'
 
+/** The providers `migrateLegacyKeys` looks for. */
 const PROVIDERS: readonly ChatProviderId[] = [
   'openrouter',
   'anthropic',
@@ -28,7 +29,7 @@ const PROVIDERS: readonly ChatProviderId[] = [
   'llamacpp',
 ]
 
-const secretName = (provider: ChatProviderId) => `llm:${provider}`
+const secretName = (provider: ChatProviderRef) => `llm:${provider}`
 
 /* ------------------------------------------------------------------ */
 /*  Encryption                                                         */
@@ -217,7 +218,7 @@ const ready = () => (migrated ??= migrateLegacyKeys())
 /*  Public API                                                         */
 /* ------------------------------------------------------------------ */
 
-async function save(provider: ChatProviderId, apiKey: string): Promise<void> {
+async function save(provider: ChatProviderRef, apiKey: string): Promise<void> {
   const name = secretName(provider)
   if (isDesktopApp()) {
     try {
@@ -231,7 +232,7 @@ async function save(provider: ChatProviderId, apiKey: string): Promise<void> {
   await webStore.set(name, apiKey)
 }
 
-export async function getChatKey(provider: ChatProviderId): Promise<ChatKeyRecord | null> {
+export async function getChatKey(provider: ChatProviderRef): Promise<ChatKeyRecord | null> {
   await ready()
   const name = secretName(provider)
   if (isDesktopApp()) {
@@ -246,19 +247,19 @@ export async function getChatKey(provider: ChatProviderId): Promise<ChatKeyRecor
   return v ? { apiKey: v } : null
 }
 
-export async function setChatKey(provider: ChatProviderId, record: ChatKeyRecord): Promise<void> {
+export async function setChatKey(provider: ChatProviderRef, record: ChatKeyRecord): Promise<void> {
   await ready()
   await save(provider, record.apiKey)
 }
 
-export async function clearChatKey(provider: ChatProviderId): Promise<void> {
+export async function clearChatKey(provider: ChatProviderRef): Promise<void> {
   await ready()
   const name = secretName(provider)
   await Promise.allSettled([isDesktopApp() ? osStore.remove(name) : null, webStore.remove(name)])
 }
 
 /** Fast "is this provider configured?" check for gating the chat UI. */
-export async function hasChatKey(provider: ChatProviderId): Promise<boolean> {
+export async function hasChatKey(provider: ChatProviderRef): Promise<boolean> {
   return !!(await getChatKey(provider))?.apiKey
 }
 

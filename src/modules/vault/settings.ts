@@ -3,7 +3,8 @@ import type { SettingsSection } from '@/core/registries/settings'
 const sections: readonly SettingsSection[] = [
   {
     id: 'vault.general',
-    tab: 'Vault',
+    tab: 'behaviour',
+    group: 'Vault',
     order: 10,
     title: 'General',
     fields: [
@@ -55,7 +56,8 @@ const sections: readonly SettingsSection[] = [
   },
   {
     id: 'vault.start',
-    tab: 'Vault',
+    tab: 'behaviour',
+    group: 'Vault',
     order: 11,
     panel: () => import('./start-panel'),
   },

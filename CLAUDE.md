@@ -64,10 +64,11 @@ Mac). See `docs/ARCHITECTURE.md`, `docs/ANDROID.md` and `docs/IOS.md`.
   other, and is never listed or indexed as a note (2026-12-26).
 - **Index:** SQLite + FTS5. Shared table set for search, manifest, sync change
   detection and reminders.
-- **AI:** off until switched on in Settings › AI; off, none of it runs, and
+- **AI:** off until switched on in Settings › Models & Providers; off, none of it runs, and
   none of it shows but the phone's Ask, greyed out (2026-12-24). No on-device model: it is not optimised for devices yet.
   A fixed list of providers — bring-your-own keys (OpenRouter, Anthropic,
-  OpenAI, Gemini) or a server you run (Ollama, llama.cpp) — and their models
+  OpenAI, Gemini) or a server you run (Ollama, llama.cpp) — plus any
+  OpenAI-compatible ones the user adds (2026-12-31), and their models
   fetched from the provider live, never listed in the app. Read-and-answer
   only for v1 — no agentic writes.
 - **Capture grammar:** `/` for destinations, `@` reserved for file references.

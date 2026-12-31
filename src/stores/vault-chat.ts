@@ -28,7 +28,7 @@ import {
   summaryWire,
 } from '@/lib/chat/compact'
 import { getProvider, toWire } from '@/lib/chat/providers'
-import { providerNeedsApiKey } from '@/lib/chat/providers/meta'
+import { providerNeedsApiKey, typedBaseUrl } from '@/lib/chat/providers/meta'
 import { useVaultStore } from '@/stores/vault'
 import type { ChatMessage, ChatSettings, ChatThread } from '@/types/chat'
 
@@ -242,17 +242,17 @@ export const useVaultChatStore = create<VaultChatState>()(
       if (!thread) return
       if (!settings.provider) {
         set((s) => {
-          s.error = 'Select a chat provider in Settings → AI first.'
+          s.error = 'Select a chat provider in Settings → Models & Providers first.'
         })
         return
       }
-      if (!apiKey && providerNeedsApiKey(settings.provider)) {
+      if (!apiKey && providerNeedsApiKey(settings.provider, settings.providers)) {
         set((s) => {
-          s.error = 'Add an API key in Settings → AI to start chatting.'
+          s.error = 'Add an API key in Settings → Models & Providers to start chatting.'
         })
         return
       }
-      const provider = getProvider(settings.provider)
+      const provider = getProvider(settings.provider, settings.providers)
       if (!provider) {
         set((s) => {
           s.error = `Provider "${settings.provider}" is not available yet.`
@@ -276,7 +276,7 @@ export const useVaultChatStore = create<VaultChatState>()(
             provider,
             model: settings.model,
             apiKey,
-            baseUrl: settings.baseUrls?.[settings.provider],
+            baseUrl: typedBaseUrl(settings.provider, settings),
             messages: thread.messages,
             summary,
             signal: abort.signal,
@@ -374,7 +374,7 @@ export const useVaultChatStore = create<VaultChatState>()(
           model: settings.model,
           messages: wire,
           apiKey,
-          baseUrl: settings.baseUrls?.[settings.provider],
+          baseUrl: typedBaseUrl(settings.provider, settings),
           signal: abort.signal,
         })) {
           if (abort.signal.aborted) break

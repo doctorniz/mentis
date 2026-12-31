@@ -10,7 +10,7 @@
  * `stream` and join the deltas; there's no separate blocking call.
  */
 
-import type { ChatMessage, ChatProviderId, ChatUsage } from '@/types/chat'
+import type { ChatMessage, ChatProviderRef, ChatUsage } from '@/types/chat'
 
 /** Minimal role+content shape sent on the wire; strips app-only fields. */
 export interface WireMessage {
@@ -39,7 +39,7 @@ export type ChatStreamChunk =
   | { type: 'error'; message: string }
 
 export interface ChatProvider {
-  id: ChatProviderId
+  id: ChatProviderRef
   /** Human-readable label for settings UI. */
   label: string
   /** Default base URL if the user hasn't overridden it. */

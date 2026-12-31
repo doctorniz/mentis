@@ -8,8 +8,8 @@ import type { VaultConfig } from '@/types/vault'
  * Every section of the settings dialog is contributed by a module from
  * `src/modules/<name>/settings.ts`. A section is either a list of fields the
  * dialog renders itself, or a lazily loaded panel for settings that need
- * their own UI (AI providers, Dropbox), or both. Tabs are whatever `tab`
- * names the sections use, ordered by their first section.
+ * their own UI (AI providers, Dropbox), or both. A section names its tab from
+ * the fixed list `SETTINGS_TABS`, and optionally a group within it.
  *
  * Fields read and write the vault config through `get` and `set`; the dialog
  * keeps a draft and saves it, so a module never touches `config.json` itself.
@@ -77,9 +77,11 @@ export interface SettingsPanelProps {
 export interface SettingsSection {
   /** Unique across all modules. */
   id: string
-  /** Tab label. Its id is the label in lower case (`'AI'` → `'ai'`). */
-  tab: string
-  /** Position among all sections; tabs follow their first section. */
+  /** The tab it is on. */
+  tab: SettingsTabId
+  /** Heading over the sections of a long tab that share it; groups follow their first section. */
+  group?: string
+  /** Position within the tab. */
   order: number
   title?: string
   description?: string
@@ -90,8 +92,18 @@ export interface SettingsSection {
   when?: () => boolean
 }
 
+/** The tabs, in the order shown. Callers open settings by id; labels may change. */
+export const SETTINGS_TABS = [
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'behaviour', label: 'Behaviour' },
+  { id: 'models', label: 'Models & Providers' },
+  { id: 'sync', label: 'Sync' },
+] as const
+
+export type SettingsTabId = (typeof SETTINGS_TABS)[number]['id']
+
 export interface SettingsTab {
-  id: string
+  id: SettingsTabId
   label: string
   sections: readonly SettingsSection[]
 }
@@ -101,8 +113,6 @@ export interface SettingsRegistry {
   tabs(): readonly SettingsTab[]
 }
 
-export const settingsTabId = (label: string) => label.toLowerCase()
-
 export function createSettingsRegistry(sections: readonly SettingsSection[]): SettingsRegistry {
   const seen = new Set<string>()
   for (const s of sections) {
@@ -110,17 +120,10 @@ export function createSettingsRegistry(sections: readonly SettingsSection[]): Se
     seen.add(s.id)
   }
 
-  const byTab = new Map<string, SettingsSection[]>()
-  for (const s of [...sections].sort((a, b) => a.order - b.order)) {
-    const list = byTab.get(s.tab) ?? []
-    list.push(s)
-    byTab.set(s.tab, list)
-  }
-  // Map keeps insertion order, and sections were inserted lowest order first.
-  const tabs: SettingsTab[] = [...byTab].map(([label, list]) => ({
-    id: settingsTabId(label),
-    label,
-    sections: list,
+  const sorted = [...sections].sort((a, b) => a.order - b.order)
+  const tabs: SettingsTab[] = SETTINGS_TABS.map((tab) => ({
+    ...tab,
+    sections: sorted.filter((s) => s.tab === tab.id),
   }))
 
   return {

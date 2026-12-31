@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchModels, type ModelEntry } from '@/lib/chat/providers/model-catalog'
-import { providerNeedsApiKey } from '@/lib/chat/providers/meta'
-import type { ChatProviderId } from '@/types/chat'
+import type { ProviderInfo } from '@/lib/chat/providers/meta'
 
 export interface ChatModels {
   models: ModelEntry[]
@@ -19,7 +18,7 @@ export interface ChatModels {
  * `apiKey` is null while the key is still being read, '' when there is none.
  */
 export function useChatModels(
-  provider: ChatProviderId | null,
+  provider: ProviderInfo | null | undefined,
   apiKey: string | null,
   baseUrl: string | undefined,
   enabled = true,
@@ -28,12 +27,14 @@ export function useChatModels(
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
+  const id = provider?.id
+  const needsKey = provider?.key === 'required'
 
   useEffect(() => {
     setModels([])
     setError(null)
     if (!enabled || !provider || apiKey === null) return
-    if (providerNeedsApiKey(provider) && !apiKey) return
+    if (needsKey && !apiKey) return
     let cancelled = false
     setLoading(true)
     fetchModels(provider, apiKey, baseUrl)
@@ -49,7 +50,9 @@ export function useChatModels(
     return () => {
       cancelled = true
     }
-  }, [provider, apiKey, baseUrl, enabled, tick])
+    // `provider` is described anew each render; what it is asked depends on these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, needsKey, apiKey, baseUrl, enabled, tick])
 
   const refresh = useCallback(() => setTick((n) => n + 1), [])
   return { models, loading, error, refresh }

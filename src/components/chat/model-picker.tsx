@@ -1,10 +1,8 @@
-import { useMemo } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import { choosePick } from '@/lib/chat/choose-pick'
-import { parsePickValue, pickValue } from '@/lib/chat/picks'
-import { providerMeta } from '@/lib/chat/providers/meta'
+import { groupPicks, parsePickValue, pickValue } from '@/lib/chat/picks'
 import type { ChatSettings } from '@/types/chat'
 import { cn } from '@/utils/cn'
 
@@ -14,14 +12,22 @@ interface ModelPickerProps {
   className?: string
 }
 
-/** The models chosen in Settings, grouped by provider. Choosing one switches chat to it. */
+/** The models chosen in Settings, as a `<select>`'s options, grouped by provider. */
+export function PickOptions({ settings }: { settings: ChatSettings }) {
+  return groupPicks(settings).map(({ id, label, picks }) => (
+    <optgroup key={id} label={label}>
+      {picks.map((p) => (
+        <option key={p.model} value={pickValue(p)}>
+          {p.model}
+        </option>
+      ))}
+    </optgroup>
+  ))
+}
+
+/** The models chosen in Settings. Choosing one switches chat to it. */
 export function ModelPicker({ settings, disabled, className }: ModelPickerProps) {
   const { vaultFs } = useVaultSession()
-  const groups = useMemo(() => {
-    const out = new Map<string, string[]>()
-    for (const p of settings.picks) out.set(p.provider, [...(out.get(p.provider) ?? []), p.model])
-    return [...out]
-  }, [settings.picks])
 
   if (settings.picks.length === 0) return null
   const value = settings.provider
@@ -40,18 +46,7 @@ export function ModelPicker({ settings, disabled, className }: ModelPickerProps)
         }}
         className="text-fg-secondary hover:bg-bg-hover border-border w-full max-w-full appearance-none truncate rounded-lg border bg-transparent py-1.5 pr-7 pl-2 font-sans text-xs outline-none disabled:opacity-40"
       >
-        {groups.map(([provider, models]) => (
-          <optgroup
-            key={provider}
-            label={providerMeta(provider as ChatSettings['picks'][number]['provider']).label}
-          >
-            {models.map((m) => (
-              <option key={m} value={`${provider}|${m}`}>
-                {m}
-              </option>
-            ))}
-          </optgroup>
-        ))}
+        <PickOptions settings={settings} />
       </select>
       <ChevronDown className="text-fg-muted pointer-events-none absolute top-1/2 right-1.5 size-3.5 -translate-y-1/2" />
     </div>

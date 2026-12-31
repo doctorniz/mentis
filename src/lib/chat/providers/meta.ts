@@ -1,12 +1,23 @@
 /**
- * The providers chat offers: a fixed list. Their models are not listed here —
- * those come from each provider's own API (see `model-catalog.ts`).
+ * The providers chat offers: the built-in ones, and those the person added.
+ * Their models are not listed here — those come from each provider's own API
+ * (see `model-catalog.ts`).
  */
 
-import type { ChatProviderId } from '@/types/chat'
+import type {
+  ChatProviderId,
+  ChatProviderInstance,
+  ChatProviderRef,
+  ChatSettings,
+  CustomProviderId,
+} from '@/types/chat'
 
-export interface ProviderMeta {
-  id: ChatProviderId
+export const isCustomProvider = (ref: ChatProviderRef): ref is CustomProviderId =>
+  ref.startsWith('custom:')
+
+/** What the app needs to know of a provider, built in or added. */
+export interface ProviderInfo {
+  id: ChatProviderRef
   label: string
   /** A hint under the provider picker, only where it prevents a mistake. */
   hint?: string
@@ -16,6 +27,10 @@ export interface ProviderMeta {
   defaultBaseUrl: string
   /** Runs on this machine or the user's network. */
   local: boolean
+}
+
+export interface ProviderMeta extends ProviderInfo {
+  id: ChatProviderId
 }
 
 export const PROVIDERS_META: readonly ProviderMeta[] = [
@@ -75,9 +90,42 @@ export function providerMeta(id: ChatProviderId): ProviderMeta {
   return PROVIDERS_META.find((p) => p.id === id)!
 }
 
-/** Whether chatting needs a key. Local servers do not. */
-export function providerNeedsApiKey(id: ChatProviderId): boolean {
-  return providerMeta(id).key === 'required'
+/** An added provider, described as the built-in ones are. */
+export const customInfo = (p: ChatProviderInstance): ProviderInfo => ({
+  id: p.id,
+  label: p.name,
+  key: p.keyRequired ? 'required' : 'optional',
+  keyPlaceholder: '',
+  defaultBaseUrl: p.baseUrl,
+  local: false,
+})
+
+/** The provider `ref` names, or undefined for one that was deleted. */
+export function providerInfo(
+  ref: ChatProviderRef,
+  added: readonly ChatProviderInstance[] | undefined,
+): ProviderInfo | undefined {
+  if (!isCustomProvider(ref)) return providerMeta(ref)
+  const instance = added?.find((p) => p.id === ref)
+  return instance && customInfo(instance)
+}
+
+/** Whether chatting needs a key. Local servers do not; an added provider says. */
+export function providerNeedsApiKey(
+  ref: ChatProviderRef,
+  added?: readonly ChatProviderInstance[],
+): boolean {
+  return providerInfo(ref, added)?.key !== 'optional'
+}
+
+/** The address typed for the provider; undefined where a built-in one's default applies. */
+export function typedBaseUrl(
+  ref: ChatProviderRef,
+  chat: Pick<ChatSettings, 'baseUrls' | 'providers'>,
+): string | undefined {
+  return isCustomProvider(ref)
+    ? chat.providers?.find((p) => p.id === ref)?.baseUrl
+    : chat.baseUrls?.[ref]
 }
 
 /** The URL requests go to: the one saved for this provider, else its default. */

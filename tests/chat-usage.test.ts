@@ -167,9 +167,9 @@ describe('the window of a model', () => {
 
   it('is kept in config.json, minus anything that is not a number of tokens', () => {
     const s = migrateChatSettings({
-      contextWindows: { 'a|b': 4096.4, 'c|d': 0, 'e|f': 'x', 'g|h': -5 },
+      contextWindows: { 'ollama|b': 4096.4, 'ollama|d': 0, 'ollama|f': 'x', 'ollama|h': -5 },
     })
-    expect(s.contextWindows).toEqual({ 'a|b': 4096 })
+    expect(s.contextWindows).toEqual({ 'ollama|b': 4096 })
     expect(migrateChatSettings({}).contextWindows).toBeUndefined()
   })
 

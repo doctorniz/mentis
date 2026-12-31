@@ -3,8 +3,9 @@ import type { SettingsSection } from '@/core/registries/settings'
 const sections: readonly SettingsSection[] = [
   {
     id: 'canvas.maintenance',
-    tab: 'Vault',
-    order: 18,
+    tab: 'behaviour',
+    group: 'Data',
+    order: 31,
     title: 'Maintenance',
     fields: [
       {
@@ -21,8 +22,9 @@ const sections: readonly SettingsSection[] = [
   {
     // Palm rejection for the canvas and PDF ink; only where there is a touch screen.
     id: 'canvas.pen',
-    tab: 'Editor',
-    order: 30,
+    tab: 'behaviour',
+    group: 'Editor',
+    order: 20,
     title: 'Pen',
     when: () => typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches,
     panel: () => import('./pen-setting'),

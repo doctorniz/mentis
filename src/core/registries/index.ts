@@ -5,7 +5,6 @@ import {
   type ViewId,
 } from '@/core/registries/views'
 import { createFileTypeRegistry, type FileTypeDefinition } from '@/core/registries/file-types'
-import { createSettingsRegistry, type SettingsSection } from '@/core/registries/settings'
 import { createCommandRegistry, type AnyCommand } from '@/core/registries/commands'
 import { createCaptureRegistry, type CaptureDestination } from '@/core/registries/capture'
 import { useUiStore } from '@/stores/ui'
@@ -90,18 +89,6 @@ export const views = createViewRegistry(allViews, { config: openVaultConfig })
 export function viewIdOrHome(id: string | undefined): ViewId {
   return id && views.resolve(id) ? (id as ViewId) : HOME_VIEW
 }
-
-const settingsRegistrations = import.meta.glob<{ default: readonly SettingsSection[] }>(
-  '/src/modules/*/settings.ts',
-  { eager: true },
-)
-
-/** Every settings section, discovered from `src/modules/<name>/settings.ts`. */
-export const settings = createSettingsRegistry(
-  Object.keys(settingsRegistrations)
-    .sort()
-    .flatMap((key) => settingsRegistrations[key].default),
-)
 
 const commandRegistrations = import.meta.glob<{ default: readonly AnyCommand[] }>(
   '/src/modules/*/commands.ts',

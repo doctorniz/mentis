@@ -7,8 +7,8 @@ const sections: readonly SettingsSection[] = isIosApp()
   : [
       {
         id: 'sync.cloud',
-        tab: 'Sync',
-        order: 40,
+        tab: 'sync',
+        order: 10,
         title: 'Cloud sync',
         panel: () => import('./settings-panel'),
       },

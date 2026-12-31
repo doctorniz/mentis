@@ -245,7 +245,7 @@ test.describe('44 — Changes go to Dropbox soon after they are made', () => {
     await asked
     await page.getByRole('button', { name: 'Open settings' }).click()
     const dialog = page.getByRole('dialog', { name: 'Settings' })
-    await dialog.getByRole('tab', { name: 'Editor' }).click()
+    await dialog.getByRole('tab', { name: 'Behaviour' }).click()
     const toggle = (label: string) =>
       dialog
         .locator('div', { hasText: label })

@@ -1,42 +1,67 @@
 import { describe, expect, it } from 'vitest'
-import { createSettingsRegistry, type SettingsSection } from '@/core/registries/settings'
-import { settings } from '@/core/registries'
+import {
+  createSettingsRegistry,
+  type SettingsSection,
+  type SettingsTabId,
+} from '@/core/registries/settings'
+import { settings } from '@/core/registries/settings-registry'
 import { DEFAULT_VAULT_CONFIG } from '@/types/vault'
 
-const section = (id: string, tab: string, order: number): SettingsSection => ({ id, tab, order })
+const section = (id: string, tab: SettingsTabId, order: number): SettingsSection => ({
+  id,
+  tab,
+  order,
+})
 
 describe('createSettingsRegistry', () => {
-  it('groups sections into tabs, ordered by their first section', () => {
+  it('puts sections on their tab in order, whatever order the tabs are first named in', () => {
     const registry = createSettingsRegistry([
-      section('ai', 'AI', 50),
-      section('vault.b', 'Vault', 18),
-      section('editor', 'Editor', 20),
-      section('vault.a', 'Vault', 10),
+      section('ai', 'models', 1),
+      section('vault.b', 'behaviour', 18),
+      section('theme', 'appearance', 20),
+      section('vault.a', 'behaviour', 10),
     ])
     expect(registry.tabs().map((t) => [t.id, t.label, t.sections.map((s) => s.id)])).toEqual([
-      ['vault', 'Vault', ['vault.a', 'vault.b']],
-      ['editor', 'Editor', ['editor']],
-      ['ai', 'AI', ['ai']],
+      ['appearance', 'Appearance', ['theme']],
+      ['behaviour', 'Behaviour', ['vault.a', 'vault.b']],
+      ['models', 'Models & Providers', ['ai']],
+    ])
+  })
+
+  it('leaves out a section where it does not apply, and a tab left with none', () => {
+    const registry = createSettingsRegistry([
+      { ...section('a', 'appearance', 1), when: () => false },
+      { ...section('b', 'behaviour', 1), when: () => false },
+      section('c', 'behaviour', 2),
+    ])
+    expect(registry.tabs().map((t) => [t.id, t.sections.map((s) => s.id)])).toEqual([
+      ['behaviour', ['c']],
     ])
   })
 
   it('refuses a section id registered twice', () => {
     expect(() =>
-      createSettingsRegistry([section('x', 'Vault', 1), section('x', 'Editor', 2)]),
+      createSettingsRegistry([section('x', 'behaviour', 1), section('x', 'sync', 2)]),
     ).toThrow('Settings section "x" is registered twice')
   })
 })
 
 describe('registered settings', () => {
-  it('keeps the six tabs in their usual order', () => {
-    expect(settings.tabs().map((t) => t.label)).toEqual([
-      'Vault',
-      'Editor',
-      'Snapshots',
-      'Sync',
-      'AI',
-      'Calendar',
+  it('has the four tabs in their usual order', () => {
+    expect(settings.tabs().map((t) => [t.id, t.label])).toEqual([
+      ['appearance', 'Appearance'],
+      ['behaviour', 'Behaviour'],
+      ['models', 'Models & Providers'],
+      ['sync', 'Sync'],
     ])
+  })
+
+  it('keeps each group of Behaviour together', () => {
+    const groups = settings
+      .tabs()
+      .find((t) => t.id === 'behaviour')!
+      .sections.map((s) => s.group)
+    expect(groups.filter((g, i) => g !== groups[i - 1])).toEqual(['Vault', 'Editor', 'Data'])
   })
 
   it('reads and writes every config field through the draft, leaving the rest alone', () => {

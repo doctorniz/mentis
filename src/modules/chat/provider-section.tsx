@@ -1,28 +1,34 @@
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, Loader2, RefreshCw, Star, X } from 'lucide-react'
 import { INPUT_CLS } from '@/components/settings/fields'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { clearChatKey, getChatKey, setChatKey, notifyChatKeyChanged } from '@/lib/chat/key-store'
-import { pickValue, samePick, withoutPick, withPick } from '@/lib/chat/picks'
+import { pickValue, withoutPick, withPick } from '@/lib/chat/picks'
 import { formatTokens } from '@/lib/chat/usage'
-import { providerMeta, providerNeedsApiKey } from '@/lib/chat/providers/meta'
+import { isCustomProvider, typedBaseUrl, type ProviderInfo } from '@/lib/chat/providers/meta'
 import { testConnection } from '@/lib/chat/providers/test-connection'
 import { useChatModels } from '@/lib/chat/use-chat-models'
-import type { ChatProviderId, ChatSettings } from '@/types/chat'
+import type { ChatSettings } from '@/types/chat'
 import { cn } from '@/utils/cn'
+import { CustomProviderFields, FieldRow } from './custom-provider'
 
 interface Props {
-  provider: ChatProviderId
+  /** Built in, or added by the person. */
+  info: ProviderInfo
   chat: ChatSettings
   open: boolean
   onToggle: () => void
   onChange: (next: ChatSettings) => void
+  /** Delete this provider; only for one the person added. */
+  onDelete?: () => void
 }
 
-/** One provider in Settings › AI: its key, address and the models chosen from it. */
-export function ProviderSection({ provider, chat, open, onToggle, onChange }: Props) {
-  const meta = providerMeta(provider)
-  const needsKey = providerNeedsApiKey(provider)
-  const baseUrl = chat.baseUrls?.[provider] ?? ''
+/** One provider in Settings › Models & Providers: its key, address and the models chosen from it. */
+export function ProviderSection({ info: meta, chat, open, onToggle, onChange, onDelete }: Props) {
+  const provider = meta.id
+  const needsKey = meta.key === 'required'
+  const baseUrl = typedBaseUrl(provider, chat) ?? ''
+  const instance = chat.providers?.find((p) => p.id === provider)
   const mine = chat.picks.filter((p) => p.provider === provider)
   const listId = useId()
 
@@ -32,6 +38,12 @@ export function ProviderSection({ provider, chat, open, onToggle, onChange }: Pr
   const [testStatus, setTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle')
   const [testError, setTestError] = useState('')
   const [adding, setAdding] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  /** Set on delete, so a test still running does not save the key again. */
+  const deleted = useRef(false)
+  // An added provider is asked for its models at the address last finished, so
+  // the saved key is never sent to a half-typed one.
+  const [askedUrl, setAskedUrl] = useState(baseUrl)
 
   useEffect(() => {
     let cancelled = false
@@ -39,7 +51,8 @@ export function ProviderSection({ provider, chat, open, onToggle, onChange }: Pr
       .then((rec) => {
         if (cancelled) return
         setSavedKey(rec?.apiKey ?? '')
-        setTypedKey(rec?.apiKey ?? '')
+        // Not over a key typed while this one was being read.
+        setTypedKey((typed) => typed || (rec?.apiKey ?? ''))
       })
       .catch(() => {
         if (!cancelled) setSavedKey('')
@@ -49,7 +62,7 @@ export function ProviderSection({ provider, chat, open, onToggle, onChange }: Pr
     }
   }, [provider])
 
-  const models = useChatModels(provider, savedKey, baseUrl || undefined, open)
+  const models = useChatModels(meta, savedKey, (instance ? askedUrl : baseUrl) || undefined, open)
 
   // A local server with exactly one model: nothing to choose, so it is picked.
   useEffect(() => {
@@ -60,6 +73,7 @@ export function ProviderSection({ provider, chat, open, onToggle, onChange }: Pr
   }, [open, models.models])
 
   const setBaseUrl = (value: string) => {
+    if (isCustomProvider(provider)) return
     const baseUrls = { ...chat.baseUrls }
     if (value.trim()) baseUrls[provider] = value
     else delete baseUrls[provider]
@@ -70,7 +84,8 @@ export function ProviderSection({ provider, chat, open, onToggle, onChange }: Pr
     setTestStatus('testing')
     setTestError('')
     const key = typedKey.trim()
-    const result = await testConnection(provider, key, baseUrl || undefined)
+    const result = await testConnection(meta, key, baseUrl || undefined)
+    if (deleted.current) return
     if (!result.ok) {
       setTestStatus('error')
       setTestError(result.error ?? 'Connection failed')
@@ -82,7 +97,8 @@ export function ProviderSection({ provider, chat, open, onToggle, onChange }: Pr
       notifyChatKeyChanged()
     }
     setSavedKey(key)
-  }, [provider, typedKey, baseUrl])
+    setAskedUrl(baseUrl)
+  }, [provider, meta, typedKey, baseUrl])
 
   const handleClearKey = useCallback(async () => {
     await clearChatKey(provider)
@@ -123,25 +139,33 @@ export function ProviderSection({ provider, chat, open, onToggle, onChange }: Pr
         <div className="space-y-3 pt-1 pb-4 pl-6">
           {meta.hint && <p className="text-fg-muted text-xs leading-relaxed">{meta.hint}</p>}
 
-          <label className="flex items-center justify-between gap-3">
-            <span className="text-fg-secondary text-xs">
-              {meta.local ? 'Address' : 'Base URL (optional)'}
-            </span>
-            <input
-              aria-label={`${meta.label} address`}
-              value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder={meta.defaultBaseUrl}
-              className={cn(INPUT_CLS, 'w-64')}
-              spellCheck={false}
+          {instance ? (
+            <CustomProviderFields
+              instance={instance}
+              added={chat.providers}
+              onChange={(patch) =>
+                onChange({
+                  ...chat,
+                  providers: chat.providers?.map((p) => (p === instance ? { ...p, ...patch } : p)),
+                })
+              }
+              onAddressDone={() => setAskedUrl(baseUrl)}
             />
-          </label>
+          ) : (
+            <FieldRow label={meta.local ? 'Address' : 'Base URL (optional)'}>
+              <input
+                aria-label={`${meta.label} address`}
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                placeholder={meta.defaultBaseUrl}
+                className={cn(INPUT_CLS, 'w-full')}
+                spellCheck={false}
+              />
+            </FieldRow>
+          )}
 
-          <div className="flex items-start justify-between gap-3">
-            <span className="text-fg-secondary pt-1.5 text-xs">
-              {needsKey ? 'API key' : 'API key (optional)'}
-            </span>
-            <div className="flex w-64 flex-col gap-1.5">
+          <FieldRow label={needsKey ? 'API key' : 'API key (optional)'}>
+            <div className="flex flex-col gap-1.5">
               <input
                 aria-label={`${meta.label} API key`}
                 type="password"
@@ -202,12 +226,11 @@ export function ProviderSection({ provider, chat, open, onToggle, onChange }: Pr
                 <p className="text-danger text-[10px] leading-snug break-words">{testError}</p>
               )}
             </div>
-          </div>
+          </FieldRow>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-fg-secondary text-xs">Models</span>
-              <div className="flex w-64 items-center gap-1.5">
+            <FieldRow label="Models">
+              <div className="flex items-center gap-1.5">
                 <input
                   aria-label={`Add a ${meta.label} model`}
                   list={listId}
@@ -251,7 +274,10 @@ export function ProviderSection({ provider, chat, open, onToggle, onChange }: Pr
                 </button>
                 <button
                   type="button"
-                  onClick={models.refresh}
+                  onClick={() => {
+                    setAskedUrl(baseUrl)
+                    models.refresh()
+                  }}
                   disabled={models.loading}
                   aria-label="Refresh models"
                   title="Refresh models"
@@ -263,7 +289,7 @@ export function ProviderSection({ provider, chat, open, onToggle, onChange }: Pr
                   />
                 </button>
               </div>
-            </div>
+            </FieldRow>
             {models.error && (
               <p className="text-danger text-right text-[10px] leading-snug break-words">
                 {models.error}
@@ -277,10 +303,7 @@ export function ProviderSection({ provider, chat, open, onToggle, onChange }: Pr
             {mine.length > 0 && (
               <ul className="flex flex-wrap gap-1.5">
                 {mine.map((p) => {
-                  const current = samePick(p, {
-                    provider: chat.provider as ChatProviderId,
-                    model: chat.model,
-                  })
+                  const current = p.provider === chat.provider && p.model === chat.model
                   return (
                     <li
                       key={p.model}
@@ -337,6 +360,28 @@ export function ProviderSection({ provider, chat, open, onToggle, onChange }: Pr
               </ul>
             )}
           </div>
+
+          {onDelete && (
+            <>
+              <button
+                type="button"
+                onClick={() => setConfirming(true)}
+                className="text-danger text-xs hover:underline pointer-coarse:min-h-11"
+              >
+                Delete provider
+              </button>
+              <ConfirmDialog
+                open={confirming}
+                onOpenChange={setConfirming}
+                title={`Delete ${meta.label}?`}
+                description="Its models go from every device; its key is removed from this one."
+                onConfirm={() => {
+                  deleted.current = true
+                  onDelete()
+                }}
+              />
+            </>
+          )}
         </div>
       )}
     </div>

@@ -30,7 +30,7 @@ export function ContextMeter({ messages, summary, window, className }: ContextMe
       title={
         (window
           ? `${used.toLocaleString()} of ${window.toLocaleString()} tokens of context (${Math.round(share * 100)}%).`
-          : `${used.toLocaleString()} tokens of context. This model's window is not known; set it in Settings › AI.`) +
+          : `${used.toLocaleString()} tokens of context. This model's window is not known; set it in Settings › Models & Providers.`) +
         spent
       }
       className={cn(

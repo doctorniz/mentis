@@ -2,7 +2,10 @@ import {
   DEFAULT_CHAT_SETTINGS,
   type ChatPick,
   type ChatProviderId,
+  type ChatProviderInstance,
+  type ChatProviderRef,
   type ChatSettings,
+  type CustomProviderId,
 } from '@/types/chat'
 
 const KNOWN: readonly string[] = [
@@ -14,6 +17,11 @@ const KNOWN: readonly string[] = [
   'llamacpp',
 ]
 
+const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(Boolean) : [])
+/** Absent from `config.json` while empty. */
+const filled = <T extends object>(v: T) => (Object.keys(v).length ? v : undefined)
+
 /**
  * Read a saved `chat` block from `config.json`, which may predate this shape:
  *
@@ -21,40 +29,47 @@ const KNOWN: readonly string[] = [
  * - the on-device model is gone, and with it `device`, `webllm` and
  *   `huggingface`: no provider is chosen;
  * - no `picks`: the chosen model is the only pick;
- * - one `baseUrl` becomes the URL of the provider that was chosen.
+ * - one `baseUrl` becomes the URL of the provider that was chosen;
+ * - no `providers`: none were added.
+ *
+ * What names a provider that is neither built in nor in `providers` is dropped.
+ * If the model in use was from one, such as an added provider since deleted, the
+ * first pick takes its place.
  */
 export function migrateChatSettings(saved: unknown): ChatSettings {
   const s = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>
-  const provider =
-    typeof s.provider === 'string' && KNOWN.includes(s.provider)
-      ? (s.provider as ChatProviderId)
-      : null
-
-  const baseUrls: Partial<Record<ChatProviderId, string>> = {
-    ...((s.baseUrls as Partial<Record<ChatProviderId, string>> | undefined) ?? {}),
+  const providers: ChatProviderInstance[] = []
+  const known = (p: unknown): p is ChatProviderRef =>
+    KNOWN.includes(p as string) || providers.some((x) => x.id === p)
+  for (const x of list(s.providers)) {
+    const id = text(x.id) as CustomProviderId
+    const name = text(x.name)
+    const baseUrl = text(x.baseUrl)
+    if (/^custom:[\w-]{1,50}$/.test(id) && name && baseUrl && !known(id)) {
+      providers.push({ id, name, baseUrl, keyRequired: x.keyRequired !== false })
+    }
   }
-  if (typeof s.baseUrl === 'string' && s.baseUrl.trim() && provider && !baseUrls[provider]) {
-    baseUrls[provider] = s.baseUrl.trim()
-  }
 
-  const model = provider && typeof s.model === 'string' ? s.model : ''
+  let provider = known(s.provider) ? s.provider : null
+
+  const baseUrls = { ...(s.baseUrls as Partial<Record<ChatProviderId, string>> | undefined) }
+  // From before providers could be added, so it is a built-in one's.
+  const old = provider as ChatProviderId
+  if (text(s.baseUrl) && old) baseUrls[old] ||= text(s.baseUrl)
+
+  let model = provider && typeof s.model === 'string' ? s.model : ''
   const picks: ChatPick[] = []
   const add = (p: unknown, m: unknown) => {
-    if (typeof p !== 'string' || !KNOWN.includes(p) || typeof m !== 'string' || !m) return
-    if (!picks.some((x) => x.provider === p && x.model === m)) {
-      picks.push({ provider: p as ChatProviderId, model: m })
-    }
+    if (!known(p) || typeof m !== 'string' || !m) return
+    if (!picks.some((x) => x.provider === p && x.model === m)) picks.push({ provider: p, model: m })
   }
-  if (Array.isArray(s.picks)) {
-    for (const x of s.picks as Array<Record<string, unknown> | null>) add(x?.provider, x?.model)
-  }
+  for (const x of list(s.picks)) add(x.provider, x.model)
   add(provider, model)
+  if (!provider && s.provider && picks[0]) ({ provider, model } = picks[0])
 
   const windows: Record<string, number> = {}
-  if (s.contextWindows && typeof s.contextWindows === 'object') {
-    for (const [k, v] of Object.entries(s.contextWindows as Record<string, unknown>)) {
-      if (typeof v === 'number' && Number.isFinite(v) && v > 0) windows[k] = Math.round(v)
-    }
+  for (const [k, v] of Object.entries((s.contextWindows ?? {}) as Record<string, number>)) {
+    if (known(k.split('|')[0]) && Number.isFinite(v) && v > 0) windows[k] = Math.round(v)
   }
 
   return {
@@ -63,9 +78,10 @@ export function migrateChatSettings(saved: unknown): ChatSettings {
     provider,
     model,
     picks,
-    ...(Object.keys(windows).length ? { contextWindows: windows } : {}),
-    ...(Object.keys(baseUrls).length ? { baseUrls } : {}),
-    ...(typeof s.systemPrompt === 'string' ? { systemPrompt: s.systemPrompt } : {}),
+    providers: filled(providers),
+    contextWindows: filled(windows),
+    baseUrls: filled(baseUrls),
+    systemPrompt: typeof s.systemPrompt === 'string' ? s.systemPrompt : undefined,
     maxContextChars:
       typeof s.maxContextChars === 'number'
         ? s.maxContextChars
