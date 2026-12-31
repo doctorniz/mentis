@@ -106,7 +106,7 @@ the app comes back), and `src/modules/capture/share-host.tsx` acts on them:
 Narrow screens (the phone app and the web app on a phone) share one layout:
 
 - Home (`components/shell/phone/phone-home.tsx`, the `tree` view): search and
-  the vault menu (Bookmarks, Chat history, Graph, Files, New file, Settings,
+  the vault menu (Bookmarks, Chat, Graph, Files, New file, Settings,
   Close vault), today's journal, up to three tiles — Calendar, Tasks and
   Thoughts until Settings › Appearance picks others, this device's choice
   (`localStorage`) — and the vault's folders as notebooks, with Recent and

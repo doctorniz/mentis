@@ -811,6 +811,15 @@ test.describe('20 — Mobile (Pixel 5)', () => {
     await expect(header(page)).toContainText('Tasks')
   })
 
+  test('20.10b Chat, once on, is “Chat” in the vault menu', async ({ vaultPage: page }) => {
+    await enableChat(page)
+    await phoneHome(page)
+    await page.getByRole('button', { name: 'Vault menu' }).tap()
+    await expect(sheet(page).getByRole('button', { name: /history/i })).toHaveCount(0)
+    await sheet(page).getByRole('button', { name: 'Chat', exact: true }).tap()
+    await expect(header(page)).toContainText('Chat')
+  })
+
   test('20.11 Search opens over Home, and a result opens the file', async ({ vaultPage: page }) => {
     await seed(page, { 'Recipes/Soup.md': '# Soup\n\nCardamom pods.\n' })
     await page.getByRole('button', { name: 'Search', exact: true }).tap()

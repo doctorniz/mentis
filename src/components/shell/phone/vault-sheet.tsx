@@ -35,12 +35,7 @@ export function VaultSheet({
         {tileOptions()
           .filter((o) => !pinned.includes(o.key))
           .map(({ key, label, icon, run }) => (
-            <SheetRow
-              key={key}
-              icon={icon}
-              label={key === 'chat' ? 'Chat history' : label}
-              onClick={then(run)}
-            />
+            <SheetRow key={key} icon={icon} label={label} onClick={then(run)} />
           ))}
         {MORE_PAGES.map((id) => {
           const def = views.get(id)
