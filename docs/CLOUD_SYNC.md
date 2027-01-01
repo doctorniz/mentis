@@ -21,6 +21,7 @@ device (IndexedDB), never in the vault. Code: `src/lib/sync/`.
    | Web, deployed     | `https://your-domain.example/auth/dropbox`                 |
    | Desktop           | `http://127.0.0.1:53682/auth/dropbox`                      |
    | Android           | `https://mentis.ink/auth/dropbox`                          |
+   | iOS               | `https://mentis.ink/auth/dropbox`                          |
 
 4. Put the app key in `.env.local` (read at **build** time, so restart
    `pnpm dev` or rebuild):
@@ -47,13 +48,23 @@ device (IndexedDB), never in the vault. Code: `src/lib/sync/`.
 - **Desktop:** the system browser does the consent step and redirects to a
   one-shot listener on `127.0.0.1:53682` in the app (RFC 8252,
   `src-tauri/src/oauth.rs`). Nothing loads in the app window.
-- **Android:** Android pauses an app in the background, so a listener in it
-  may never answer. Dropbox redirects to `https://mentis.ink/auth/dropbox`
+- **Android and iOS:** a phone pauses an app in the background, so a listener
+  in it may never answer. The system browser does the consent step
+  (`oauth_open`). Dropbox redirects to `https://mentis.ink/auth/dropbox`
   instead; a `state` starting `app-` tells that page the sign-in is the
   app's, and it hands the code back as `mentis://auth/dropbox?code=…&state=…`
   (by itself, and with an **Open Mentis** button in case the browser asks
-  first). The activity receives the link (`Inbox.kt`), and the app exchanges
+  first). The link waits in the inbox (`Inbox.kt`; on iOS on disk,
+  [`IOS.md`](./IOS.md)) until `launch-inbox.ts` takes it, and the app exchanges
   the code with the PKCE verifier it kept (`src/lib/sync/oauth-desktop.ts`).
+
+  **If the phone closed the app meanwhile,** the link starts it again and, once a
+  vault is open, `src/lib/sync/oauth-app.ts` finishes the sign-in. For that the
+  attempt's `state`, vault, remote folder and start time are kept in
+  `localStorage` beside the verifier, never a code or a token. Whoever finishes
+  the sign-in clears that record first, so a code is exchanged once. After 10
+  minutes, as long as the running app waits, the record no longer counts. Consent
+  refused is forgotten without a message; a failed exchange shows one.
 
 ## What syncs
 

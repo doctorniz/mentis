@@ -75,7 +75,7 @@ canvas or the spreadsheet grid.
 
 **Settings** has four fixed tabs (`SETTINGS_TABS` in `core/registries/settings.ts`):
 Appearance, Behaviour (one page: Vault, Editor, Data, and Desktop in the desktop
-app), Models & Providers, and Sync (absent on iOS). A section names its tab by id,
+app), Models & Providers, and Sync. A section names its tab by id,
 and callers open settings by id (`openSettings('models')`), so a label can change.
 Opened without one they show Behaviour, or on a phone the list of tabs: there the
 dialog fills the screen and each tab is a page. The registry
@@ -538,7 +538,7 @@ Windows, macOS, Linux and Android (`release.yml`, see `docs/DEPLOYMENT.md`).
   copy beside it, which is listed as a note.
 - The desktop cold-start and capture-overlay timings are reported, not yet
   enforced; the Android cold start was measured only on an emulator.
-- **iOS** has vaults, and links that open the app ([`IOS.md`](./IOS.md)): no
-  reminders, shares, widget or Dropbox sign-in, and offloaded iCloud Drive
-  files do not open.
+- **iOS** has vaults, Dropbox sync, and links that open the app
+  ([`IOS.md`](./IOS.md)): no reminders, shares or widget, and offloaded iCloud
+  Drive files do not open.
 - More, with IDs, in [`LAUNCH_DEFERRALS.md`](./LAUNCH_DEFERRALS.md).

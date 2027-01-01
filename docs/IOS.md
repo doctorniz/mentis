@@ -13,10 +13,9 @@ iPhone and iPad. It needs a Mac to build; CI builds it on a macOS runner.
   Each has Rust in `src/` and a Swift package in `ios/`, which Tauri's build
   step compiles and links.
 
-Not built yet: reminders, shares and the widget, Dropbox sign-in. The controls
-that would need them are left out on iOS (`isIosApp()` in
-`src/lib/fs/platform.ts`): the Sync tab in Settings, the Reminders tab in
-Calendar, and a task's Remind at time. The reminder commands answer with
+Not built yet: reminders, shares and the widget. The controls that would need
+reminders are left out on iOS (`isIosApp()` in `src/lib/fs/platform.ts`): the
+Reminders tab in Calendar, and a task's Remind at time. The reminder commands answer with
 nothing; the inbox below works, but nothing on the phone sends it a share yet.
 
 ## Links and the inbox
@@ -40,8 +39,10 @@ These links open the app. Any other is ignored (`inbox::entry_for`).
   `public/.well-known/apple-app-site-association`, which still says
   `$DEVELOPMENT_TEAM_ID`: replace that with the Apple team id. From then on
   an iPhone with Mentis installed can open the app, not the website, at
-  `mentis.ink/auth/dropbox`, also for someone signing in to Dropbox on the
-  website.
+  `mentis.ink/auth/dropbox`: the app's own sign-in then skips the callback
+  page. Someone signing in to Dropbox on the **website** would land in the app
+  too, which ignores it (it started no such sign-in), and the website's sign-in
+  stays unfinished. Settle that before deploying the team id.
 - **A link that starts the app** needs tao 0.38 (Tauri 2.13) or later. Before
   that, an app on the scene lifecycle, as every app built with Xcode 27 is, lost
   it: iOS hands it over when the scene connects, and tao only listened for links
@@ -67,6 +68,17 @@ say the same (tested). Signing needs the capabilities too:
 
 On a Mac, `scripts/ios-links-smoke.sh booted <path to Mentis.app>` checks all of
 this on a simulator, as CI does. It erases the app's data there.
+
+## Dropbox sign-in
+
+As on Android ([`CLOUD_SYNC.md`](./CLOUD_SYNC.md), How sign-in returns):
+Settings › Sync › Connect Dropbox opens the system browser, and the website's
+callback page hands the answer back as `mentis://auth/dropbox?…`. Safari may ask
+before it opens the app; the page's **Open Mentis** button does the same. The
+link waits in the inbox, so sign-in finishes even if iOS closed the app while the
+browser was in front.
+
+The token is kept in the web view (IndexedDB), as on Android, not in the Keychain.
 
 ## Plain http
 
