@@ -59,29 +59,21 @@ pub fn startup_vault() -> Option<String> {
     measured_vault(std::env::var_os(REPORT_ENV), std::env::var_os(VAULT_ENV))
 }
 
-/// Call a command of `ShellPlugin.kt` (Android). Elsewhere there is none.
-#[cfg(mobile)]
+/// Call a command of `ShellPlugin.kt`.
+#[cfg(target_os = "android")]
 pub(crate) fn shell_call<R: Runtime, T: serde::de::DeserializeOwned>(
     app: &AppHandle<R>,
     command: &str,
     payload: serde_json::Value,
 ) -> Result<T, String> {
-    #[cfg(target_os = "android")]
-    {
-        use tauri::Manager;
-        let shell = app
-            .try_state::<android::Shell<R>>()
-            .ok_or("the app shell is not ready")?;
-        shell
-            .0
-            .run_mobile_plugin::<T>(command, payload)
-            .map_err(|e| e.to_string())
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = (app, command, payload);
-        Err("not available on this platform".into())
-    }
+    use tauri::Manager;
+    let shell = app
+        .try_state::<android::Shell<R>>()
+        .ok_or("the app shell is not ready")?;
+    shell
+        .0
+        .run_mobile_plugin::<T>(command, payload)
+        .map_err(|e| e.to_string())
 }
 
 /// What the phone asked the app to show since it last asked: a reminder's item,

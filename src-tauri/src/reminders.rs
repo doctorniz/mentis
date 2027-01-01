@@ -21,6 +21,8 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 #[cfg(desktop)]
 use tauri_plugin_notification::NotificationExt;
 
+pub mod plan;
+
 /// One reminder to deliver.
 #[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -204,7 +206,7 @@ mod tests {
 #[cfg(mobile)]
 pub use mobile::setup;
 
-#[cfg(mobile)]
+#[cfg(target_os = "android")]
 pub mod mobile {
     //! On a phone the app is stopped in the background, so reminders are handed
     //! to Android (`Reminders.kt`): exact alarms, and notifications whose Snooze
@@ -226,10 +228,6 @@ pub mod mobile {
         items: Vec<Due>,
         vault: Option<String>,
     ) -> Result<(), String> {
-        // Reminders are not built for iOS yet; don't ask to notify for nothing.
-        if cfg!(target_os = "ios") {
-            return Ok(());
-        }
         if !items.is_empty() {
             let notifications = app.notification();
             if matches!(
@@ -255,13 +253,63 @@ pub mod mobile {
     /// `{item, action, whenMs, untilMs?}`.
     #[tauri::command]
     pub async fn reminders_take_actions<R: Runtime>(app: AppHandle<R>) -> Result<Value, String> {
-        if cfg!(target_os = "ios") {
-            return Ok(json!([]));
-        }
         let taken: Value = shell_call(&app, "takeReminderActions", json!({}))?;
         let raw = taken["actions"].as_str().unwrap_or("[]");
         serde_json::from_str(raw).map_err(|e| e.to_string())
     }
 
+    pub fn setup<R: Runtime>(_: &AppHandle<R>) {}
+}
+
+#[cfg(target_os = "ios")]
+pub mod mobile {
+    //! The same on iOS, where the system shows them
+    //! (`plugins/shell/ios/Sources/Reminders.swift`) and the choices wait as
+    //! files (`inbox::take_actions`).
+
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use serde_json::Value;
+    use tauri::async_runtime::Mutex;
+    use tauri::{AppHandle, Manager, Runtime};
+
+    use super::Due;
+    use super::plan::plan_schedule;
+
+    /// One schedule at a time, in the order they came: the first waits for the
+    /// user to answer, and must not then replace a newer one.
+    static TURN: Mutex<()> = Mutex::const_new(());
+
+    /// Replace the reminders iOS will show. Asks for permission to notify the
+    /// first time there is something to show.
+    #[tauri::command]
+    pub async fn reminders_schedule<R: Runtime>(
+        app: AppHandle<R>,
+        items: Vec<Due>,
+        vault: Option<String>,
+    ) -> Result<(), String> {
+        let _turn = TURN.lock().await;
+        let shell = app.state::<mentis_shell::Shell<R>>();
+        if !items.is_empty() {
+            // If refused, iOS shows nothing; as on Android, that is no error.
+            let _ = shell.ask_to_notify();
+        }
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64);
+        shell.schedule_reminders(&plan_schedule(items, vault.as_deref(), now))
+    }
+
+    /// Snooze and Done chosen from notifications since the app last asked, each
+    /// `{item, action, whenMs, untilMs?}`.
+    #[tauri::command]
+    pub async fn reminders_take_actions<R: Runtime>(app: AppHandle<R>) -> Result<Value, String> {
+        let group = crate::inbox::group(&app)?;
+        crate::inbox::take_actions(&group)
+            .map(Value::Array)
+            .map_err(|e| e.to_string())
+    }
+
+    /// Nothing to do: the Swift side is ready once its plugin is registered.
     pub fn setup<R: Runtime>(_: &AppHandle<R>) {}
 }

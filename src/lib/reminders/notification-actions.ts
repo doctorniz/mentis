@@ -5,9 +5,9 @@ import { reminderId } from './sources'
 
 /**
  * Snooze and Done chosen on a phone's notification, while the app was closed
- * or in the background. Android keeps them (Reminders.kt) until the app takes
- * them here and writes them into the items' files, as if chosen in the app at
- * the time they were tapped.
+ * or in the background. The phone keeps them (Reminders.kt, Reminders.swift)
+ * until the app takes them here and writes them into the items' files, as if
+ * chosen in the app at the time they were tapped.
  */
 
 interface NotificationAction {
