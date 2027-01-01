@@ -85,6 +85,8 @@ targets:
         embed: true
       - framework: libapp.a
         embed: false
+      # For QuickCaptureIntents.swift (docs/IOS.md, Shortcuts and Siri).
+      - sdk: AppIntents.framework
       - sdk: CoreGraphics.framework
       - sdk: Metal.framework
       - sdk: MetalKit.framework

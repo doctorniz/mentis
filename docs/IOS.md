@@ -12,9 +12,10 @@ iPhone and iPad. It needs a Mac to build; CI builds it on a macOS runner.
   folders) and `src-tauri/plugins/shell` (the folder shared with extensions, and
   reminders). Each has Rust in `src/` and a Swift package in `ios/`, which
   Tauri's build step compiles and links. The share extension is Swift too, a
-  target of its own in the Xcode project.
+  target of its own in the Xcode project, and so are the actions for Shortcuts
+  and Siri, in the app's own target.
 
-Not built yet: the widget and app shortcuts.
+Not built yet: the widget.
 
 ## Links and the inbox
 
@@ -120,6 +121,31 @@ result.
 
 **Signing** needs an App ID and a provisioning profile for the extension:
 [`DEPLOYMENT.md`](./DEPLOYMENT.md), TestFlight. Simulator builds do not.
+
+## Shortcuts and Siri
+
+Android's three app shortcuts, as App Intents
+(`src-tauri/gen/apple/mentis_iOS/QuickCaptureIntents.swift`). They need no setting
+up: iOS lists them in the Shortcuts app and in Spotlight, and Siri knows the
+phrases. **Not yet tried on a real iPhone:** the checks are in
+[`LAUNCH_DEFERRALS.md`](./LAUNCH_DEFERRALS.md).
+
+| Action          | Siri phrase                 | Android   | Link opened               |
+| --------------- | --------------------------- | --------- | ------------------------- |
+| Capture         | "Capture in Mentis"         | `capture` | `mentis://launch/capture` |
+| New task        | "New task in Mentis"        | `task`    | `mentis://launch/task`    |
+| Today's journal | "Today's journal in Mentis" | `journal` | `mentis://launch/journal` |
+
+- **Each brings Mentis to the front** (`openAppWhenRun`; its replacement,
+  `supportedModes`, needs iOS 26) and, there, opens one of the app's own links
+  (Links and the inbox, above). Everything after that is as for any such link, so
+  with no vault open the entry waits. The actions write no files themselves.
+- **No parameters**, as on Android: nothing typed or spoken reaches the inbox.
+- **Not `OpenURLIntent`:** it needs iOS 18, and Apple documents it for universal
+  links only.
+- **Signing** needs nothing new: they are part of the app, not an extension.
+- **The list is made at build time.** Xcode reads the Swift and puts
+  `Metadata.appintents` in the app; CI checks that all three are in it.
 
 ## Reminders
 
@@ -278,8 +304,8 @@ debug build.
 ## CI
 
 The `ios` job (`.github/workflows/ci.yml`) builds for the simulator, launches
-the app, checks that the privacy manifest and the share extension are in it
-(which it does not run) and that it is still running
+the app, checks that the privacy manifest, the share extension and the actions for
+Shortcuts are in it (it runs neither of the last two) and that it is still running
 after 20 s, and keeps a screenshot of the first screen (`ios-first-screen`
 artifact). It then checks that the build left the committed link settings as
 they were, and opens links in the app, started by one and already running, with
