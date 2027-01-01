@@ -134,6 +134,23 @@ Groups**, with the group `group.ink.mentis.app`, and **Associated Domains**. A
 profile made before they were switched on does not have them, and the build
 fails to sign: make the profile again and replace `IOS_MOBILE_PROVISION`.
 
+**The share extension is not set up for signing yet, so every signed build
+(TestFlight or App Store) fails until it is.** It is a bundle of its own inside
+the app, and Tauri signs only the app from the secrets above. Still to do:
+
+1. Identifiers: register `ink.mentis.app.share`, with **App Groups** and the
+   group `group.ink.mentis.app`. Both ids need that group.
+2. Profiles: make an App Store profile for `ink.mentis.app.share` with the same
+   certificate.
+3. `testflight.yml`: install that profile from a secret of its own, and set the
+   team, manual signing, the certificate and the profile on the `ShareExtension`
+   target.
+4. `src-tauri/gen/apple/ExportOptions.plist`: name the profile for
+   `ink.mentis.app.share` under `provisioningProfiles`. Tauri adds the app's.
+
+A build signed in Xcode on a Mac needs the first two, or automatic signing with a
+team set on both targets.
+
 The certificate and profile sign the app (Tauri installs them in the build);
 the key only uploads it. Cloud signing, where Xcode makes them itself, is not
 used: Apple allows it only to Admin API keys, and those fail at times too. The

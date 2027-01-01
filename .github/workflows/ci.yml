@@ -254,6 +254,13 @@ jobs:
           test -n "$APP" || { echo "no simulator app built"; exit 1; }
           echo "app: $APP"
           test -f "$APP/PrivacyInfo.xcprivacy" || { echo "the privacy manifest is not in the app"; exit 1; }
+          # The share extension is in it, with the app's versions (the App Store wants them equal).
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            OURS=$(plutil -extract "$key" raw "$APP/Info.plist")
+            THEIRS=$(plutil -extract "$key" raw "$APP/PlugIns/ShareExtension.appex/Info.plist")
+            echo "$key: app $OURS, share extension $THEIRS"
+            test "$OURS" = "$THEIRS" || { echo "::error::$key differs"; exit 1; }
+          done
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r in sorted(d, reverse=True) if 'iOS' in r for x in d[r] if x['name'].startswith('iPhone')))")
           xcrun simctl boot "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b

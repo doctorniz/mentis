@@ -11,10 +11,10 @@ iPhone and iPad. It needs a Mac to build; CI builds it on a macOS runner.
 - **Swift:** two small plugin crates, `src-tauri/plugins/folders` (picked
   folders) and `src-tauri/plugins/shell` (the folder shared with extensions, and
   reminders). Each has Rust in `src/` and a Swift package in `ios/`, which
-  Tauri's build step compiles and links.
+  Tauri's build step compiles and links. The share extension is Swift too, a
+  target of its own in the Xcode project.
 
-Not built yet: shares and the widget. The inbox below works, but nothing on the
-phone sends it a share yet.
+Not built yet: the widget and app shortcuts.
 
 ## Links and the inbox
 
@@ -50,7 +50,7 @@ Each entry is kept in the **inbox** (`src-tauri/src/inbox.rs`) until the web app
 takes it with `inbox_take`: on start, when the app comes to the front, and when
 the shell says a link has arrived. With no vault open it waits. The inbox is the
 `inbox/` folder of the app group `group.ink.mentis.app`, which the app and its
-future extensions share:
+share extension share:
 
 - **One file per entry,** named so that they sort in the order they arrived, and
   renamed into place once written. An entry is returned only once its file is
@@ -66,6 +66,60 @@ say the same (tested). Signing needs the capabilities too:
 
 On a Mac, `scripts/ios-links-smoke.sh booted <path to Mentis.app>` checks all of
 this on a simulator, as CI does. It erases the app's data there.
+
+## Shares
+
+Mentis is in the share sheet for text, links, web pages and up to 10 images. The
+extension (`src-tauri/gen/apple/ShareExtension`, bundle id
+`ink.mentis.app.share`) shows nothing: it puts what was shared in the inbox and
+closes. **Not yet tried on a real iPhone:** the checks are in
+[`LAUNCH_DEFERRALS.md`](./LAUNCH_DEFERRALS.md).
+
+**Mentis does not open.** iOS lets no share extension open its app, where an
+Android share brings Mentis to the front. The share waits in the inbox until
+Mentis is next opened with a vault; then `share-host.tsx` handles it as on
+Android.
+
+| Shared           | Android (`Inbox.kt`)                | iOS (`SharedContent.swift`)        | Entry                                                  |
+| ---------------- | ----------------------------------- | ---------------------------------- | ------------------------------------------------------ |
+| Text             | `EXTRA_TEXT`                        | `public.plain-text`                | `{type: "share-text", text, subject: ""}`              |
+| Link or web page | `EXTRA_TEXT`, title `EXTRA_SUBJECT` | `public.url`, title the text by it | `{type: "share-text", text: <link>, subject: <title>}` |
+| Images           | `EXTRA_STREAM`                      | `public.image`                     | `{type: "share-files", files: [{path, name, mime}]}`   |
+
+- **One share, one entry.** With images, a caption or link sent along is
+  dropped. Anything else in the share is ignored.
+- **Images** are copied into `inbox/shared/` before the entry is written. At most
+  10, each up to 25 MB (MiB); a larger one, or one that cannot be read, is left
+  out and the rest are kept.
+- **Text** over a million characters is not kept, rather than cut.
+- **Other files** (a PDF in Files, a video) do not offer Mentis.
+- **The writer** is a copy of the one in `Reminders.swift`, as an extension
+  cannot use the app's Swift: `ShareInbox.swift`, `Reminders.swift` and
+  `inbox.rs` change together, and Rust tests check that they agree. Like
+  reminders, a share makes no room in a full inbox; the next entry Rust adds
+  does.
+- **Privacy.** Only counts are logged. The extension has its own privacy manifest,
+  which declares nothing collected and no API that needs a reason.
+
+**The Xcode project.** `tauri ios build` uses the committed `mentis.xcodeproj` as
+it is and never runs XcodeGen. After changing `project.yml`, run on a Mac, in
+`src-tauri/gen/apple`:
+
+```bash
+mkdir -p assets Externals
+xcodegen generate
+git checkout mentis_iOS            # XcodeGen drops what Tauri merged into it
+```
+
+and commit `mentis.xcodeproj` and `ShareExtension` with it.
+
+**Versions.** The App Store wants the extension's versions equal to the app's,
+but Tauri writes the app's version into the app's `Info.plist` only. A script in
+the extension target copies both versions from there in every build; CI checks the
+result.
+
+**Signing** needs an App ID and a provisioning profile for the extension:
+[`DEPLOYMENT.md`](./DEPLOYMENT.md), TestFlight. Simulator builds do not.
 
 ## Reminders
 
@@ -224,7 +278,8 @@ debug build.
 ## CI
 
 The `ios` job (`.github/workflows/ci.yml`) builds for the simulator, launches
-the app, checks the privacy manifest is in it and that it is still running
+the app, checks that the privacy manifest and the share extension are in it
+(which it does not run) and that it is still running
 after 20 s, and keeps a screenshot of the first screen (`ios-first-screen`
 artifact). It then checks that the build left the committed link settings as
 they were, and opens links in the app, started by one and already running, with

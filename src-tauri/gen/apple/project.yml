@@ -81,6 +81,8 @@ targets:
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
       groups: [app]
     dependencies:
+      - target: ShareExtension
+        embed: true
       - framework: libapp.a
         embed: false
       - sdk: CoreGraphics.framework
@@ -98,3 +100,53 @@ targets:
         outputFiles:
           - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
           - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a
+  # Mentis in the share sheet (docs/IOS.md, Shares). `tauri ios build` uses the
+  # committed mentis.xcodeproj and never runs XcodeGen: after a change here, run
+  # `xcodegen generate` in this folder and commit the project with it.
+  ShareExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Mentis
+        # Replaced in each build by the app's (the script below).
+        CFBundleShortVersionString: 0.1.3
+        CFBundleVersion: "0.1.3"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ShareHandler
+          NSExtensionAttributes:
+            # Offered when at least one thing shared is of these kinds. Other
+            # files are not offered. The image limit is also in SharedContent.swift.
+            NSExtensionActivationRule:
+              NSExtensionActivationDictionaryVersion: 2
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 10
+    entitlements:
+      path: ShareExtension/ShareExtension.entitlements
+      properties:
+        com.apple.security.application-groups: [group.ink.mentis.app]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ink.mentis.app.share
+        ARCHS: [arm64]
+        SKIP_INSTALL: true
+    postBuildScripts:
+      # The App Store wants the app's versions here too. Tauri writes them from
+      # tauri.conf.json into the app's Info.plist only.
+      - name: Take the versions from the app
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(SRCROOT)/mentis_iOS/Info.plist
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        script: |
+          set -e
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            version=$(/usr/libexec/PlistBuddy -c "Print :$key" "$SRCROOT/mentis_iOS/Info.plist")
+            /usr/libexec/PlistBuddy -c "Set :$key $version" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"
+          done
