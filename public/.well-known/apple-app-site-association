@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["$DEVELOPMENT_TEAM_ID.ink.mentis.app"],
+        "components": [{ "/": "/auth/dropbox" }]
+      }
+    ]
+  }
+}

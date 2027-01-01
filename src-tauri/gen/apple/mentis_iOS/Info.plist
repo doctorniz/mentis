@@ -57,5 +57,16 @@
 	<string>Mentis records voice notes.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Mentis takes photos for your notes.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>mentis</string>
+			</array>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).mentis</string>
+		</dict>
+	</array>
 </dict>
 </plist>

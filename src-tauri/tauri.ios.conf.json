@@ -9,5 +9,13 @@
     "iOS": {
       "minimumSystemVersion": "17.0"
     }
+  },
+  "plugins": {
+    "deep-link": {
+      "mobile": [
+        { "scheme": ["mentis"], "appLink": false },
+        { "scheme": ["https"], "host": "mentis.ink", "path": ["/auth/dropbox"] }
+      ]
+    }
   }
 }

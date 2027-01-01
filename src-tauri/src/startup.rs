@@ -84,21 +84,28 @@ pub(crate) fn shell_call<R: Runtime, T: serde::de::DeserializeOwned>(
     }
 }
 
-/// What Android asked the app to show since it last asked: a reminder's item,
-/// a share, a shortcut. Phones only.
+/// What the phone asked the app to show since it last asked: a reminder's item,
+/// a share, a shortcut, a link. Phones only.
 #[cfg(mobile)]
 #[tauri::command]
 pub async fn inbox_take<R: Runtime>(app: AppHandle<R>) -> Result<serde_json::Value, String> {
-    // Nothing reaches the iOS app from outside yet.
-    if cfg!(target_os = "ios") {
-        return Ok(serde_json::json!([]));
+    #[cfg(target_os = "ios")]
+    {
+        let entries = crate::inbox::open(&app)?
+            .take()
+            .map_err(|e| e.to_string())?;
+        Ok(serde_json::Value::Array(entries))
     }
-    let taken: serde_json::Value = shell_call(&app, "takeInbox", serde_json::json!({}))?;
-    serde_json::from_str(taken["entries"].as_str().unwrap_or("[]")).map_err(|e| e.to_string())
+    #[cfg(not(target_os = "ios"))]
+    {
+        let taken: serde_json::Value = shell_call(&app, "takeInbox", serde_json::json!({}))?;
+        serde_json::from_str(taken["entries"].as_str().unwrap_or("[]")).map_err(|e| e.to_string())
+    }
 }
 
-/// A file shared to the app, copied into its cache (`shared/`) by `Inbox.kt`:
-/// its bytes, once — the copy is removed. Nothing outside that folder.
+/// A file shared to the app, copied into its cache (`shared/`) by `Inbox.kt`,
+/// or on iOS into the inbox's own `shared/`: its bytes, once — the copy is
+/// removed. Nothing outside those folders.
 #[cfg(mobile)]
 #[tauri::command]
 pub async fn inbox_read_file<R: Runtime>(
@@ -111,14 +118,12 @@ pub async fn inbox_read_file<R: Runtime>(
         .app_cache_dir()
         .map_err(|e| e.to_string())?
         .join("shared");
-    let shared = std::fs::canonicalize(&shared).map_err(|e| e.to_string())?;
-    let file = std::fs::canonicalize(&path).map_err(|e| e.to_string())?;
-    if !file.starts_with(&shared) {
-        return Err("not a shared file".into());
-    }
-    let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_file(&file);
-    Ok(tauri::ipc::Response::new(bytes))
+    let roots = [
+        shared,
+        #[cfg(target_os = "ios")]
+        crate::inbox::open(&app)?.shared(),
+    ];
+    crate::inbox::take_file(Path::new(&path), &roots).map(tauri::ipc::Response::new)
 }
 
 /// Send the app to the background, as the back button does with nothing left
@@ -144,17 +149,14 @@ mod android {
 }
 
 /// Registers the Kotlin side of the app's activity hooks (`ShellPlugin.kt`).
-#[cfg(mobile)]
+/// On iOS the `mentis-shell` crate takes its place (`plugins/shell`).
+#[cfg(target_os = "android")]
 pub fn init<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("mentis-shell")
         .setup(|app, api| {
-            #[cfg(target_os = "android")]
-            {
-                use tauri::Manager;
-                let handle = api.register_android_plugin("app.mentis", "ShellPlugin")?;
-                app.manage(android::Shell(handle));
-            }
-            let _ = (app, api);
+            use tauri::Manager;
+            let handle = api.register_android_plugin("app.mentis", "ShellPlugin")?;
+            app.manage(android::Shell(handle));
             Ok(())
         })
         .build()

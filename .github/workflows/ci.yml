@@ -262,12 +262,30 @@ jobs:
           sleep 20
           xcrun simctl io "$DEVICE" screenshot ios-first-screen.png
           xcrun simctl spawn "$DEVICE" launchctl list | grep -q 'ink.mentis.app' || { echo "the app is not running"; exit 1; }
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+
+      # A build rewrites the link settings in the Xcode project from
+      # tauri.ios.conf.json: what is committed must already match.
+      - name: Link settings are committed
+        run: |
+          cd src-tauri/gen/apple/mentis_iOS
+          git diff --exit-code -- mentis_iOS.entitlements
+          git show HEAD:./Info.plist > "$RUNNER_TEMP/committed.plist"
+          diff <(plutil -extract CFBundleURLTypes xml1 -o - "$RUNNER_TEMP/committed.plist") \
+            <(plutil -extract CFBundleURLTypes xml1 -o - Info.plist)
+
+      - name: Links that open the app
+        timeout-minutes: 10
+        run: bash scripts/ios-links-smoke.sh "$DEVICE" "$APP"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: ios-first-screen
-          path: ios-first-screen.png
+          path: |
+            ios-first-screen.png
+            ios-links-failure.png
           if-no-files-found: ignore
           retention-days: 14
 
