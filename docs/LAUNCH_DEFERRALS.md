@@ -119,6 +119,13 @@ _Last reviewed 2026-10-13._
   - [ ] An image over 25 MB with a smaller one: only the smaller is saved.
   - [ ] Two links shared before Mentis is opened: see whether both confirmations come (the second may replace the first).
   - [ ] On an iPad too.
+- [ ] **iOS Shortcuts and Siri** — a signed build on an iPhone; none of this has been tried on a device. (CI only checks that the three actions are built into the app, and opens the same links on a simulator.)
+  - [ ] The Shortcuts app lists Capture, New task and Today's journal under Mentis, each with its icon; searching for Mentis in Spotlight shows them too.
+  - [ ] Each one with Mentis force-quit, a vault remembered: Mentis opens; Capture is ready to type a Thought, New task is ready to type in Tasks, Today's journal shows today.
+  - [ ] Each one with Mentis in the background, and with it already in front: the same, once, and iOS does not ask "Open in Mentis?".
+  - [ ] Siri: "Capture in Mentis", "New task in Mentis", "Today's journal in Mentis".
+  - [ ] No vault ever opened: Today's journal opens the start screen; make a vault, and today's journal shows, once.
+  - [ ] On an iPad too.
 - [ ] **iOS Settings has Sync** — on an iPhone and an iPad build: the Sync tab is there, with the remote folder, poll interval and Connect Dropbox, as on Android.
 - [ ] **iOS Dropbox sign-in** — a signed build on an iPhone with a real Dropbox account; none of this has been tried on a device. (Unit-tested: `tests/oauth-app.test.ts`; CI opens a callback link on a simulator, without Dropbox.)
   - [ ] App still running: Settings › Sync › Connect Dropbox opens the browser; Allow comes back to Mentis, by itself or with **Open Mentis**; it says Connected to Dropbox and the first sync runs.

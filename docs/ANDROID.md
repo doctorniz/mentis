@@ -101,7 +101,8 @@ the app comes back), and `src/modules/capture/share-host.tsx` acts on them:
 - **App shortcuts** (long-press the icon; `res/xml/shortcuts.xml`): Capture,
   New task, Today's journal. **Widget** and **Quick Settings tile**
   (`QuickCapture.kt`): open straight into capture. The capture bar on screen
-  takes the focus request (`requestCaptureFocus` in the UI store).
+  takes the focus request (`requestCaptureFocus` in the UI store). iOS has the
+  three shortcuts too ([`IOS.md`](./IOS.md), Shortcuts and Siri).
 
 ## Touch
 

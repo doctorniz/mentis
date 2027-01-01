@@ -123,8 +123,8 @@ capture, reminders, pen).
 **Next:**
 
 - **Google Play release** of the Android app (the pipeline is in place).
-- **iOS:** vaults, Dropbox sync, reminders and shares on iPhone and iPad; the
-  widget and TestFlight releases are next.
+- **iOS:** vaults, Dropbox sync, reminders, shares and Siri shortcuts on iPhone
+  and iPad; the widget and TestFlight releases are next.
 - **Per-folder settings:** `_config.md`, inherited down the tree.
 - **OCR** for scanned PDFs.
 - **Marrow Sync:** an optional end-to-end encrypted sync service.
