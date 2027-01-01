@@ -59,7 +59,7 @@
     "@radix-ui/react-tooltip": "^1.1.0",
     "@sqlite.org/sqlite-wasm": "3.53.4-build1",
     "@tanstack/react-virtual": "^3.13.23",
-    "@tauri-apps/api": "^2.12.1",
+    "@tauri-apps/api": "^2.13.0",
     "@tiptap/core": "^2.27.2",
     "@tiptap/extension-code-block-lowlight": "^2.27.2",
     "@tiptap/extension-highlight": "^2.27.2",
@@ -116,7 +116,7 @@
   "devDependencies": {
     "@playwright/test": "^1.50.0",
     "@tailwindcss/postcss": "^4.0.0",
-    "@tauri-apps/cli": "^2.12.1",
+    "@tauri-apps/cli": "^2.13.1",
     "@testing-library/react": "^16.0.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
