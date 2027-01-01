@@ -539,7 +539,6 @@ Windows, macOS, Linux and Android (`release.yml`, see `docs/DEPLOYMENT.md`).
   copy beside it, which is listed as a note.
 - The desktop cold-start and capture-overlay timings are reported, not yet
   enforced; the Android cold start was measured only on an emulator.
-- **iOS** has vaults, Dropbox sync, reminders, and links that open the app
-  ([`IOS.md`](./IOS.md)): no shares or widget, and offloaded iCloud Drive files
-  do not open.
+- **iOS** has vaults, Dropbox sync, reminders, shares, and links that open the app
+  ([`IOS.md`](./IOS.md)): no widget, and offloaded iCloud Drive files do not open.
 - More, with IDs, in [`LAUNCH_DEFERRALS.md`](./LAUNCH_DEFERRALS.md).

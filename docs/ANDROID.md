@@ -97,6 +97,7 @@ the app comes back), and `src/modules/capture/share-host.tsx` acts on them:
   read them lasts, then saved to the vault's attachments folder
   (`attachmentFolder`, `Attachments` by default); `inbox_read_file` reads each copy
   once and removes it.
+- iOS makes the same entries from its share sheet ([`IOS.md`](./IOS.md), Shares).
 - **App shortcuts** (long-press the icon; `res/xml/shortcuts.xml`): Capture,
   New task, Today's journal. **Widget** and **Quick Settings tile**
   (`QuickCapture.kt`): open straight into capture. The capture bar on screen

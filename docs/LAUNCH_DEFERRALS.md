@@ -108,6 +108,17 @@ _Last reviewed 2026-10-13._
   - [ ] More than 64 in the next 30 days: the earliest come, in order.
   - [ ] A Focus that silences Mentis: the reminder waits in Notification Center, and Snooze and Done there work.
   - [ ] Another time zone: a reminder for 09:00 comes at 09:00 there.
+- [ ] **iOS shares** — a signed build on an iPhone, with a vault; none of this has been tried on a device. Mentis does not open by itself: each share is acted on when it is next opened. (CI only checks that the extension is built into the app. On 2027-01-01 it was run from a test app, Safari and Photos on a simulator, as far as the inbox entry.)
+  - [ ] A page from Safari: the bookmark confirmation, with the page's link and title.
+  - [ ] Text from Notes or Messages: a Thought, word for word. Text with a link in it: the bookmark confirmation.
+  - [ ] One photo from Photos, then several: in the attachments folder, each once, with its name; sharing the same photo again makes a second file and overwrites nothing.
+  - [ ] A screenshot shared from its thumbnail, before it is saved: in the attachments folder.
+  - [ ] Shared with Mentis force-quit: nothing happens until Mentis is opened, then it is handled once. The same with no vault open: it waits until one is.
+  - [ ] Shared with Mentis in the background: handled on coming back to it.
+  - [ ] More than 10 photos, a video, or a PDF in Files: Mentis is not offered.
+  - [ ] An image over 25 MB with a smaller one: only the smaller is saved.
+  - [ ] Two links shared before Mentis is opened: see whether both confirmations come (the second may replace the first).
+  - [ ] On an iPad too.
 - [ ] **iOS Settings has Sync** — on an iPhone and an iPad build: the Sync tab is there, with the remote folder, poll interval and Connect Dropbox, as on Android.
 - [ ] **iOS Dropbox sign-in** — a signed build on an iPhone with a real Dropbox account; none of this has been tried on a device. (Unit-tested: `tests/oauth-app.test.ts`; CI opens a callback link on a simulator, without Dropbox.)
   - [ ] App still running: Settings › Sync › Connect Dropbox opens the browser; Allow comes back to Mentis, by itself or with **Open Mentis**; it says Connected to Dropbox and the first sync runs.
