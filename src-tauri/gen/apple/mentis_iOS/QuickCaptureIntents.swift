@@ -7,13 +7,21 @@ import UIKit
 /// Each brings Mentis to the front and opens one of its own links there, the
 /// same `mentis://launch/…` as from anywhere else: `inbox.rs` turns it into the
 /// entry the web app takes. Nothing here writes to the inbox or a vault.
+///
+/// Also compiled into the widget extension, whose control runs `CaptureIntent`. iOS
+/// runs an intent that opens the app in the app, but both must have the type.
 private enum LaunchLink: String {
   case capture, task, journal
 
   @MainActor
   func open() async throws {
-    let link = URL(string: "mentis://launch/\(rawValue)")!
-    guard await UIApplication.shared.open(link) else { throw NotOpened() }
+    #if MENTIS_WIDGET
+      // An extension has no `UIApplication.shared`. These run in the app (above).
+      throw NotOpened()
+    #else
+      let link = URL(string: "mentis://launch/\(rawValue)")!
+      guard await UIApplication.shared.open(link) else { throw NotOpened() }
+    #endif
   }
 }
 
@@ -53,25 +61,5 @@ struct JournalIntent: AppIntent {
   func perform() async throws -> some IntentResult {
     try await LaunchLink.journal.open()
     return .result()
-  }
-}
-
-struct QuickCaptureShortcuts: AppShortcutsProvider {
-  static var appShortcuts: [AppShortcut] {
-    AppShortcut(
-      intent: CaptureIntent(),
-      phrases: ["Capture in \(.applicationName)"],
-      shortTitle: "Capture",
-      systemImageName: "plus.circle")
-    AppShortcut(
-      intent: NewTaskIntent(),
-      phrases: ["New task in \(.applicationName)"],
-      shortTitle: "New task",
-      systemImageName: "checklist")
-    AppShortcut(
-      intent: JournalIntent(),
-      phrases: ["Today's journal in \(.applicationName)"],
-      shortTitle: "Today's journal",
-      systemImageName: "book.closed")
   }
 }
