@@ -43,7 +43,8 @@ expect() {
 }
 
 running() {
-  xcrun simctl spawn "$DEVICE" launchctl list | grep -q "$ID" ||
+  # Not grep -q: it stops reading at the match, and the list then fails.
+  xcrun simctl spawn "$DEVICE" launchctl list | grep "$ID" > /dev/null ||
     { echo "::error::the app is not running: $1"; exit 1; }
 }
 
