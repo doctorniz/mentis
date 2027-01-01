@@ -1,7 +1,8 @@
 //! The app's own hooks into iOS, the counterpart of Android's
 //! `ShellPlugin.kt`. The Swift side (`ios/Sources/ShellPlugin.swift`) finds the
 //! folder the app shares with its extensions; links that open the app are
-//! handed to the app's own code as they arrive.
+//! handed to the app's own code as they arrive. `Reminders.swift` beside it
+//! shows reminders, and keeps what is chosen on them.
 
 use std::path::PathBuf;
 
@@ -31,12 +32,40 @@ struct Folder {
     path: Option<PathBuf>,
 }
 
+#[derive(Serialize)]
+struct Requests<T> {
+    requests: T,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Permission {
+    permission_state: String,
+}
+
 impl<R: Runtime> Shell<R> {
     /// The folder shared through an app group.
     pub fn app_group_folder(&self, group: &str) -> Result<PathBuf, String> {
         self.call::<Folder>("appGroupFolder", Group { group })?
             .path
             .ok_or_else(|| format!("the app is not signed for {group}"))
+    }
+
+    /// Ask to show notifications if the user was never asked, and wait for the
+    /// answer.
+    pub fn ask_to_notify(&self) -> Result<(), String> {
+        let now = self.call::<Permission>("checkPermissions", ())?;
+        if now.permission_state == "prompt" {
+            self.call::<Permission>("requestPermissions", ())?;
+        }
+        Ok(())
+    }
+
+    /// Replace the reminders iOS will show; none clears them. Each request is a
+    /// `ReminderRequest` of `Reminders.swift`.
+    pub fn schedule_reminders<T: Serialize>(&self, requests: &[T]) -> Result<(), String> {
+        self.call::<Option<()>>("scheduleReminders", Requests { requests })
+            .map(|_| ())
     }
 
     #[cfg(target_os = "ios")]

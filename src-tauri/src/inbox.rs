@@ -11,6 +11,12 @@
 //!   name and then renamed, so a reader never sees half an entry and no writer
 //!   touches another's.
 //! - `shared/`: files an entry refers to, the only ones `inbox_read_file` reads.
+//!
+//! `Reminders.swift` (`plugins/shell`) adds an entry too, when a reminder is
+//! tapped: iOS may stop the app before this side is up, so Swift writes the file
+//! itself, under the same kind of name. Snooze and Done go to a folder of their
+//! own, `reminder-actions/`, because something else takes them
+//! ([`take_actions`]).
 
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -24,7 +30,9 @@ use tauri::Url;
 pub const APP_GROUP: &str = "group.ink.mentis.app";
 
 /// Unread entries kept. Past it the oldest go first, but never a sign-in
-/// callback: those are always kept, so only they can exceed it.
+/// callback: those are always kept, so only they can exceed it. A tapped
+/// reminder counts like any other entry, but `Reminders.swift` makes no room
+/// for it: the next entry added here does.
 const MAX_ENTRIES: usize = 100;
 
 /// The entry a link stands for. Any other link is none of the app's business.
@@ -70,7 +78,7 @@ impl Inbox {
     pub fn append(&self, entry: &Value) -> std::io::Result<()> {
         let mut last = LAST_STAMP.lock().unwrap_or_else(|e| e.into_inner());
         std::fs::create_dir_all(&self.dir)?;
-        let names = self.names()?;
+        let names = names_in(&self.dir)?;
         if !self.make_room(&names, is_callback(entry)) {
             return Err(std::io::Error::other("the inbox is full"));
         }
@@ -85,6 +93,7 @@ impl Inbox {
             .max(last.saturating_add(1));
         *last = stamp;
 
+        // `Reminders.swift` names its entries the same way: change both.
         let name = format!("{stamp:020}-{:016x}", random());
         let unfinished = self.dir.join(format!("{name}.tmp"));
         let written = std::fs::File::create(&unfinished)
@@ -102,38 +111,7 @@ impl Inbox {
     /// Every entry, oldest first. Each is removed, and handed over only if it
     /// was: no entry is ever returned twice.
     pub fn take(&self) -> std::io::Result<Vec<Value>> {
-        let _lock = LAST_STAMP.lock().unwrap_or_else(|e| e.into_inner());
-        let mut taken = Vec::new();
-        for name in self.names()? {
-            let path = self.dir.join(name);
-            let Ok(bytes) = std::fs::read(&path) else {
-                continue;
-            };
-            if std::fs::remove_file(&path).is_err() {
-                continue;
-            }
-            if let Ok(entry) = serde_json::from_slice::<Value>(&bytes)
-                && entry["type"].is_string()
-            {
-                taken.push(entry);
-            }
-        }
-        Ok(taken)
-    }
-
-    /// The names of the entries, oldest first.
-    fn names(&self) -> std::io::Result<Vec<String>> {
-        let listing = match std::fs::read_dir(&self.dir) {
-            Ok(listing) => listing,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(e),
-        };
-        let mut names: Vec<String> = listing
-            .filter_map(|file| file.ok()?.file_name().into_string().ok())
-            .filter(|name| name.ends_with(".json"))
-            .collect();
-        names.sort();
-        Ok(names)
+        drain(&self.dir, |entry| entry["type"].is_string())
     }
 
     /// Drop the oldest entries that are not sign-in callbacks until one more
@@ -162,6 +140,56 @@ impl Inbox {
         }
         excess == 0 || for_callback
     }
+}
+
+/// Snooze and Done chosen on notifications, kept in an app group's folder by
+/// `Reminders.swift`, oldest first and each returned once: `{action, whenMs,
+/// untilMs?, item}`, as Android's `Reminders.kt` has them.
+pub fn take_actions(group: &Path) -> std::io::Result<Vec<Value>> {
+    drain(&group.join("reminder-actions"), |entry| {
+        matches!(entry["action"].as_str(), Some("done" | "snooze"))
+            && entry["whenMs"].is_i64()
+            && ["kind", "path", "title", "at"]
+                .iter()
+                .all(|key| entry["item"][key].is_string())
+    })
+}
+
+/// Every entry in a folder, oldest first. Each is removed, and handed over only
+/// if it was; one that is not `wanted` is only removed.
+fn drain(dir: &Path, wanted: fn(&Value) -> bool) -> std::io::Result<Vec<Value>> {
+    let _lock = LAST_STAMP.lock().unwrap_or_else(|e| e.into_inner());
+    let mut taken = Vec::new();
+    for name in names_in(dir)? {
+        let path = dir.join(name);
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        if std::fs::remove_file(&path).is_err() {
+            continue;
+        }
+        if let Ok(entry) = serde_json::from_slice::<Value>(&bytes)
+            && wanted(&entry)
+        {
+            taken.push(entry);
+        }
+    }
+    Ok(taken)
+}
+
+/// The names of the entries in a folder, oldest first.
+fn names_in(dir: &Path) -> std::io::Result<Vec<String>> {
+    let listing = match std::fs::read_dir(dir) {
+        Ok(listing) => listing,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let mut names: Vec<String> = listing
+        .filter_map(|file| file.ok()?.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".json"))
+        .collect();
+    names.sort();
+    Ok(names)
 }
 
 fn is_callback(entry: &Value) -> bool {
@@ -197,14 +225,18 @@ pub fn take_file(path: &Path, roots: &[PathBuf]) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// The folder the app shares with its extensions.
+#[cfg(target_os = "ios")]
+pub fn group<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<PathBuf, String> {
+    use tauri::Manager;
+    app.state::<mentis_shell::Shell<R>>()
+        .app_group_folder(APP_GROUP)
+}
+
 /// The app's inbox.
 #[cfg(target_os = "ios")]
 pub fn open<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<Inbox, String> {
-    use tauri::Manager;
-    let group = app
-        .state::<mentis_shell::Shell<R>>()
-        .app_group_folder(APP_GROUP)?;
-    Ok(Inbox::in_group(&group))
+    group(app).map(|group| Inbox::in_group(&group))
 }
 
 /// Keep the links that opened the app, and tell the web app if it is up: a link
@@ -498,7 +530,10 @@ mod tests {
         let (roots, secret) = two_roots(&temp);
         // An entry itself, and a folder whose name starts like an allowed one.
         temp.inbox().append(&text(1)).unwrap();
-        let entry = temp.inbox().dir.join(&temp.inbox().names().unwrap()[0]);
+        let entry = temp
+            .inbox()
+            .dir
+            .join(&names_in(&temp.inbox().dir).unwrap()[0]);
         let beside = temp.0.join("cache").join("shared-not");
         std::fs::create_dir_all(&beside).unwrap();
         std::fs::write(beside.join("x"), "x").unwrap();
@@ -532,6 +567,127 @@ mod tests {
             assert!(take_file(&link, &roots).is_err());
         }
         assert!(secret.exists());
+    }
+
+    /// As `Reminders.swift` writes one.
+    fn write_action(temp: &Temp, stamp: u64, entry: &str) {
+        let dir = temp.0.join("reminder-actions");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join(format!("{stamp:020}-{:016x}.json", random())),
+            entry,
+        )
+        .unwrap();
+    }
+
+    fn done(path: &str) -> Value {
+        json!({
+            "action": "done",
+            "whenMs": 1_798_000_000_000u64,
+            "item": {
+                "kind": "task", "path": path, "title": "T", "at": "2026-10-11T09:45", "vault": "V",
+            },
+        })
+    }
+
+    #[test]
+    fn notification_choices_come_back_in_order_and_once() {
+        let temp = Temp::new();
+        let mut snooze = done("b.md");
+        snooze["action"] = json!("snooze");
+        snooze["untilMs"] = json!(1_798_000_600_000u64);
+        write_action(&temp, 20, &done("c.md").to_string());
+        write_action(&temp, 3, &done("a.md").to_string());
+        write_action(&temp, 10, &snooze.to_string());
+        // The inbox is beside them: neither takes the other's.
+        temp.inbox().append(&text(1)).unwrap();
+        assert_eq!(
+            take_actions(&temp.0).unwrap(),
+            [done("a.md"), snooze, done("c.md")]
+        );
+        assert!(take_actions(&temp.0).unwrap().is_empty());
+        assert_eq!(temp.inbox().take().unwrap(), [text(1)]);
+    }
+
+    #[test]
+    fn no_notification_choice_yet_is_none() {
+        assert!(take_actions(&Temp::new().0).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_broken_notification_choice_does_not_hold_up_the_rest() {
+        let temp = Temp::new();
+        let mut undated = done("x");
+        undated["whenMs"] = Value::Null;
+        let mut unknown = done("x");
+        unknown["action"] = json!("dismiss");
+        let mut nowhere = done("x");
+        nowhere["item"]["path"] = Value::Null;
+        for (n, entry) in [undated, unknown, nowhere, json!([]), Value::Null]
+            .iter()
+            .enumerate()
+        {
+            write_action(&temp, n as u64, &entry.to_string());
+        }
+        write_action(&temp, 50, "{\"action\":");
+        write_action(&temp, 99, &done("a.md").to_string());
+        assert_eq!(take_actions(&temp.0).unwrap(), [done("a.md")]);
+        let left = std::fs::read_dir(temp.0.join("reminder-actions")).unwrap();
+        assert_eq!(left.count(), 0);
+    }
+
+    #[test]
+    fn a_tapped_reminder_written_by_swift_is_taken_in_turn() {
+        let temp = Temp::new();
+        let inbox = temp.inbox();
+        inbox.append(&text(1)).unwrap();
+        let first = names_in(&inbox.dir).unwrap().remove(0);
+        let tapped = json!({
+            "type": "open-reminder",
+            "item": {
+                "kind": "event", "path": "Calendar/é @ 1.md", "title": "T", "at": "2026-10-11T09:45",
+            },
+        });
+        let name = format!("{:020}-00000000000000ff.json", stamp_of(&first) + 1);
+        std::fs::write(inbox.dir.join(name), tapped.to_string()).unwrap();
+        inbox.append(&text(2)).unwrap();
+        assert_eq!(inbox.take().unwrap(), [text(1), tapped, text(2)]);
+    }
+
+    /// `Reminders.swift` adds files of its own: their names must sort with these.
+    #[test]
+    fn entries_are_named_as_swift_names_them() {
+        let temp = Temp::new();
+        temp.inbox().append(&text(1)).unwrap();
+        let name = names_in(&temp.inbox().dir).unwrap().remove(0);
+        let (stamp, random) = name
+            .strip_suffix(".json")
+            .and_then(|name| name.split_once('-'))
+            .unwrap();
+        assert_eq!(stamp.len(), 20);
+        assert!(stamp.bytes().all(|c| c.is_ascii_digit()));
+        assert_eq!(random.len(), 16);
+        assert!(
+            random
+                .bytes()
+                .all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+        );
+
+        let swift =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("plugins/shell/ios/Sources/Reminders.swift");
+        let swift = std::fs::read_to_string(swift).unwrap();
+        for same in [
+            APP_GROUP,
+            "%020llu-%016llx",
+            // Microseconds, as `append` counts them.
+            "timeIntervalSince1970, 0) * 1_000_000)",
+            "\"inbox\"",
+            "\"reminder-actions\"",
+            "\"open-reminder\"",
+            "mentis:inbox",
+        ] {
+            assert!(swift.contains(same), "{same}");
+        }
     }
 
     #[test]

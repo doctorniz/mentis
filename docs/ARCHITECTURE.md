@@ -406,6 +406,7 @@ notes view, which shows the Calendar on that day with the event open.
 | Web     | the app's own timer; the Notification API when allowed; in-app cards                                                                |
 | Desktop | a Rust thread (`reminders.rs`) that sleeps until each one — a hidden window's timers are throttled                                  |
 | Android | exact alarms in Kotlin (`Reminders.kt`); Snooze and Done work without opening the app and are written to the file when it next runs |
+| iOS     | local notifications in Swift (`Reminders.swift`), the 64 earliest; Snooze and Done as on Android ([`IOS.md`](./IOS.md))             |
 
 Done and Snooze are written into the item's file (`reminderAck`,
 `snoozeUntil`); reminders missed while the app was closed are offered once.
@@ -495,7 +496,7 @@ searchable, linkable, and opened read-only in `file-viewer.tsx`, rendered the wa
 | `saf.rs`                        | Android picked folders: the Kotlin `SafStore` over JNI                           |
 | `index/`                        | the native SQLite index                                                          |
 | `watch.rs`                      | the desktop file watcher                                                         |
-| `reminders.rs`                  | reminder delivery (desktop thread; Android hands off to Kotlin)                  |
+| `reminders.rs`, `reminders/`    | reminder delivery (desktop thread; phones hand off to Kotlin or Swift)           |
 | `overlay.rs`, `app_settings.rs` | desktop: tray, capture hotkey and overlay window, launch at login, close to tray |
 | `oauth.rs`                      | the loopback sign-in listener; on Android, opening the browser for sign-in       |
 | `startup.rs`                    | shell-ready signal, cold-start measurement, Android activity hooks               |
@@ -538,7 +539,7 @@ Windows, macOS, Linux and Android (`release.yml`, see `docs/DEPLOYMENT.md`).
   copy beside it, which is listed as a note.
 - The desktop cold-start and capture-overlay timings are reported, not yet
   enforced; the Android cold start was measured only on an emulator.
-- **iOS** has vaults, Dropbox sync, and links that open the app
-  ([`IOS.md`](./IOS.md)): no reminders, shares or widget, and offloaded iCloud
-  Drive files do not open.
+- **iOS** has vaults, Dropbox sync, reminders, and links that open the app
+  ([`IOS.md`](./IOS.md)): no shares or widget, and offloaded iCloud Drive files
+  do not open.
 - More, with IDs, in [`LAUNCH_DEFERRALS.md`](./LAUNCH_DEFERRALS.md).

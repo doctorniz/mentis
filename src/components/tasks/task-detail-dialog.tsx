@@ -5,7 +5,6 @@ import { EditorDialog } from '@/components/ui/editor-dialog'
 import { useVaultSession } from '@/contexts/vault-fs-context'
 import { MOBILE_NAV_MEDIA_QUERY } from '@/lib/browser/breakpoints'
 import { useMediaQuery } from '@/lib/browser/use-media-query'
-import { isIosApp } from '@/lib/fs/platform'
 import { useTasksStore } from '@/stores/tasks'
 import { useEditorStore } from '@/stores/editor'
 import { useUiStore } from '@/stores/ui'
@@ -196,19 +195,16 @@ export function TaskDetailDialog({
             className={FIELD}
           />
         </label>
-        {/* Nothing is scheduled on iOS yet, so a time there would never ring. */}
-        {!isIosApp() && (
-          <label className="min-w-0">
-            <span className="text-fg-secondary mb-1 block text-xs font-medium">Remind at</span>
-            <input
-              type="time"
-              value={time}
-              disabled={!due}
-              onChange={(e) => setTime(e.target.value)}
-              className={cn(FIELD, 'disabled:opacity-40')}
-            />
-          </label>
-        )}
+        <label className="min-w-0">
+          <span className="text-fg-secondary mb-1 block text-xs font-medium">Remind at</span>
+          <input
+            type="time"
+            value={time}
+            disabled={!due}
+            onChange={(e) => setTime(e.target.value)}
+            className={cn(FIELD, 'disabled:opacity-40')}
+          />
+        </label>
         <label className="min-w-0">
           <span className="text-fg-secondary mb-1 block text-xs font-medium">Repeat</span>
           <select value={weekday} onChange={(e) => setWeekday(e.target.value)} className={FIELD}>

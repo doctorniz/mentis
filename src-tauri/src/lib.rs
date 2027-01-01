@@ -148,8 +148,11 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init());
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_notification::init());
+        .plugin(tauri_plugin_opener::init());
+    // Not on iOS: it would take the answers to reminders for itself, and crash
+    // on those to notifications from before a restart (docs/IOS.md, Reminders).
+    #[cfg(not(target_os = "ios"))]
+    let builder = builder.plugin(tauri_plugin_notification::init());
     // A builder keeps one setup closure, the last given, so this one does both.
     with_vault_commands(builder)
         .setup(|app| {
