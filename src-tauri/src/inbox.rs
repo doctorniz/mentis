@@ -17,6 +17,11 @@
 //! itself, under the same kind of name. Snooze and Done go to a folder of their
 //! own, `reminder-actions/`, because something else takes them
 //! ([`take_actions`]).
+//!
+//! `ShareInbox.swift` (`gen/apple/ShareExtension`) adds what was shared to
+//! Mentis, and copies shared images into `shared/`, mostly while the app is not
+//! running. It is a program of its own, so it has its own copy of that writer:
+//! change all three together (tested below).
 
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -31,8 +36,8 @@ pub const APP_GROUP: &str = "group.ink.mentis.app";
 
 /// Unread entries kept. Past it the oldest go first, but never a sign-in
 /// callback: those are always kept, so only they can exceed it. A tapped
-/// reminder counts like any other entry, but `Reminders.swift` makes no room
-/// for it: the next entry added here does.
+/// reminder or a share counts like any other entry, but Swift makes no room for
+/// it: the next entry added here does.
 const MAX_ENTRIES: usize = 100;
 
 /// The entry a link stands for. Any other link is none of the app's business.
@@ -93,7 +98,8 @@ impl Inbox {
             .max(last.saturating_add(1));
         *last = stamp;
 
-        // `Reminders.swift` names its entries the same way: change both.
+        // `Reminders.swift` and `ShareInbox.swift` name theirs the same way:
+        // change all three.
         let name = format!("{stamp:020}-{:016x}", random());
         let unfinished = self.dir.join(format!("{name}.tmp"));
         let written = std::fs::File::create(&unfinished)
@@ -654,7 +660,48 @@ mod tests {
         assert_eq!(inbox.take().unwrap(), [text(1), tapped, text(2)]);
     }
 
-    /// `Reminders.swift` adds files of its own: their names must sort with these.
+    /// As `ShareInbox.swift` leaves them while the app is closed.
+    #[test]
+    fn shares_written_by_swift_are_taken_in_turn_and_their_files_once() {
+        let temp = Temp::new();
+        let inbox = temp.inbox();
+        let shared = inbox.shared();
+        std::fs::create_dir_all(&shared).unwrap();
+        let names = ["IMG_1.HEIC", "é shared.png"];
+        let copies = names.map(|name| {
+            let copy = shared.join(format!("0f8fad5b-d9cb-469f-a165-70867728950e-{name}"));
+            std::fs::write(&copy, name).unwrap();
+            copy
+        });
+        let images = json!({
+            "type": "share-files",
+            "files": [
+                { "path": copies[0], "name": names[0], "mime": "image/heic" },
+                { "path": copies[1], "name": names[1], "mime": "image/png" },
+            ],
+        });
+        let link = json!({
+            "type": "share-text", "text": "https://example.com/", "subject": "Example Domain",
+        });
+        for (stamp, entry) in [
+            (1_798_000_000_000_001u64, &link),
+            (1_798_000_000_000_000, &images),
+        ] {
+            let name = format!("{stamp:020}-00000000000000ff.json");
+            std::fs::write(inbox.dir.join(name), entry.to_string()).unwrap();
+        }
+
+        assert_eq!(inbox.take().unwrap(), [images.clone(), link]);
+        assert!(inbox.take().unwrap().is_empty());
+        for (file, name) in images["files"].as_array().unwrap().iter().zip(names) {
+            let path = Path::new(file["path"].as_str().unwrap());
+            let roots = [inbox.shared()];
+            assert_eq!(take_file(path, &roots).unwrap(), name.as_bytes());
+            assert!(take_file(path, &roots).is_err());
+        }
+    }
+
+    /// Swift adds files of its own: their names must sort with these.
     #[test]
     fn entries_are_named_as_swift_names_them() {
         let temp = Temp::new();
@@ -673,29 +720,58 @@ mod tests {
                 .all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
         );
 
-        let swift =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("plugins/shell/ios/Sources/Reminders.swift");
-        let swift = std::fs::read_to_string(swift).unwrap();
-        for same in [
+        let writer = [
             APP_GROUP,
             "%020llu-%016llx",
             // Microseconds, as `append` counts them.
             "timeIntervalSince1970, 0) * 1_000_000)",
+            "newest == .max ? newest : newest + 1",
+            "\".tmp\"",
+            "\".json\"",
             "\"inbox\"",
-            "\"reminder-actions\"",
-            "\"open-reminder\"",
-            "mentis:inbox",
-        ] {
-            assert!(swift.contains(same), "{same}");
+        ];
+        let reminders = source("plugins/shell/ios/Sources/Reminders.swift");
+        for same in
+            writer
+                .into_iter()
+                .chain(["\"reminder-actions\"", "\"open-reminder\"", "mentis:inbox"])
+        {
+            assert!(reminders.contains(same), "Reminders.swift: {same}");
         }
+        let share = source("gen/apple/ShareExtension/ShareInbox.swift");
+        for same in writer.into_iter().chain(["\"shared\""]) {
+            assert!(share.contains(same), "ShareInbox.swift: {same}");
+        }
+    }
+
+    /// The entries `launch-inbox.ts` and `share-host.tsx` expect.
+    #[test]
+    fn the_share_extension_writes_the_entries_the_app_reads() {
+        let content = source("gen/apple/ShareExtension/SharedContent.swift");
+        for same in [
+            "[\"type\": \"share-files\", \"files\": listed]",
+            "[\"path\": $0.copy.path, \"name\": $0.name, \"mime\": $0.mime]",
+            "[\"type\": \"share-text\", \"text\": text, \"subject\": subject]",
+        ] {
+            assert!(content.contains(same), "{same}");
+        }
+    }
+
+    fn source(path: &str) -> String {
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap()
     }
 
     #[test]
     fn the_xcode_project_names_the_same_app_group() {
-        let apple = Path::new(env!("CARGO_MANIFEST_DIR")).join("gen/apple");
-        for file in ["mentis_iOS/mentis_iOS.entitlements", "project.yml"] {
-            let text = std::fs::read_to_string(apple.join(file)).unwrap();
-            assert!(text.contains(APP_GROUP), "{file}");
+        for file in [
+            "mentis_iOS/mentis_iOS.entitlements",
+            "ShareExtension/ShareExtension.entitlements",
+            "project.yml",
+        ] {
+            assert!(
+                source(&format!("gen/apple/{file}")).contains(APP_GROUP),
+                "{file}"
+            );
         }
     }
 }
