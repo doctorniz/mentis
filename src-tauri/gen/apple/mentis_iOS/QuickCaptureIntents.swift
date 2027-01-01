@@ -25,7 +25,7 @@ private struct NotOpened: Error, CustomLocalizedStringResourceConvertible {
 
 struct CaptureIntent: AppIntent {
   static let title: LocalizedStringResource = "Capture"
-  static let description: IntentDescription? =IntentDescription("Open Mentis and capture a thought.")
+  static let description: IntentDescription? = IntentDescription("Open Mentis and capture a thought.")
   static let openAppWhenRun = true
 
   func perform() async throws -> some IntentResult {
@@ -36,7 +36,7 @@ struct CaptureIntent: AppIntent {
 
 struct NewTaskIntent: AppIntent {
   static let title: LocalizedStringResource = "New task"
-  static let description: IntentDescription? =IntentDescription("Open Mentis and add a task.")
+  static let description: IntentDescription? = IntentDescription("Open Mentis and add a task.")
   static let openAppWhenRun = true
 
   func perform() async throws -> some IntentResult {
@@ -47,7 +47,7 @@ struct NewTaskIntent: AppIntent {
 
 struct JournalIntent: AppIntent {
   static let title: LocalizedStringResource = "Today's journal"
-  static let description: IntentDescription? =IntentDescription("Open Mentis on today's journal.")
+  static let description: IntentDescription? = IntentDescription("Open Mentis on today's journal.")
   static let openAppWhenRun = true
 
   func perform() async throws -> some IntentResult {
