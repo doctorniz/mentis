@@ -1,7 +1,7 @@
 [package]
 name = "mentis-shell"
 version = "0.1.0"
-description = "Mentis on iOS: the folder shared with the app's extensions, and the links that open the app"
+description = "Mentis on iOS: the folder shared with the app's extensions, the links that open the app, and reminders"
 license = "BUSL-1.1"
 edition = "2024"
 rust-version = "1.92"
