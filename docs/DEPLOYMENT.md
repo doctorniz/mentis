@@ -129,6 +129,11 @@ and create the app in App Store Connect with it. Then these secrets, besides
 | `IOS_CERTIFICATE_PASSWORD`  | the password given when exporting it                                                 |
 | `IOS_MOBILE_PROVISION`      | an App Store provisioning profile for `ink.mentis.app` with that certificate, base64 |
 
+The bundle id needs two capabilities (Identifiers › `ink.mentis.app`): **App
+Groups**, with the group `group.ink.mentis.app`, and **Associated Domains**. A
+profile made before they were switched on does not have them, and the build
+fails to sign: make the profile again and replace `IOS_MOBILE_PROVISION`.
+
 The certificate and profile sign the app (Tauri installs them in the build);
 the key only uploads it. Cloud signing, where Xcode makes them itself, is not
 used: Apple allows it only to Admin API keys, and those fail at times too. The
