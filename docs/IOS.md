@@ -11,11 +11,9 @@ iPhone and iPad. It needs a Mac to build; CI builds it on a macOS runner.
 - **Swift:** two small plugin crates, `src-tauri/plugins/folders` (picked
   folders) and `src-tauri/plugins/shell` (the folder shared with extensions, and
   reminders). Each has Rust in `src/` and a Swift package in `ios/`, which
-  Tauri's build step compiles and links. The share extension is Swift too, a
-  target of its own in the Xcode project, and so are the actions for Shortcuts
-  and Siri, in the app's own target.
-
-Not built yet: the widget.
+  Tauri's build step compiles and links. The share extension and the widget are
+  Swift too, each a target of its own in the Xcode project, and so are the actions
+  for Shortcuts and Siri, in the app's own target.
 
 ## Links and the inbox
 
@@ -112,11 +110,11 @@ xcodegen generate
 git checkout mentis_iOS            # XcodeGen drops what Tauri merged into it
 ```
 
-and commit `mentis.xcodeproj` and `ShareExtension` with it.
+and commit `mentis.xcodeproj`, `ShareExtension` and `MentisWidget` with it.
 
-**Versions.** The App Store wants the extension's versions equal to the app's,
+**Versions.** The App Store wants each extension's versions equal to the app's,
 but Tauri writes the app's version into the app's `Info.plist` only. A script in
-the extension target copies both versions from there in every build; CI checks the
+each extension target copies both versions from there in every build; CI checks the
 result.
 
 **Signing** needs an App ID and a provisioning profile for the extension:
@@ -146,6 +144,37 @@ phrases. **Not yet tried on a real iPhone:** the checks are in
 - **Signing** needs nothing new: they are part of the app, not an extension.
 - **The list is made at build time.** Xcode reads the Swift and puts
   `Metadata.appintents` in the app; CI checks that all three are in it.
+
+## Widget
+
+Android's widget and Quick Settings tile, with the same words
+(`src-tauri/gen/apple/MentisWidget`, bundle id `ink.mentis.app.widget`). Both open
+Mentis straight into capture, and do nothing else. **Not yet tried on a real
+iPhone:** the checks are in [`LAUNCH_DEFERRALS.md`](./LAUNCH_DEFERRALS.md).
+
+| iOS                                                                    | Android             | A tap                                                                  |
+| ---------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------- |
+| Widget on the home screen, small or medium                             | Widget              | opens `mentis://launch/capture` (`widgetURL`)                          |
+| Control in Control Center, on the lock screen or Action button, iOS 18 | Quick Settings tile | runs `CaptureIntent` (Shortcuts and Siri, above), which opens the same |
+
+- **It always shows the same:** one timeline entry, never refreshed. It reads no
+  vault and nothing of the app's, so it has **no entitlements**, not even the app
+  group. Showing the user's own data would need the group, here and on its App ID.
+- **Both in one `WidgetBundle`,** the control behind `if #available(iOS 18.0, *)`.
+  On iOS 17 there is only the widget.
+- **`QuickCaptureIntents.swift` is compiled into both targets.** A control can only
+  run an intent, and its type must be in the extension. iOS runs an intent with
+  `openAppWhenRun` in the app, so the extension's copy of `open()` only throws:
+  `UIApplication.shared` does not exist there (`MENTIS_WIDGET` in `project.yml`).
+- **`QuickCaptureShortcuts.swift` is in the app only,** or the extension would offer
+  the actions to Shortcuts and Siri a second time. CI checks that it does not.
+- **The brain** is the one in `public/icon.svg`, in the app's accent colours for
+  light and dark (`src/globals.css`). A control takes only a symbol, so it has
+  `plus.circle`, as the Capture action.
+- **Do not change the `kind` strings:** widgets and controls already placed are found
+  by them.
+- **Signing** needs an App ID and a provisioning profile for the extension:
+  [`DEPLOYMENT.md`](./DEPLOYMENT.md), TestFlight.
 
 ## Reminders
 
@@ -304,8 +333,9 @@ debug build.
 ## CI
 
 The `ios` job (`.github/workflows/ci.yml`) builds for the simulator, launches
-the app, checks that the privacy manifest, the share extension and the actions for
-Shortcuts are in it (it runs neither of the last two) and that it is still running
+the app, checks that the privacy manifest, the share extension, the widget and the
+actions for Shortcuts are in it (it runs none of the last three), that both
+extensions have the app's versions, and that the app is still running
 after 20 s, and keeps a screenshot of the first screen (`ios-first-screen`
 artifact). It then checks that the build left the committed link settings as
 they were, and opens links in the app, started by one and already running, with

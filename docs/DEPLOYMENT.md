@@ -134,22 +134,25 @@ Groups**, with the group `group.ink.mentis.app`, and **Associated Domains**. A
 profile made before they were switched on does not have them, and the build
 fails to sign: make the profile again and replace `IOS_MOBILE_PROVISION`.
 
-**The share extension is not set up for signing yet, so every signed build
-(TestFlight or App Store) fails until it is.** It is a bundle of its own inside
-the app, and Tauri signs only the app from the secrets above. Still to do:
+**The share extension and the widget are not set up for signing yet, so every
+signed build (TestFlight or App Store) fails until they are.** Each is a bundle of
+its own inside the app, and Tauri signs only the app from the secrets above. Still
+to do:
 
 1. Identifiers: register `ink.mentis.app.share`, with **App Groups** and the
-   group `group.ink.mentis.app`. Both ids need that group.
-2. Profiles: make an App Store profile for `ink.mentis.app.share` with the same
+   group `group.ink.mentis.app`, which the app's id needs too. Register
+   `ink.mentis.app.widget` with no capabilities: the widget has no entitlements.
+2. Profiles: make an App Store profile for each of the two with the same
    certificate.
-3. `testflight.yml`: install that profile from a secret of its own, and set the
-   team, manual signing, the certificate and the profile on the `ShareExtension`
-   target.
-4. `src-tauri/gen/apple/ExportOptions.plist`: name the profile for
-   `ink.mentis.app.share` under `provisioningProfiles`. Tauri adds the app's.
+3. `testflight.yml`: install both profiles, each from a secret of its own, and set
+   the team, manual signing, the certificate and the profile on the
+   `ShareExtension` and `MentisWidget` targets.
+4. `src-tauri/gen/apple/ExportOptions.plist`: name the profiles for
+   `ink.mentis.app.share` and `ink.mentis.app.widget` under
+   `provisioningProfiles`. Tauri adds the app's.
 
 A build signed in Xcode on a Mac needs the first two, or automatic signing with a
-team set on both targets.
+team set on all three targets.
 
 The certificate and profile sign the app (Tauri installs them in the build);
 the key only uploads it. Cloud signing, where Xcode makes them itself, is not

@@ -359,7 +359,7 @@ screen (`capture-fab.tsx`; not in Thoughts, Chat or on a canvas, whose own
 controls sit there; on a tablet the phone's bar takes its place, with a pen for
 a new canvas, `tablet-bar.tsx`), the command palette, the desktop's global hotkey and
 overlay window, and on the phone from Home's Mentis button, shares, app shortcuts, a
-widget and a Quick Settings tile.
+widget and a Quick Settings tile (on iOS a Control Center control).
 
 **Tasks** are checkbox lines in any note:
 `- [ ] Call the bank >2026-10-30 09:00 !2 #money every friday`. `>date` is
@@ -540,5 +540,5 @@ Windows, macOS, Linux and Android (`release.yml`, see `docs/DEPLOYMENT.md`).
 - The desktop cold-start and capture-overlay timings are reported, not yet
   enforced; the Android cold start was measured only on an emulator.
 - **iOS** has vaults, Dropbox sync, reminders, shares, actions for Shortcuts and
-  Siri, and links that open the app ([`IOS.md`](./IOS.md)): no widget, and offloaded iCloud Drive files do not open.
+  Siri, a widget and control, and links that open the app ([`IOS.md`](./IOS.md)): offloaded iCloud Drive files do not open.
 - More, with IDs, in [`LAUNCH_DEFERRALS.md`](./LAUNCH_DEFERRALS.md).
