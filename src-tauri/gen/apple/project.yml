@@ -58,8 +58,14 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         CFBundleShortVersionString: 0.1.3
         CFBundleVersion: "0.1.3"
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [mentis]
+            CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).mentis
     entitlements:
       path: mentis_iOS/mentis_iOS.entitlements
+      properties:
+        com.apple.developer.associated-domains: ["applinks:mentis.ink"]
+        com.apple.security.application-groups: [group.ink.mentis.app]
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full

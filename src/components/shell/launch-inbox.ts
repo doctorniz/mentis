@@ -2,9 +2,9 @@ import type { ReminderRow } from '@/core/index/protocol'
 import { OAUTH_CALLBACK_EVENT } from '@/lib/sync/oauth-session'
 
 /**
- * What Android asked the phone app to show — kept by the activity until the
- * app is ready (Inbox.kt) and taken here on start and whenever the app comes
- * back to the front.
+ * What the phone asked the app to show — kept until the app is ready (Inbox.kt
+ * on Android, src-tauri/src/inbox.rs on iOS) and taken here on start and
+ * whenever the app comes back to the front.
  */
 
 export type Entry =
@@ -50,13 +50,20 @@ async function handle(entry: Entry, other: (entry: Entry) => Promise<void>): Pro
  */
 export function startLaunchInbox(other: (entry: Entry) => Promise<void>): () => void {
   let busy = false
+  let again = false
   const drain = async () => {
-    if (busy) return
+    if (busy) {
+      again = true
+      return
+    }
     busy = true
     try {
-      for (const entry of await take()) await handle(entry, other)
+      do {
+        again = false
+        for (const entry of await take()) await handle(entry, other)
+      } while (again)
     } catch (e) {
-      console.warn('[inbox] could not take what Android sent:', e)
+      console.warn('[inbox] could not take what the phone sent:', e)
     } finally {
       busy = false
     }
@@ -64,7 +71,14 @@ export function startLaunchInbox(other: (entry: Entry) => Promise<void>): () => 
   const onVisible = () => {
     if (document.visibilityState === 'visible') void drain()
   }
+  // iOS can deliver a link after the app is back in front; the shell then says
+  // so (src-tauri/src/inbox.rs).
+  const onInbox = () => void drain()
   void drain()
   document.addEventListener('visibilitychange', onVisible)
-  return () => document.removeEventListener('visibilitychange', onVisible)
+  window.addEventListener('mentis:inbox', onInbox)
+  return () => {
+    document.removeEventListener('visibilitychange', onVisible)
+    window.removeEventListener('mentis:inbox', onInbox)
+  }
 }

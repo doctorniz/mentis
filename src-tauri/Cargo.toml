@@ -44,9 +44,13 @@ keyring = "4"
 jni = "0.21"
 ndk-context = "0.1"
 
-# Folders picked in Files, and access to them across launches (Swift).
+# Folders picked in Files, and access to them across launches (Swift); the
+# app's shared folder and the links that open it (Swift); and the official
+# plugin that registers those links in the Xcode project.
 [target.'cfg(target_os = "ios")'.dependencies]
 mentis-folders = { path = "plugins/folders" }
+mentis-shell = { path = "plugins/shell" }
+tauri-plugin-deep-link = "2.6.3"
 
 [profile.release]
 codegen-units = 1

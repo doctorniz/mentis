@@ -2,6 +2,8 @@
 #[doc(hidden)]
 pub mod app_settings;
 #[doc(hidden)]
+pub mod inbox;
+#[doc(hidden)]
 pub mod index;
 #[doc(hidden)]
 pub mod oauth;
@@ -136,9 +138,14 @@ pub fn run() {
         .manage(overlay::Measurement::from_env())
         .on_window_event(overlay::on_window_event);
     #[cfg(mobile)]
-    let builder = builder.plugin(saf::init()).plugin(startup::init());
+    let builder = builder.plugin(saf::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(startup::init());
     #[cfg(target_os = "ios")]
-    let builder = builder.plugin(mentis_folders::init());
+    let builder = builder
+        .plugin(mentis_folders::init())
+        .plugin(mentis_shell::init(inbox::keep_links))
+        .plugin(tauri_plugin_deep_link::init());
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
