@@ -254,12 +254,14 @@ jobs:
           test -n "$APP" || { echo "no simulator app built"; exit 1; }
           echo "app: $APP"
           test -f "$APP/PrivacyInfo.xcprivacy" || { echo "the privacy manifest is not in the app"; exit 1; }
-          # The share extension is in it, with the app's versions (the App Store wants them equal).
-          for key in CFBundleShortVersionString CFBundleVersion; do
-            OURS=$(plutil -extract "$key" raw "$APP/Info.plist")
-            THEIRS=$(plutil -extract "$key" raw "$APP/PlugIns/ShareExtension.appex/Info.plist")
-            echo "$key: app $OURS, share extension $THEIRS"
-            test "$OURS" = "$THEIRS" || { echo "::error::$key differs"; exit 1; }
+          # The extensions are in it, with the app's versions (the App Store wants them equal).
+          for extension in ShareExtension MentisWidget; do
+            for key in CFBundleShortVersionString CFBundleVersion; do
+              OURS=$(plutil -extract "$key" raw "$APP/Info.plist")
+              THEIRS=$(plutil -extract "$key" raw "$APP/PlugIns/$extension.appex/Info.plist")
+              echo "$key: app $OURS, $extension $THEIRS"
+              test "$OURS" = "$THEIRS" || { echo "::error::$key differs in $extension"; exit 1; }
+            done
           done
           # Xcode found the actions for Shortcuts and Siri (QuickCaptureIntents.swift).
           ACTIONS=$(find "$APP" -path '*/Metadata.appintents/extract.actionsdata' -not -path '*/PlugIns/*' | head -1)
@@ -268,6 +270,10 @@ jobs:
           for intent in CaptureIntent NewTaskIntent JournalIntent; do
             grep -q "$intent" "$ACTIONS" || { echo "::error::$intent is not in the metadata"; exit 1; }
           done
+          # The widget extension has the one its control runs, but offers none to Siri itself.
+          WIDGET_ACTIONS="$APP/PlugIns/MentisWidget.appex/Metadata.appintents/extract.actionsdata"
+          grep -q CaptureIntent "$WIDGET_ACTIONS" || { echo "::error::CaptureIntent is not in the widget's metadata"; exit 1; }
+          if grep -q QuickCaptureShortcuts "$WIDGET_ACTIONS"; then echo "::error::the widget offers the shortcuts too"; exit 1; fi
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r in sorted(d, reverse=True) if 'iOS' in r for x in d[r] if x['name'].startswith('iPhone')))")
           xcrun simctl boot "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b
@@ -275,7 +281,7 @@ jobs:
           xcrun simctl launch "$DEVICE" ink.mentis.app
           sleep 20
           xcrun simctl io "$DEVICE" screenshot ios-first-screen.png
-          xcrun simctl spawn "$DEVICE" launchctl list | grep -q 'ink.mentis.app' || { echo "the app is not running"; exit 1; }
+          xcrun simctl spawn "$DEVICE" launchctl list | grep 'UIKitApplication:ink\.mentis\.app\[' > /dev/null || { echo "the app is not running"; exit 1; }
           echo "APP=$APP" >> "$GITHUB_ENV"
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
 
