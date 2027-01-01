@@ -15,6 +15,7 @@
 		2DBE3CEBB5226A7A8115D11D /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = 7C690C6913C85E968C80E70D /* main.mm */; };
 		31D6F27F41AE54D22352DD3D /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A93920468C3861A539E29387 /* Security.framework */; };
 		41707C9B2809EAE8E4416048 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 671656E18E3D04A6000AF083 /* MetalKit.framework */; };
+		4C1729B029848042816EE6F1 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CDFF0B7930D21977AF3314F7 /* AppIntents.framework */; };
 		5F25F0617C7A205D81AF1580 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3A284B977D0164101F5FE813 /* QuartzCore.framework */; };
 		63AFC74EC441D153D41BC8ED /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1A712F92F10B70822188A60 /* PrivacyInfo.xcprivacy */; };
 		6C33E36729D1627197CBCC88 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 4B8E78B7820DCE418CE08AED /* libapp.a */; };
@@ -22,6 +23,7 @@
 		798E55B92754CC4BAA21D429 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8E60CAF350B0EA3774E213AC /* UIKit.framework */; };
 		82FD632043C7B307BC690E4A /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 391311F4D1BD56222F8EA587 /* Metal.framework */; };
 		8A68FFEB50BA56C14C4D8EEA /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D1A37081B1AA3CC3A95E040B /* PrivacyInfo.xcprivacy */; };
+		BCDFC81EA99C1031680FA175 /* QuickCaptureIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDAF0D52A5D46D2D9575D5A /* QuickCaptureIntents.swift */; };
 		D0A7528F1E3B4EA14CF29DBE /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4E00CC7E82DBE92772564CCB /* CoreGraphics.framework */; };
 		EBD99411DFE9C8B5A5430E3B /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 19C626C345C1887587209E8D /* assets */; };
 		FF060BD411854E231BC0CF4A /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FFC0CB28CF7786397AF2A44A /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -74,6 +76,7 @@
 		A0E4B8663C6BF429999F7562 /* saf.rs */ = {isa = PBXFileReference; path = saf.rs; sourceTree = "<group>"; };
 		A1A712F92F10B70822188A60 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A93920468C3861A539E29387 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		ADDAF0D52A5D46D2D9575D5A /* QuickCaptureIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCaptureIntents.swift; sourceTree = "<group>"; };
 		B032FD427956343FE7F85061 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B3C0F7BBA5A0D7C4D5F1C3E8 /* vaults.rs */ = {isa = PBXFileReference; path = vaults.rs; sourceTree = "<group>"; };
 		B8B36C6035379E98DF8581B4 /* SharedContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedContent.swift; sourceTree = "<group>"; };
@@ -82,6 +85,7 @@
 		C81F090EE39501F9D456EDEF /* ShareInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareInbox.swift; sourceTree = "<group>"; };
 		CB6BC2DE1EE7B057DD078F15 /* watch.rs */ = {isa = PBXFileReference; path = watch.rs; sourceTree = "<group>"; };
 		CC46AE854CC507D80D67568F /* reminders.rs */ = {isa = PBXFileReference; path = reminders.rs; sourceTree = "<group>"; };
+		CDFF0B7930D21977AF3314F7 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
 		D102106C843CA2C1BBE46D84 /* ShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
 		D1A37081B1AA3CC3A95E040B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		D5F3B57A425A5590465275B4 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
@@ -102,6 +106,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				6C33E36729D1627197CBCC88 /* libapp.a in Frameworks */,
+				4C1729B029848042816EE6F1 /* AppIntents.framework in Frameworks */,
 				D0A7528F1E3B4EA14CF29DBE /* CoreGraphics.framework in Frameworks */,
 				82FD632043C7B307BC690E4A /* Metal.framework in Frameworks */,
 				41707C9B2809EAE8E4416048 /* MetalKit.framework in Frameworks */,
@@ -129,6 +134,7 @@
 				E7FE731B78702314842FD170 /* Info.plist */,
 				C2E154C1F3B25138A71DEB2C /* mentis_iOS.entitlements */,
 				A1A712F92F10B70822188A60 /* PrivacyInfo.xcprivacy */,
+				ADDAF0D52A5D46D2D9575D5A /* QuickCaptureIntents.swift */,
 			);
 			path = mentis_iOS;
 			sourceTree = "<group>";
@@ -136,6 +142,7 @@
 		785CA104EDB4F2A3AD8EC91A /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
+				CDFF0B7930D21977AF3314F7 /* AppIntents.framework */,
 				4E00CC7E82DBE92772564CCB /* CoreGraphics.framework */,
 				4B8E78B7820DCE418CE08AED /* libapp.a */,
 				391311F4D1BD56222F8EA587 /* Metal.framework */,
@@ -399,6 +406,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BCDFC81EA99C1031680FA175 /* QuickCaptureIntents.swift in Sources */,
 				2DBE3CEBB5226A7A8115D11D /* main.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

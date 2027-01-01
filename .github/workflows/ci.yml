@@ -261,6 +261,13 @@ jobs:
             echo "$key: app $OURS, share extension $THEIRS"
             test "$OURS" = "$THEIRS" || { echo "::error::$key differs"; exit 1; }
           done
+          # Xcode found the actions for Shortcuts and Siri (QuickCaptureIntents.swift).
+          ACTIONS=$(find "$APP" -path '*/Metadata.appintents/extract.actionsdata' -not -path '*/PlugIns/*' | head -1)
+          test -n "$ACTIONS" || { echo "::error::no App Intents metadata in the app"; exit 1; }
+          echo "intents: $ACTIONS"
+          for intent in CaptureIntent NewTaskIntent JournalIntent; do
+            grep -q "$intent" "$ACTIONS" || { echo "::error::$intent is not in the metadata"; exit 1; }
+          done
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r in sorted(d, reverse=True) if 'iOS' in r for x in d[r] if x['name'].startswith('iPhone')))")
           xcrun simctl boot "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b
