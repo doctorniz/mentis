@@ -106,7 +106,7 @@ Set `NEXT_PUBLIC_DROPBOX_CLIENT_ID` in `.env.local`, then connect under
 | [Tech stack](docs/TECH_STACK.md)             | Libraries and why                                               |
 | [Conventions](docs/CONVENTIONS.md)           | Code style, naming, Git                                         |
 | [Android](docs/ANDROID.md)                   | The phone app: vaults, reminders, touch, pen, releasing         |
-| [iOS](docs/IOS.md)                           | iPhone and iPad: vaults, building on a Mac                      |
+| [iOS](docs/IOS.md)                           | iPhone and iPad: vaults, reminders, building on a Mac           |
 | [PDF workflow](docs/PDF_WORKFLOW.md)         | How PDF editing behaves                                         |
 | [Cloud sync](docs/CLOUD_SYNC.md)             | Dropbox setup and behaviour                                     |
 | [Deployment](docs/DEPLOYMENT.md)             | Hosting the web build                                           |
@@ -123,7 +123,7 @@ capture, reminders, pen).
 **Next:**
 
 - **Google Play release** of the Android app (the pipeline is in place).
-- **iOS:** vaults and Dropbox sync on iPhone and iPad; reminders, shares, the
+- **iOS:** vaults, Dropbox sync and reminders on iPhone and iPad; shares, the
   widget and TestFlight releases are next.
 - **Per-folder settings:** `_config.md`, inherited down the tree.
 - **OCR** for scanned PDFs.

@@ -172,19 +172,13 @@
           id: 'reminder',
           title: 'A reminder fires on time',
           how: 'A task a minute ahead with the app in the background: the notification arrives; Snooze and Done work.',
-          on: NOT_IOS,
+          on: ALL,
         },
         {
           id: 'reminder-shade',
           title: 'Snooze and Done from the notification',
-          how: 'From the notification shade, without opening the app: the task line changes.',
-          on: ['android'],
-        },
-        {
-          id: 'ios-hidden',
-          title: 'Unbuilt iOS features are hidden',
-          how: 'No Sync tab in Settings, no Reminders tab in Calendar, no “Remind at” on a task. Due dates still work.',
-          on: IOS,
+          how: 'From the notification, without opening the app: the task line changes when the app is next opened.',
+          on: TOUCH,
         },
         {
           id: 'event',
