@@ -1,5 +1,6 @@
 import type { ReminderRow } from '@/core/index/protocol'
 import { OAUTH_CALLBACK_EVENT } from '@/lib/sync/oauth-session'
+import { toast } from '@/stores/toast'
 
 /**
  * What the phone asked the app to show — kept until the app is ready (Inbox.kt
@@ -22,6 +23,20 @@ async function take(): Promise<Entry[]> {
   return invoke<Entry[]>('inbox_take')
 }
 
+/**
+ * A sign-in still waiting for the link has taken it by now, and this does
+ * nothing. One whose app was closed meanwhile is finished here.
+ */
+async function finishSignIn(link: string): Promise<void> {
+  try {
+    const { finishPendingSignIn } = await import('@/lib/sync/oauth-app')
+    await finishPendingSignIn(link)
+  } catch {
+    // Not logged: the error can quote Dropbox's answer.
+    toast.error('Could not connect Dropbox. Try again in Settings › Sync.')
+  }
+}
+
 async function handle(entry: Entry, other: (entry: Entry) => Promise<void>): Promise<void> {
   switch (entry.type) {
     case 'open-reminder': {
@@ -38,6 +53,8 @@ async function handle(entry: Entry, other: (entry: Entry) => Promise<void>): Pro
     }
     case 'oauth-callback':
       window.dispatchEvent(new CustomEvent(OAUTH_CALLBACK_EVENT, { detail: entry.url }))
+      // Not awaited: what else is waiting need not wait for Dropbox.
+      void finishSignIn(entry.url)
       break
     default:
       await other(entry)

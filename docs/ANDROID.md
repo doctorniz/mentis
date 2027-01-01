@@ -81,7 +81,8 @@ WASM here, not WebGPU: on phone GPUs it looped on one word and then failed.
 
 The activity takes `mentis://auth/dropbox` links (a `VIEW` intent filter);
 `Inbox.kt` keeps one as an `oauth-callback` entry and `launch-inbox.ts` hands
-it to the waiting sign-in. See [`CLOUD_SYNC.md`](./CLOUD_SYNC.md).
+it to the waiting sign-in, or finishes the sign-in itself if Android closed the
+app meanwhile. See [`CLOUD_SYNC.md`](./CLOUD_SYNC.md).
 
 ## Shares and quick capture
 
