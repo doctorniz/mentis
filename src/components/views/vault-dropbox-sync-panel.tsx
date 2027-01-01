@@ -77,9 +77,14 @@ export function VaultDropboxSyncPanel({
       return
     }
     setIsConnected(null)
-    getToken('dropbox', activeVaultPath)
-      .then((token) => setIsConnected(token !== null))
-      .catch(() => setIsConnected(false))
+    const check = () =>
+      void getToken('dropbox', activeVaultPath)
+        .then((token) => setIsConnected(token !== null))
+        .catch(() => setIsConnected(false))
+    check()
+    // On a phone, sign-in can also finish outside this panel (oauth-app.ts).
+    window.addEventListener(SYNC_SIGNED_IN_EVENT, check)
+    return () => window.removeEventListener(SYNC_SIGNED_IN_EVENT, check)
   }, [sync.provider, activeVaultPath])
 
   const patchSync = useCallback(
@@ -120,7 +125,7 @@ export function VaultDropboxSyncPanel({
       const dbx = new DropboxProvider({ clientId, vaultId: activeVaultPath, remoteRoot })
       if (isTauri()) {
         const { signInThroughBrowser } = await import('@/lib/sync/oauth-desktop')
-        await signInThroughBrowser(dbx)
+        await signInThroughBrowser(dbx, { vaultId: activeVaultPath, remoteRoot })
         setIsConnected(true)
         window.dispatchEvent(new Event(SYNC_SIGNED_IN_EVENT))
         return

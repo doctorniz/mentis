@@ -5,6 +5,8 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...
 
 import { DESKTOP_REDIRECT_URI, signInThroughBrowser } from '@/lib/sync/oauth-desktop'
 
+const vault = { vaultId: 'v', remoteRoot: '/Apps/Mentis/V' }
+
 function provider() {
   return {
     getAuthUrl: vi.fn(
@@ -23,7 +25,7 @@ describe('signInThroughBrowser', () => {
   it('opens the authorize URL with a fresh state and trades the code for tokens', async () => {
     invoke.mockResolvedValue({ code: 'the-code', error: null })
     const p = provider()
-    await signInThroughBrowser(p)
+    await signInThroughBrowser(p, vault)
 
     expect(p.getAuthUrl).toHaveBeenCalledWith(DESKTOP_REDIRECT_URI)
     const [name, args] = invoke.mock.calls[0] as [string, { authUrl: string; state: string }]
@@ -37,25 +39,27 @@ describe('signInThroughBrowser', () => {
 
   it('uses a different state for each attempt', async () => {
     invoke.mockResolvedValue({ code: 'c', error: null })
-    await signInThroughBrowser(provider())
-    await signInThroughBrowser(provider())
+    await signInThroughBrowser(provider(), vault)
+    await signInThroughBrowser(provider(), vault)
     expect(invoke.mock.calls[0][1].state).not.toBe(invoke.mock.calls[1][1].state)
   })
 
   it('reports a refused sign-in without exchanging anything', async () => {
     invoke.mockResolvedValue({ code: null, error: 'The user said no' })
     const p = provider()
-    await expect(signInThroughBrowser(p)).rejects.toThrow('The user said no')
+    await expect(signInThroughBrowser(p, vault)).rejects.toThrow('The user said no')
     expect(p.handleAuthCallback).not.toHaveBeenCalled()
   })
 
   it('reports a reply with no code', async () => {
     invoke.mockResolvedValue({ code: null, error: null })
-    await expect(signInThroughBrowser(provider())).rejects.toThrow(/without an authorization code/)
+    await expect(signInThroughBrowser(provider(), vault)).rejects.toThrow(
+      /without an authorization code/,
+    )
   })
 
   it('passes shell failures (timeout, port in use) through', async () => {
     invoke.mockRejectedValue('sign-in timed out; try connecting again')
-    await expect(signInThroughBrowser(provider())).rejects.toThrow('timed out')
+    await expect(signInThroughBrowser(provider(), vault)).rejects.toThrow('timed out')
   })
 })
