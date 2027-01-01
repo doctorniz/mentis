@@ -126,10 +126,11 @@ _Last reviewed 2026-10-13._
   - [ ] Siri: "Capture in Mentis", "New task in Mentis", "Today's journal in Mentis".
   - [ ] No vault ever opened: Today's journal opens the start screen; make a vault, and today's journal shows, once.
   - [ ] On an iPad too.
-- [ ] **iOS widget and control** — a signed build on an iPhone; none of this has been tried on a device. (CI only checks that the extension is built into the app, and opens the same link on a simulator.)
+- [ ] **iOS widget and control** — a signed build on an iPhone; none of this has been tried on a device. (CI only checks that the extension is built into the app, and opens the same link on a simulator. On 2027-01-01 both were tapped on iOS 18.6 and 26.2 simulators, as far as the inbox entry.)
   - [ ] Long-press the home screen › Edit › Add Widget: Capture is there under Mentis, "Open Mentis straight into capture", small and medium. Add one of each: the purple brain over "Capture".
   - [ ] Tap it with Mentis force-quit, a vault remembered: Mentis opens, ready to type a Thought. The same with Mentis in the background: once, and no "Open in Mentis?".
   - [ ] iOS 18 or later: Control Center › + › Add a Control: Capture is there under Mentis. Tap it with Mentis force-quit, then in the background: the same as the widget. The same from the lock screen (after unlocking) and the Action button.
+  - [ ] iOS 18, straight after installing: add the control and tap it at once, then again a few minutes later. In one simulator run of three, a control on a new install did nothing when tapped.
   - [ ] An iPhone on iOS 17: the widget is there and works, there is no control, and nothing crashes.
   - [ ] Light and dark, and tinted or clear icons: the brain and the word are readable in each.
   - [ ] The Shortcuts app still lists each of the three actions once.
