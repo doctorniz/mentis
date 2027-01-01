@@ -175,7 +175,8 @@ class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
   /// Add an entry to a folder of the app group, named and written exactly as
   /// `Inbox::append` in `inbox.rs` does: `<microseconds, 20 digits>-<16 hex
-  /// digits>.json`, renamed into place once it is whole.
+  /// digits>.json`, renamed into place once it is whole. The share extension has
+  /// a copy of this (`gen/apple/ShareExtension/ShareInbox.swift`).
   private static func keep(_ entry: [String: Any], in folderName: String) {
     let files = FileManager.default
     guard let group = files.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else {
