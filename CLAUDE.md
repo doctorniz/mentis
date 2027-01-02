@@ -69,8 +69,9 @@ Mac). See `docs/ARCHITECTURE.md`, `docs/ANDROID.md` and `docs/IOS.md`.
   A fixed list of providers — bring-your-own keys (OpenRouter, Anthropic,
   OpenAI, Gemini) or a server you run (Ollama, llama.cpp) — plus any
   OpenAI-compatible ones the user adds (2026-12-31), and their models
-  fetched from the provider live, never listed in the app. Read-and-answer
-  only for v1 — no agentic writes.
+  fetched from the provider live, never listed in the app. Chat may read the
+  vault to answer, and — for providers that support tools — propose changes as
+  cards the user must apply; no write runs without that click (2027-01-02).
 - **Capture grammar:** `/` for destinations, `@` reserved for file references.
   Destinations: Thoughts (default), Journal, Calendar, Tasks, Lists,
   Bookmarks, Note, Chat (only while chat is on).
