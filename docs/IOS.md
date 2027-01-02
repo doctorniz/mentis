@@ -297,7 +297,19 @@ the desktop read and write it, with no per-file bridge as on Android.
 - No file watching: as on Android, the vault is reconciled whenever the app
   comes back to the foreground.
 - **iCloud Drive:** a file iOS has offloaded (a cloud icon in Files) is a
-  placeholder until downloaded, and does not open yet.
+  placeholder until downloaded. Opening a picked vault asks iCloud for every
+  such file in it (`downloadFolder` in `FoldersPlugin.swift`: in the background,
+  the first 5,000 items), and reading a file or listing a folder asks for that
+  one first (`downloadItem`). Nothing waits: until a file has arrived, reading
+  it fails or comes back empty as before, and it is picked up when the app next
+  comes to the foreground. Vaults in the app's own folder are skipped, and with
+  iCloud signed out nothing is asked for. The log has counts only, no names.
+  - iOS can report a file as downloaded when it is not; such a file is not
+    asked for, and its read fails as before.
+  - This assumes that access to the picked folder is enough, with no iCloud
+    entitlement: the app has no iCloud container of its own. A simulator has no
+    offloaded files, so only a device can show it
+    ([`LAUNCH_DEFERRALS.md`](./LAUNCH_DEFERRALS.md), iOS offloaded files).
 
 ## Building and running (on a Mac)
 
