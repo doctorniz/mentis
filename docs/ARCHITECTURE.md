@@ -446,11 +446,12 @@ typed on.
 There is no on-device model. API keys are one per provider per device, never in
 the vault or `config.json` (`key-store.ts`). The desktop app keeps them in the
 operating system's credential store through the `keyring` crate (`secrets.rs`;
-the Secret Service on Linux). Everywhere else (the website, and for now the phone
-apps) a key is AES-GCM encrypted and the encryption key is a non-extractable
+the Secret Service on Linux), and the iOS app in the Keychain, on that device only
+([`IOS.md`](./IOS.md), API keys). Everywhere else (the website and the Android
+app) a key is AES-GCM encrypted and the encryption key is a non-extractable
 `CryptoKey` in IndexedDB: that stops it being read out of storage, but script
 running on the page could still ask the browser to decrypt, so it is the weaker
-of the two. Where the desktop store fails the key is kept that second way. Keys
+of the two. Where the system's store fails the key is kept that second way. Keys
 from older builds (plain text, per vault) are moved on first use. Models are not
 listed in the app: Settings asks the
 provider's models endpoint (`model-catalog.ts`) and a model can also be typed.

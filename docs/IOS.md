@@ -249,6 +249,38 @@ browser was in front.
 
 The token is kept in the web view (IndexedDB), as on Android, not in the Keychain.
 
+## API keys
+
+Chat keys are kept in the Keychain (`src-tauri/src/secrets.rs`), one item per
+provider under `app.mentis.llm-keys`, with the web view's encrypted copy behind it
+(`verifiedStore` in `src/lib/chat/key-store.ts`). **Not yet tried on a real
+iPhone:** the checks are in [`LAUNCH_DEFERRALS.md`](./LAUNCH_DEFERRALS.md).
+
+- **The store.** `keyring::Entry`, which the desktop app uses, refuses iOS, so
+  `secrets.rs` uses what is beneath it: `protected::Store` from
+  `apple-native-keyring-store`, through `keyring-core`. The store is made without
+  options, so it is the local one: **keys never sync to iCloud**.
+- **When a key can be read:** `AfterFirstUnlockThisDeviceOnly`. From the first
+  unlock after a restart it can be read, with the phone locked too; the store's own
+  default, `WhenUnlocked`, would refuse a read behind the lock screen and lets keys
+  move to another device. These never do, not even through a backup: on a new iPhone
+  each key is entered again.
+- **Only the app has them.** No access group is named, so an item goes to the app's
+  own group, the default, and not to the app group shared with the share extension.
+  The widget has no entitlements, and neither extension has Keychain code. The app
+  needs no new entitlement.
+- **Keys from before** move the first time they are read. The web view's copy goes
+  only once the Keychain has given the same key back.
+- **If the Keychain refuses a key,** it is kept in the web view as before. If the
+  Keychain cannot be read, the web view's copy is used if there is one, and nothing
+  is moved. A key already moved has no such copy: before the first unlock it reads
+  as not set, and is there again after.
+- **Removing a key** in Settings removes both copies. Deleting the app may not: iOS
+  has so far kept an app's Keychain items, so a reinstall can find the old keys.
+- **Simulators.** The Keychain wants a signed app, and a simulator build may be
+  refused (`-34018`); keys then stay in the web view. CI builds and launches the
+  app but saves no key, so it does not show which happens.
+
 ## Plain http
 
 App Transport Security allows plain `http://` to local addresses only
