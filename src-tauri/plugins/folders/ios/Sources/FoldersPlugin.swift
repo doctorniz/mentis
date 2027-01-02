@@ -12,6 +12,10 @@ struct ForgetArgs: Decodable {
   let path: String
 }
 
+struct DownloadArgs: Decodable {
+  let path: String
+}
+
 struct PickedFolder: Encodable {
   let path: String
   let name: String
@@ -136,6 +140,63 @@ class FoldersPlugin: Plugin, UIDocumentPickerDelegate {
     open.removeValue(forKey: args.path)?.stopAccessingSecurityScopedResource()
     bookmarks.removeValue(forKey: args.path)
     invoke.resolve()
+  }
+
+  /// Asks iCloud for every file in a folder that is not on the device. Answers
+  /// at once: the walk runs in the background, and iOS downloads at its own pace.
+  @objc public func downloadFolder(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(DownloadArgs.self)
+    invoke.resolve()
+    DispatchQueue.global(qos: .utility).async {
+      Self.downloadAll(in: URL(fileURLWithPath: args.path, isDirectory: true))
+    }
+  }
+
+  /// Asks iCloud for one file or folder, if it is not on the device. Does not
+  /// wait for it.
+  @objc public func downloadItem(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(DownloadArgs.self)
+    _ = try? Self.startDownload(URL(fileURLWithPath: args.path))
+    invoke.resolve()
+  }
+
+  /// The most items one walk looks at; files past it are asked for when read.
+  private static let maxWalked = 5000
+
+  private static func downloadAll(in root: URL) {
+    // Hidden items too: app data is in the vault, and a placeholder can be a
+    // hidden file.
+    guard
+      let items = FileManager.default.enumerator(
+        at: root, includingPropertiesForKeys: [.isUbiquitousItemKey, .isDirectoryKey])
+    else { return }
+    var walked = 0
+    var asked = 0
+    var failed = 0
+    while walked < maxWalked, let item = items.nextObject() as? URL {
+      walked += 1
+      let isFolder = (try? item.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+      if isFolder { continue }
+      do {
+        if try startDownload(item) { asked += 1 }
+      } catch {
+        failed += 1
+      }
+    }
+    // Counts only: names in a vault are the user's.
+    if asked + failed > 0 {
+      NSLog("[folders] iCloud: looked at %d, asked for %d, %d failed", walked, asked, failed)
+    }
+  }
+
+  /// Whether a download was asked for. Nothing to do for an item that is not in
+  /// iCloud (which is all of them when signed out) or is here and up to date.
+  private static func startDownload(_ url: URL) throws -> Bool {
+    guard FileManager.default.isUbiquitousItem(at: url) else { return false }
+    let values = try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
+    if values?.ubiquitousItemDownloadingStatus == .current { return false }
+    try FileManager.default.startDownloadingUbiquitousItem(at: url)
+    return true
   }
 
   /// The path with links resolved, as the Rust side sees it (`/private/var/…`).

@@ -446,11 +446,12 @@ typed on.
 There is no on-device model. API keys are one per provider per device, never in
 the vault or `config.json` (`key-store.ts`). The desktop app keeps them in the
 operating system's credential store through the `keyring` crate (`secrets.rs`;
-the Secret Service on Linux). Everywhere else (the website, and for now the phone
-apps) a key is AES-GCM encrypted and the encryption key is a non-extractable
+the Secret Service on Linux), and the iOS app in the Keychain, on that device only
+([`IOS.md`](./IOS.md), API keys). Everywhere else (the website and the Android
+app) a key is AES-GCM encrypted and the encryption key is a non-extractable
 `CryptoKey` in IndexedDB: that stops it being read out of storage, but script
 running on the page could still ask the browser to decrypt, so it is the weaker
-of the two. Where the desktop store fails the key is kept that second way. Keys
+of the two. Where the system's store fails the key is kept that second way. Keys
 from older builds (plain text, per vault) are moved on first use. Models are not
 listed in the app: Settings asks the
 provider's models endpoint (`model-catalog.ts`) and a model can also be typed.
@@ -540,5 +541,5 @@ Windows, macOS, Linux and Android (`release.yml`, see `docs/DEPLOYMENT.md`).
 - The desktop cold-start and capture-overlay timings are reported, not yet
   enforced; the Android cold start was measured only on an emulator.
 - **iOS** has vaults, Dropbox sync, reminders, shares, actions for Shortcuts and
-  Siri, a widget and control, and links that open the app ([`IOS.md`](./IOS.md)): offloaded iCloud Drive files do not open.
+  Siri, a widget and control, and links that open the app ([`IOS.md`](./IOS.md)). Offloaded iCloud Drive files are asked for when a vault opens and when they are read, which has not been tried on a device.
 - More, with IDs, in [`LAUNCH_DEFERRALS.md`](./LAUNCH_DEFERRALS.md).

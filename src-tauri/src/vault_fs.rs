@@ -19,8 +19,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
-use tauri::State;
 use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::{AppHandle, Runtime, State};
 
 use crate::saf::{self, Saf};
 
@@ -248,14 +248,18 @@ pub struct DirEntry {
 }
 
 #[tauri::command]
-pub async fn vault_read(
+pub async fn vault_read<R: Runtime>(
+    app: AppHandle<R>,
     roots: State<'_, VaultRoots>,
     saf: State<'_, Saf>,
     root: String,
     path: String,
 ) -> Result<Response, String> {
     match roots.target(&root, &path)? {
-        Target::Local(full) => fs::read(full).map(Response::new).map_err(err),
+        Target::Local(full) => {
+            crate::vaults::download_item(&app, &root, &full);
+            fs::read(full).map(Response::new).map_err(err)
+        }
         Target::Saf { tree, path } => {
             on_saf_thread(&saf, move |b| saf::read(b, &tree, &path).map(Response::new)).await
         }
@@ -366,7 +370,8 @@ pub async fn vault_mkdir(
 /// One call per folder, with each entry's size and times, so listing a folder
 /// never needs a round trip per file.
 #[tauri::command]
-pub async fn vault_read_dir(
+pub async fn vault_read_dir<R: Runtime>(
+    app: AppHandle<R>,
     roots: State<'_, VaultRoots>,
     saf: State<'_, Saf>,
     root: String,
@@ -385,6 +390,7 @@ pub async fn vault_read_dir(
                 .collect());
         }
     };
+    crate::vaults::download_item(&app, &root, &full);
     let mut out = Vec::new();
     for entry in fs::read_dir(full).map_err(err)? {
         let entry = entry.map_err(err)?;

@@ -14,7 +14,7 @@ pub mod overlay;
 pub mod reminders;
 #[doc(hidden)]
 pub mod saf;
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "ios"))]
 #[doc(hidden)]
 pub mod secrets;
 #[doc(hidden)]
@@ -74,11 +74,11 @@ pub fn with_vault_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tau
             startup::inbox_take,
             #[cfg(mobile)]
             startup::inbox_read_file,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "ios"))]
             secrets::secret_get,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "ios"))]
             secrets::secret_set,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "ios"))]
             secrets::secret_delete,
             #[cfg(desktop)]
             overlay::desktop_settings_get,
