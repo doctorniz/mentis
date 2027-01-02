@@ -75,6 +75,20 @@ impl<R: Runtime> Folders<R> {
             .map(|_| ())
     }
 
+    /// Ask iCloud for every file in a folder that is not on the device. Returns
+    /// before the folder has been walked.
+    pub fn download_folder(&self, path: &str) -> Result<(), String> {
+        self.call::<serde_json::Value>("downloadFolder", OnePath { path })
+            .map(|_| ())
+    }
+
+    /// Ask iCloud for one file or folder, if it is not on the device. Returns
+    /// without waiting for the download.
+    pub fn download_item(&self, path: &str) -> Result<(), String> {
+        self.call::<serde_json::Value>("downloadItem", OnePath { path })
+            .map(|_| ())
+    }
+
     #[cfg(target_os = "ios")]
     fn call<T: serde::de::DeserializeOwned>(
         &self,

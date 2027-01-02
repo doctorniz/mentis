@@ -234,6 +234,36 @@ pub fn restore_picked<R: Runtime>(app: &AppHandle<R>, recents: &Recents) {
     }
 }
 
+/// Whether a vault could be in iCloud Drive: one in the app's own folder is not.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+fn may_be_in_icloud(root: &str) -> bool {
+    !root.starts_with("~/")
+}
+
+/// iOS: ask iCloud for the files of a vault being opened that are not on the
+/// device. They arrive later; coming back to the app picks them up.
+fn download_vault<R: Runtime>(app: &AppHandle<R>, root: &str) {
+    #[cfg(target_os = "ios")]
+    if may_be_in_icloud(root)
+        && let Some(folders) = app.try_state::<mentis_folders::Folders<R>>()
+    {
+        let _ = folders.download_folder(root);
+    }
+    let _ = (app, root);
+}
+
+/// iOS: ask iCloud for a file or folder about to be read, in case it is not on
+/// the device. Does not wait: the read goes ahead, and fails as it would have.
+pub(crate) fn download_item<R: Runtime>(app: &AppHandle<R>, root: &str, item: &Path) {
+    #[cfg(target_os = "ios")]
+    if may_be_in_icloud(root)
+        && let Some(folders) = app.try_state::<mentis_folders::Folders<R>>()
+    {
+        let _ = folders.download_item(&item.to_string_lossy());
+    }
+    let _ = (app, root, item);
+}
+
 pub fn recents_file<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
     app.path()
         .app_data_dir()
@@ -286,6 +316,11 @@ pub async fn vault_pick_folder<R: Runtime>(
     pick_folder_dialog(&app, "Open a folder as a vault".into())?
         .map(|folder| open(&roots, &recents, &folder))
         .transpose()
+        .inspect(|root| {
+            if let Some(root) = root {
+                download_vault(&app, root);
+            }
+        })
 }
 
 /// The desktop folder dialog: the folder chosen, or None if cancelled.
@@ -364,7 +399,8 @@ pub async fn vault_create<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn vault_open_recent(
+pub async fn vault_open_recent<R: Runtime>(
+    app: AppHandle<R>,
     roots: State<'_, VaultRoots>,
     recents: State<'_, Recents>,
     saf: State<'_, Saf>,
@@ -387,7 +423,7 @@ pub async fn vault_open_recent(
     if !folder.is_dir() {
         return Err(format!("The folder {path} is no longer available."));
     }
-    open(&roots, &recents, &folder)
+    open(&roots, &recents, &folder).inspect(|root| download_vault(&app, root))
 }
 
 /// Removes a folder from the recent list. The folder itself is untouched.
@@ -455,6 +491,14 @@ mod tests {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, b"not json").unwrap();
         assert!(Recents::load(file).paths().is_empty());
+    }
+
+    #[test]
+    fn only_picked_folders_may_be_in_icloud() {
+        assert!(!may_be_in_icloud("~/Documents/Notes"));
+        assert!(may_be_in_icloud(
+            "/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Notes"
+        ));
     }
 
     #[test]
