@@ -13,23 +13,40 @@
 		22104755EC7B7ECF8C3BF9DF /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F380A420F7CA1E8E32944363 /* WebKit.framework */; };
 		2A2D1C2765C860BCC90F1A1C /* ShareInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = C81F090EE39501F9D456EDEF /* ShareInbox.swift */; };
 		2DBE3CEBB5226A7A8115D11D /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = 7C690C6913C85E968C80E70D /* main.mm */; };
+		2F585C09B9B41838BF9BF546 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DBE5D0EA0024D3DDD66228EA /* SwiftUI.framework */; };
 		31D6F27F41AE54D22352DD3D /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A93920468C3861A539E29387 /* Security.framework */; };
 		41707C9B2809EAE8E4416048 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 671656E18E3D04A6000AF083 /* MetalKit.framework */; };
 		4C1729B029848042816EE6F1 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CDFF0B7930D21977AF3314F7 /* AppIntents.framework */; };
+		5274E98479EE9547ED49C724 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 264125A8A3DE52632B688BB1 /* WidgetKit.framework */; };
 		5F25F0617C7A205D81AF1580 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3A284B977D0164101F5FE813 /* QuartzCore.framework */; };
 		63AFC74EC441D153D41BC8ED /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1A712F92F10B70822188A60 /* PrivacyInfo.xcprivacy */; };
+		67C264D0471863BDC6605FC5 /* MentisWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AD446844B2E98F4C2467FA2F /* MentisWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6C33E36729D1627197CBCC88 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 4B8E78B7820DCE418CE08AED /* libapp.a */; };
+		6CA829A22E72AEE10A08615A /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CDFF0B7930D21977AF3314F7 /* AppIntents.framework */; };
+		6E69998664C2AC9374BB087F /* MentisWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B188A32D635BC668B50DC5D /* MentisWidget.swift */; };
 		6FE2BC5DE1A54FBE929873B3 /* SharedContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8B36C6035379E98DF8581B4 /* SharedContent.swift */; };
 		798E55B92754CC4BAA21D429 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8E60CAF350B0EA3774E213AC /* UIKit.framework */; };
+		7A93BF2BA1908B9B5940AA1B /* QuickCaptureShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8131A2F1665DEE40276248F1 /* QuickCaptureShortcuts.swift */; };
+		7D12D61014660CA21FC99EBD /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = CC6624098BFD51DA87882938 /* PrivacyInfo.xcprivacy */; };
 		82FD632043C7B307BC690E4A /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 391311F4D1BD56222F8EA587 /* Metal.framework */; };
+		897136FEC8CFA54710F61149 /* QuickCaptureIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDAF0D52A5D46D2D9575D5A /* QuickCaptureIntents.swift */; };
 		8A68FFEB50BA56C14C4D8EEA /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D1A37081B1AA3CC3A95E040B /* PrivacyInfo.xcprivacy */; };
+		BBDCA3597C6A000A2510CA64 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8E60CAF350B0EA3774E213AC /* UIKit.framework */; };
 		BCDFC81EA99C1031680FA175 /* QuickCaptureIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDAF0D52A5D46D2D9575D5A /* QuickCaptureIntents.swift */; };
+		C7C76617870CBB78D1B9E2BA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1CFF14142316E2EE28F529A4 /* Assets.xcassets */; };
 		D0A7528F1E3B4EA14CF29DBE /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4E00CC7E82DBE92772564CCB /* CoreGraphics.framework */; };
 		EBD99411DFE9C8B5A5430E3B /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 19C626C345C1887587209E8D /* assets */; };
 		FF060BD411854E231BC0CF4A /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FFC0CB28CF7786397AF2A44A /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		384245B8EA2234E808628FC0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 195F25579FB2A2AC51C0A60F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AD9FDD91C1FF8F5A98274841;
+			remoteInfo = MentisWidget;
+		};
 		392AE8689A253DFC559B9336 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 195F25579FB2A2AC51C0A60F /* Project object */;
@@ -47,6 +64,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				FF060BD411854E231BC0CF4A /* ShareExtension.appex in Embed Foundation Extensions */,
+				67C264D0471863BDC6605FC5 /* MentisWidget.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -56,8 +74,11 @@
 /* Begin PBXFileReference section */
 		086D6C76E43E20A3C962C3A1 /* overlay.rs */ = {isa = PBXFileReference; path = overlay.rs; sourceTree = "<group>"; };
 		19C626C345C1887587209E8D /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
+		1B188A32D635BC668B50DC5D /* MentisWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MentisWidget.swift; sourceTree = "<group>"; };
+		1CFF14142316E2EE28F529A4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1EDD1B4269A7F173845C7C9D /* startup.rs */ = {isa = PBXFileReference; path = startup.rs; sourceTree = "<group>"; };
 		21A2E7D328B01AA1AF0E43AB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		264125A8A3DE52632B688BB1 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		2D01026FF62036AD17D59F2C /* titles.rs */ = {isa = PBXFileReference; path = titles.rs; sourceTree = "<group>"; };
 		2D7D5F7407C168537BF57CB0 /* store.rs */ = {isa = PBXFileReference; path = store.rs; sourceTree = "<group>"; };
 		391311F4D1BD56222F8EA587 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
@@ -70,12 +91,14 @@
 		671656E18E3D04A6000AF083 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		6D1B7139A10330A2B49C13E0 /* plan.rs */ = {isa = PBXFileReference; path = plan.rs; sourceTree = "<group>"; };
 		7C690C6913C85E968C80E70D /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
+		8131A2F1665DEE40276248F1 /* QuickCaptureShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCaptureShortcuts.swift; sourceTree = "<group>"; };
 		8263D3587F640D1190FBEF4C /* text.rs */ = {isa = PBXFileReference; path = text.rs; sourceTree = "<group>"; };
 		8E60CAF350B0EA3774E213AC /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
 		93F8DCAFB66F736F8CFA73EA /* mentis_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = mentis_iOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A0E4B8663C6BF429999F7562 /* saf.rs */ = {isa = PBXFileReference; path = saf.rs; sourceTree = "<group>"; };
 		A1A712F92F10B70822188A60 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A93920468C3861A539E29387 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		AD446844B2E98F4C2467FA2F /* MentisWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MentisWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		ADDAF0D52A5D46D2D9575D5A /* QuickCaptureIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickCaptureIntents.swift; sourceTree = "<group>"; };
 		B032FD427956343FE7F85061 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B3C0F7BBA5A0D7C4D5F1C3E8 /* vaults.rs */ = {isa = PBXFileReference; path = vaults.rs; sourceTree = "<group>"; };
@@ -85,11 +108,14 @@
 		C81F090EE39501F9D456EDEF /* ShareInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareInbox.swift; sourceTree = "<group>"; };
 		CB6BC2DE1EE7B057DD078F15 /* watch.rs */ = {isa = PBXFileReference; path = watch.rs; sourceTree = "<group>"; };
 		CC46AE854CC507D80D67568F /* reminders.rs */ = {isa = PBXFileReference; path = reminders.rs; sourceTree = "<group>"; };
+		CC6624098BFD51DA87882938 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		CDFF0B7930D21977AF3314F7 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
 		D102106C843CA2C1BBE46D84 /* ShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
 		D1A37081B1AA3CC3A95E040B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		D5F3B57A425A5590465275B4 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		D79245BD90E13E3411329D77 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		D9A9E7C6F2562AFA6161093A /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
+		DBE5D0EA0024D3DDD66228EA /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		E7FE731B78702314842FD170 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		EA221AD8FA4D35782414388C /* inbox.rs */ = {isa = PBXFileReference; path = inbox.rs; sourceTree = "<group>"; };
 		EFF8ADE03716FDD29C3B8C87 /* vault_fs.rs */ = {isa = PBXFileReference; path = vault_fs.rs; sourceTree = "<group>"; };
@@ -117,9 +143,31 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B10BA190C78A5577EC4C7A32 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6CA829A22E72AEE10A08615A /* AppIntents.framework in Frameworks */,
+				2F585C09B9B41838BF9BF546 /* SwiftUI.framework in Frameworks */,
+				BBDCA3597C6A000A2510CA64 /* UIKit.framework in Frameworks */,
+				5274E98479EE9547ED49C724 /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		160DEEB6CC750BB84E128EAA /* MentisWidget */ = {
+			isa = PBXGroup;
+			children = (
+				1CFF14142316E2EE28F529A4 /* Assets.xcassets */,
+				D79245BD90E13E3411329D77 /* Info.plist */,
+				1B188A32D635BC668B50DC5D /* MentisWidget.swift */,
+				CC6624098BFD51DA87882938 /* PrivacyInfo.xcprivacy */,
+			);
+			path = MentisWidget;
+			sourceTree = "<group>";
+		};
 		41CCF48B925B219A4F610483 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
@@ -135,6 +183,7 @@
 				C2E154C1F3B25138A71DEB2C /* mentis_iOS.entitlements */,
 				A1A712F92F10B70822188A60 /* PrivacyInfo.xcprivacy */,
 				ADDAF0D52A5D46D2D9575D5A /* QuickCaptureIntents.swift */,
+				8131A2F1665DEE40276248F1 /* QuickCaptureShortcuts.swift */,
 			);
 			path = mentis_iOS;
 			sourceTree = "<group>";
@@ -149,8 +198,10 @@
 				671656E18E3D04A6000AF083 /* MetalKit.framework */,
 				3A284B977D0164101F5FE813 /* QuartzCore.framework */,
 				A93920468C3861A539E29387 /* Security.framework */,
+				DBE5D0EA0024D3DDD66228EA /* SwiftUI.framework */,
 				8E60CAF350B0EA3774E213AC /* UIKit.framework */,
 				F380A420F7CA1E8E32944363 /* WebKit.framework */,
+				264125A8A3DE52632B688BB1 /* WidgetKit.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -163,6 +214,7 @@
 				B8C21EEEBB27CCF147974396 /* LaunchScreen.storyboard */,
 				EF04985100587848A3BA9711 /* Externals */,
 				4A73B0F71EEAD80C6B146CB2 /* mentis_iOS */,
+				160DEEB6CC750BB84E128EAA /* MentisWidget */,
 				F392F5706BAC586030D98656 /* ShareExtension */,
 				41CCF48B925B219A4F610483 /* Sources */,
 				85420C1653F391892679F3BF /* src */,
@@ -254,6 +306,7 @@
 			isa = PBXGroup;
 			children = (
 				93F8DCAFB66F736F8CFA73EA /* mentis_iOS.app */,
+				AD446844B2E98F4C2467FA2F /* MentisWidget.appex */,
 				FFC0CB28CF7786397AF2A44A /* ShareExtension.appex */,
 			);
 			name = Products;
@@ -276,6 +329,7 @@
 			);
 			dependencies = (
 				F04F291E029622B42CE1BB76 /* PBXTargetDependency */,
+				EFE2F1AD5C94078356AF4CBD /* PBXTargetDependency */,
 			);
 			name = mentis_iOS;
 			packageProductDependencies = (
@@ -301,6 +355,26 @@
 			);
 			productName = ShareExtension;
 			productReference = FFC0CB28CF7786397AF2A44A /* ShareExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		AD9FDD91C1FF8F5A98274841 /* MentisWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F343BAE5F435CBB82F07E9B7 /* Build configuration list for PBXNativeTarget "MentisWidget" */;
+			buildPhases = (
+				2C913860D977ECE21F6F306C /* Sources */,
+				9542675A54F38053D31F8936 /* Resources */,
+				B10BA190C78A5577EC4C7A32 /* Frameworks */,
+				7AA6EAB2808EA6B265978B96 /* Take the versions from the app */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MentisWidget;
+			packageProductDependencies = (
+			);
+			productName = MentisWidget;
+			productReference = AD446844B2E98F4C2467FA2F /* MentisWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -329,6 +403,7 @@
 			projectRoot = "";
 			targets = (
 				249C74DECFF4F227787BAB59 /* mentis_iOS */,
+				AD9FDD91C1FF8F5A98274841 /* MentisWidget */,
 				8238DACE75B117F000972816 /* ShareExtension */,
 			);
 		};
@@ -351,6 +426,15 @@
 				0378DFC5E7EEAA02002F44F5 /* LaunchScreen.storyboard in Resources */,
 				63AFC74EC441D153D41BC8ED /* PrivacyInfo.xcprivacy in Resources */,
 				EBD99411DFE9C8B5A5430E3B /* assets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9542675A54F38053D31F8936 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C7C76617870CBB78D1B9E2BA /* Assets.xcassets in Resources */,
+				7D12D61014660CA21FC99EBD /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -378,6 +462,27 @@
 			shellPath = /bin/sh;
 			shellScript = "pnpm tauri ios xcode-script -v --platform \"${PLATFORM_DISPLAY_NAME:?}\" --sdk-root \"${SDKROOT:?}\" --framework-search-paths \"${FRAMEWORK_SEARCH_PATHS:?}\" --header-search-paths \"${HEADER_SEARCH_PATHS:?}\" --gcc-preprocessor-definitions \"${GCC_PREPROCESSOR_DEFINITIONS:-}\" --configuration \"${CONFIGURATION:?}\" ${FORCE_COLOR} ${ARCHS:?}\n";
 		};
+		7AA6EAB2808EA6B265978B96 /* Take the versions from the app */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/mentis_iOS/Info.plist",
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Take the versions from the app";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nfor key in CFBundleShortVersionString CFBundleVersion; do\n  version=$(/usr/libexec/PlistBuddy -c \"Print :$key\" \"$SRCROOT/mentis_iOS/Info.plist\")\n  /usr/libexec/PlistBuddy -c \"Set :$key $version\" \"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"\ndone\n";
+		};
 		9457C47B5C08228EBE247EF7 /* Take the versions from the app */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -402,11 +507,21 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		2C913860D977ECE21F6F306C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6E69998664C2AC9374BB087F /* MentisWidget.swift in Sources */,
+				897136FEC8CFA54710F61149 /* QuickCaptureIntents.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		4A2D1DF892B6CF1275BA84AD /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				BCDFC81EA99C1031680FA175 /* QuickCaptureIntents.swift in Sources */,
+				7A93BF2BA1908B9B5940AA1B /* QuickCaptureShortcuts.swift in Sources */,
 				2DBE3CEBB5226A7A8115D11D /* main.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -424,6 +539,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		EFE2F1AD5C94078356AF4CBD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AD9FDD91C1FF8F5A98274841 /* MentisWidget */;
+			targetProxy = 384245B8EA2234E808628FC0 /* PBXContainerItemProxy */;
+		};
 		F04F291E029622B42CE1BB76 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 8238DACE75B117F000972816 /* ShareExtension */;
@@ -432,6 +552,46 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		198F3D264DE07831FDAA1B7E /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = (
+					arm64,
+				);
+				INFOPLIST_FILE = MentisWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ink.mentis.app.widget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MENTIS_WIDGET";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = debug;
+		};
+		1B41F177353DB38E29D8F426 /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = (
+					arm64,
+				);
+				INFOPLIST_FILE = MentisWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ink.mentis.app.widget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MENTIS_WIDGET";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = release;
+		};
 		3620BAE9267B2AB046ADC34D /* debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -679,6 +839,15 @@
 			buildConfigurations = (
 				3620BAE9267B2AB046ADC34D /* debug */,
 				546FE7AECEDFE443F09FB822 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		F343BAE5F435CBB82F07E9B7 /* Build configuration list for PBXNativeTarget "MentisWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				198F3D264DE07831FDAA1B7E /* debug */,
+				1B41F177353DB38E29D8F426 /* release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = debug;

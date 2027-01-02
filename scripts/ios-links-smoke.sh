@@ -43,8 +43,9 @@ expect() {
 }
 
 running() {
-  # Not grep -q: it stops reading at the match, and the list then fails.
-  xcrun simctl spawn "$DEVICE" launchctl list | grep "$ID" > /dev/null ||
+  # The app itself, not its widget. Not grep -q: it stops reading at the match, and
+  # the list then fails.
+  xcrun simctl spawn "$DEVICE" launchctl list | grep "UIKitApplication:$ID\[" > /dev/null ||
     { echo "::error::the app is not running: $1"; exit 1; }
 }
 

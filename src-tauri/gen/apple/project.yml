@@ -83,6 +83,8 @@ targets:
     dependencies:
       - target: ShareExtension
         embed: true
+      - target: MentisWidget
+        embed: true
       - framework: libapp.a
         embed: false
       # For QuickCaptureIntents.swift (docs/IOS.md, Shortcuts and Siri).
@@ -102,6 +104,51 @@ targets:
         outputFiles:
           - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
           - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a
+  # The home-screen widget and the Control Center button (docs/IOS.md, Widget).
+  MentisWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: MentisWidget
+      # The control runs CaptureIntent. Not QuickCaptureShortcuts.swift: the app
+      # alone offers the actions to Shortcuts and Siri.
+      - path: mentis_iOS/QuickCaptureIntents.swift
+    info:
+      path: MentisWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Mentis
+        # Replaced in each build by the app's (the script below).
+        CFBundleShortVersionString: 0.1.3
+        CFBundleVersion: "0.1.3"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    # No entitlements: it reads nothing of the app's, so it is not in the app group.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ink.mentis.app.widget
+        ARCHS: [arm64]
+        SKIP_INSTALL: true
+        # For QuickCaptureIntents.swift.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) MENTIS_WIDGET
+    dependencies:
+      - sdk: AppIntents.framework
+      - sdk: SwiftUI.framework
+      - sdk: UIKit.framework
+      - sdk: WidgetKit.framework
+    postBuildScripts:
+      # The App Store wants the app's versions here too. Tauri writes them from
+      # tauri.conf.json into the app's Info.plist only.
+      - name: Take the versions from the app
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(SRCROOT)/mentis_iOS/Info.plist
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        script: |
+          set -e
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            version=$(/usr/libexec/PlistBuddy -c "Print :$key" "$SRCROOT/mentis_iOS/Info.plist")
+            /usr/libexec/PlistBuddy -c "Set :$key $version" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"
+          done
   # Mentis in the share sheet (docs/IOS.md, Shares). `tauri ios build` uses the
   # committed mentis.xcodeproj and never runs XcodeGen: after a change here, run
   # `xcodegen generate` in this folder and commit the project with it.
