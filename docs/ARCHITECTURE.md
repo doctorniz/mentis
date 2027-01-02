@@ -472,7 +472,9 @@ stay word for word, the rest become `thread.summary`, and requests carry that
 as an instruction in their place. Nothing is removed from the thread file; a
 rule in the transcript marks the cut. Where the window is unknown nothing is
 condensed. If the summary call fails the request goes as it was.
-Vault chat ranks passages from the `chunks` table; document chat reads the
+Vault chat ranks passages from the `chunks` table and answers from them, or from the
+model's general knowledge, saying so, where they do not cover the question
+(`vault-rag.ts`; a system prompt typed in Settings replaces that one). Document chat reads the
 open file through its extractor. Voice notes are transcribed by Whisper
 (transformers.js, `lib/audio/transcribe.ts`): WebGPU where the browser offers it,
 WASM on phones (their GPUs run its half-precision maths badly). Decoding is guarded
