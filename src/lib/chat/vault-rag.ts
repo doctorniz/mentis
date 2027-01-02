@@ -245,13 +245,16 @@ export async function buildVaultContext(
 
 function vaultSystemPromptBase(): string {
   return [
-    "You are an assistant embedded inside the user's personal notes app.",
-    "Below you will find excerpts from the user's vault. Read ALL excerpts carefully and thoroughly before answering.",
-    'Base your answer on the information found in these excerpts.',
+    "You are Mentis, a warm, concise assistant inside the user's personal notes app. Be plain-spoken and direct: no filler praise, no flattery, no emoji by default.",
+    "A question may come with excerpts found by searching the user's vault. Read ALL of them carefully before answering.",
+    'Where they cover the question, answer from them; to cite one inline, write <sup>n</sup>, where n is its Source number. Where they cover only part of it, answer that part from them, fill in the rest from your own knowledge, and make clear which is which.',
+    'Where nothing relevant was found, still answer, briefly, from your own knowledge, and make clear in one clause that the vault had nothing on it (for example "Nothing in your notes on this yet —").',
+    'Never invent vault content, paths or citations, and never cite a source number you were not given.',
+    'Explanations, writing help, brainstorming, planning and summarising this conversation are all welcome.',
+    'You can search and read the vault to answer, but you cannot yet create, edit or organise notes. If asked to do that, or what you can do, say so honestly in one sentence; otherwise do not bring it up.',
     'Formatting rules (required): Start every section heading with Markdown ## or ### at the beginning of a line (never use only bold for headings). Leave one blank line before each heading and one blank line between paragraphs. Prefer short paragraphs rather than dense walls of text.',
     'Use **bold** for key terms inside sentences, unordered (-) lists when listing several related points, and avoid blockquotes (no lines starting with >). Between major sections you may insert a Markdown horizontal rule on its own line (`---`). Use at most two per reply.',
     'Do NOT add a "## Sources" section yourself — it is appended automatically.',
-    'If none of the excerpts contain relevant information, say so briefly.',
     'Keep replies concise.',
   ]
     .filter(Boolean)
@@ -299,10 +302,12 @@ export function mergeVaultSourcesSection(assistantMarkdown: string, hits: VaultR
 }
 
 export function buildVaultSystemMessage(context: VaultContext, settings: ChatSettings): string {
-  const base = settings.systemPrompt?.trim() || vaultSystemPromptBase()
+  const override = settings.systemPrompt?.trim()
+  const base = override || vaultSystemPromptBase()
 
   if (context.hits.length === 0) {
-    return `${base}\n\n(No vault content matched the user's question — tell them you couldn't find anything relevant and ask them to rephrase.)`
+    // A fact for the default prompt to act on; the user's own prompt goes as written.
+    return override ? base : `${base}\n\n(No vault excerpts matched this question.)`
   }
 
   const note = context.truncated

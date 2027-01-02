@@ -651,8 +651,8 @@ export function VaultChatView() {
           </div>
         </header>
         <p className="text-fg-muted border-border border-b px-3 py-1.5 text-xs leading-snug md:px-4">
-          Answers are grounded in your vault via local search. Artificial intelligence can make
-          mistakes—verify important information.
+          Answers come from your notes when they cover the question, and from general knowledge
+          otherwise. Artificial intelligence can make mistakes—verify important information.
         </p>
 
         {!hasMessages ? (
