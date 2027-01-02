@@ -645,6 +645,124 @@ data: [DONE]
     })
   })
 
+  test.describe('14.9 Changes proposed on cards', () => {
+    /** The model (mocked) makes this call, then, given its result, says it has proposed something. */
+    async function modelCalls(page: Page, name: string, args: unknown) {
+      const sent: { tools?: unknown[]; messages: { role: string; content: string }[] }[] = []
+      await page.route('http://localhost:8080/v1/chat/completions', (route) => {
+        const req = route.request()
+        if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
+        const body = req.postDataJSON()
+        sent.push(body)
+        const json = JSON.stringify(args)
+        const call = (fn: object, id?: string) => ({
+          tool_calls: [{ index: 0, id, type: 'function', function: fn }],
+        })
+        const deltas =
+          body.messages.at(-1).role === 'tool'
+            ? [{ content: 'I have proposed it.' }]
+            : [
+                call({ name, arguments: '' }, 'call_1'),
+                call({ arguments: json.slice(0, 9) }),
+                call({ arguments: json.slice(9) }),
+              ]
+        return route.fulfill({
+          status: 200,
+          headers: { ...CORS, 'content-type': 'text/event-stream' },
+          body: [
+            ...deltas.map((delta) => `data: ${JSON.stringify({ choices: [{ delta }] })}`),
+            'data: [DONE]',
+            '',
+          ].join('\n\n'),
+        })
+      })
+      return sent
+    }
+
+    async function ask(page: Page, question: string) {
+      await navigateTo(page, 'chat')
+      const composer = page.locator('textarea').last()
+      await composer.fill(question)
+      await composer.press('Enter')
+      await expect(page.getByText('I have proposed it.')).toBeVisible({ timeout: 15_000 })
+    }
+
+    const IDEA = { folder: 'Ideas', title: 'Kite', content: 'Fly it on the beach.' }
+
+    test('14.9.1 A new note exists only once its card is applied', async ({ vaultPage: page }) => {
+      const sent = await modelCalls(page, 'create_note', IDEA)
+      await setUpLocalChat(page)
+      await ask(page, 'Note my kite idea')
+      expect(sent).toHaveLength(2)
+      expect(sent[0]!.tools).toHaveLength(11)
+      expect(sent[1]!.messages.at(-1)!.content).toContain('Do not claim it is done')
+
+      const card = page.getByRole('region', { name: 'New note' })
+      await expect(card).toContainText('Ideas/Kite.md')
+      await expect(card).toContainText('Also creates Ideas')
+      await expect(card).toContainText('Fly it on the beach.')
+      expect(await readVaultFile(page, 'Ideas/Kite.md')).toBe('')
+
+      await card.getByRole('button', { name: 'Apply' }).click()
+      await expect(card).toContainText('Created Ideas/Kite.md')
+      await expect(card.getByRole('button', { name: 'Apply' })).toHaveCount(0)
+      expect(await readVaultFile(page, 'Ideas/Kite.md')).toContain('Fly it on the beach.')
+
+      // The card is as it was left after a reload, and the note is in the tree.
+      await page.reload()
+      await page.waitForSelector('[data-testid="main-sidebar"]:visible, nav:visible', {
+        timeout: 30_000,
+      })
+      await navigateTo(page, 'chat')
+      await expect(card).toContainText('Created Ideas/Kite.md', { timeout: 15_000 })
+      await card.getByRole('button', { name: 'Open' }).click()
+      await expect(page.locator('.tiptap').first()).toContainText('Fly it on the beach.', {
+        timeout: 15_000,
+      })
+      const tree = page.getByRole('tree', { name: 'Vault file tree' })
+      await tree.getByRole('button', { name: 'Expand Ideas', exact: true }).click()
+      await expect(tree.getByRole('button', { name: 'Kite', exact: true })).toBeVisible()
+    })
+
+    test('14.9.2 Discarded, there is no note', async ({ vaultPage: page }) => {
+      await modelCalls(page, 'create_note', IDEA)
+      await setUpLocalChat(page)
+      await ask(page, 'Note my kite idea')
+      const card = page.getByRole('region', { name: 'New note' })
+      await card.getByRole('button', { name: 'Discard' }).click()
+      await expect(card).toContainText('Discarded')
+      await expect(card.getByRole('button')).toHaveCount(0)
+      expect(await readVaultFile(page, 'Ideas/Kite.md')).toBe('')
+      const tree = page.getByRole('tree', { name: 'Vault file tree' })
+      await expect(tree.getByRole('button', { name: 'Ideas', exact: true })).toHaveCount(0)
+    })
+
+    test('14.9.3 A deletion lists everything, and goes ahead on Apply', async ({
+      vaultPage: page,
+    }) => {
+      await modelCalls(page, 'delete_paths', { paths: ['Old', 'Stray.md'] })
+      await setUpLocalChat(page)
+      await writeVaultFile(page, 'Old/one.md', 'one')
+      await writeVaultFile(page, 'Old/two.md', 'two')
+      await writeVaultFile(page, 'Stray.md', 'stray')
+      await ask(page, 'Delete the old things')
+
+      const card = page.getByRole('region', { name: 'Delete' })
+      await expect(card).toContainText('Old (folder, 2 files)')
+      await expect(card).toContainText('Stray.md')
+      await expect(card).toContainText("This can't be undone.")
+      expect(await readVaultFile(page, 'Old/one.md')).toBe('one')
+
+      await card.getByRole('button', { name: 'Apply' }).click()
+      await expect(card).toContainText('Deleted 2 items')
+      for (const path of ['Old/one.md', 'Old/two.md', 'Stray.md']) {
+        expect(await readVaultFile(page, path)).toBe('')
+      }
+      const tree = page.getByRole('tree', { name: 'Vault file tree' })
+      await expect(tree.getByRole('button', { name: 'Old', exact: true })).toHaveCount(0)
+    })
+  })
+
   test.describe('14.4 Context and usage', () => {
     test('14.4.1 The meter shows the window, then what a reply took', async ({
       vaultPage: page,
