@@ -97,9 +97,50 @@ mod tests {
 
     /// Talks to the real credential store, which a CI machine may not have:
     /// `cargo test -- --ignored` on a desktop.
+    #[cfg(desktop)]
     #[test]
     #[ignore]
     fn a_secret_round_trips_through_the_os_store() {
+        let name = "llm:mentis-test-roundtrip".to_string();
+        let _ = secret_delete(name.clone());
+        assert_eq!(secret_get(name.clone()).unwrap(), None);
+        secret_set(name.clone(), "sk-test-123".into()).unwrap();
+        assert_eq!(
+            secret_get(name.clone()).unwrap().as_deref(),
+            Some("sk-test-123")
+        );
+        secret_set(name.clone(), "sk-test-456".into()).unwrap();
+        assert_eq!(
+            secret_get(name.clone()).unwrap().as_deref(),
+            Some("sk-test-456")
+        );
+        secret_delete(name.clone()).unwrap();
+        assert_eq!(secret_get(name.clone()).unwrap(), None);
+        secret_delete(name).unwrap();
+    }
+
+    /// CI builds the iOS app but not its Rust tests, so neither of these is
+    /// compiled or run there.
+    #[cfg(target_os = "ios")]
+    #[test]
+    fn a_keychain_entry_stays_on_the_device_and_in_the_app() {
+        use apple_native_keyring_store::protected::{AccessPolicy, Cred};
+
+        let entry = entry("llm:mentis-test-options").unwrap();
+        let cred = entry.as_any().downcast_ref::<Cred>().unwrap();
+        assert_eq!(
+            cred.access_policy,
+            AccessPolicy::AfterFirstUnlockThisDeviceOnly
+        );
+        assert!(!cred.cloud_synchronize);
+        assert_eq!(cred.access_group, None);
+    }
+
+    /// Needs the Keychain, so a signed app on a device.
+    #[cfg(target_os = "ios")]
+    #[test]
+    #[ignore]
+    fn a_secret_round_trips_through_the_keychain() {
         let name = "llm:mentis-test-roundtrip".to_string();
         let _ = secret_delete(name.clone());
         assert_eq!(secret_get(name.clone()).unwrap(), None);
