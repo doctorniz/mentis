@@ -27,6 +27,11 @@ export interface ProviderInfo {
   defaultBaseUrl: string
   /** Runs on this machine or the user's network. */
   local: boolean
+  /**
+   * Vault chat may offer this provider its tools. It says our adapter speaks
+   * them, not that every model does: one that refuses is asked again without.
+   */
+  supportsTools: boolean
 }
 
 export interface ProviderMeta extends ProviderInfo {
@@ -41,6 +46,7 @@ export const PROVIDERS_META: readonly ProviderMeta[] = [
     keyPlaceholder: 'sk-or-v1-…',
     defaultBaseUrl: 'https://openrouter.ai/api/v1',
     local: false,
+    supportsTools: true,
   },
   {
     id: 'anthropic',
@@ -49,6 +55,7 @@ export const PROVIDERS_META: readonly ProviderMeta[] = [
     keyPlaceholder: 'sk-ant-…',
     defaultBaseUrl: 'https://api.anthropic.com/v1',
     local: false,
+    supportsTools: false,
   },
   {
     id: 'openai',
@@ -57,6 +64,7 @@ export const PROVIDERS_META: readonly ProviderMeta[] = [
     keyPlaceholder: 'sk-…',
     defaultBaseUrl: 'https://api.openai.com/v1',
     local: false,
+    supportsTools: true,
   },
   {
     id: 'gemini',
@@ -65,6 +73,7 @@ export const PROVIDERS_META: readonly ProviderMeta[] = [
     keyPlaceholder: 'AIza…',
     defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     local: false,
+    supportsTools: false,
   },
   {
     id: 'ollama',
@@ -74,6 +83,7 @@ export const PROVIDERS_META: readonly ProviderMeta[] = [
     keyPlaceholder: '(optional)',
     defaultBaseUrl: 'http://localhost:11434',
     local: true,
+    supportsTools: true,
   },
   {
     id: 'llamacpp',
@@ -83,6 +93,7 @@ export const PROVIDERS_META: readonly ProviderMeta[] = [
     keyPlaceholder: '(optional)',
     defaultBaseUrl: 'http://localhost:8080',
     local: true,
+    supportsTools: true,
   },
 ]
 
@@ -98,6 +109,8 @@ export const customInfo = (p: ChatProviderInstance): ProviderInfo => ({
   keyPlaceholder: '',
   defaultBaseUrl: p.baseUrl,
   local: false,
+  // Nothing says whether a server the person added takes tools.
+  supportsTools: false,
 })
 
 /** The provider `ref` names, or undefined for one that was deleted. */

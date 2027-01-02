@@ -87,7 +87,7 @@ type MoveNotice = { given: boolean }
  * Let every editor on `path`, or on anything under it, finish saving before it
  * moves. It moves even if one cannot, and `notice` has the user told so, once.
  */
-async function settleSaves(path: string, notice?: MoveNotice): Promise<void> {
+export async function settleSaves(path: string, notice?: MoveNotice): Promise<void> {
   const unsaved = () =>
     useEditorStore.getState().tabs.some((t) => t.isDirty && isUnder(t.path, path))
   if (unsaved()) {
@@ -195,22 +195,27 @@ async function relocateFile(
   if (fileTypes.resolve(newPath)?.layout?.chat === 'index') await moveChat(fs, oldPath, newPath)
 }
 
-/** Rename a file, keeping its type's suffix. Links to it follow. Resolves to its path. */
-export async function renameVaultFile(
-  fs: FileSystemAdapter,
-  path: string,
-  name: string,
-): Promise<string> {
+/** Where renaming the file at `path` to `name` puts it: beside itself, its type's suffix kept. */
+export function renamedFilePath(path: string, name: string): string {
   const clean = name.replace(/[/\\:*?"<>|]/g, '').trim()
   if (!clean) return path
   const base = baseName(path)
   const suffix =
     fileTypes.matchedSuffix(path) ??
     (base.lastIndexOf('.') > 0 ? base.slice(base.lastIndexOf('.')) : '')
-  const newPath = join(
+  return join(
     parentFolder(path),
     suffix && clean.toLowerCase().endsWith(suffix.toLowerCase()) ? clean : `${clean}${suffix}`,
   )
+}
+
+/** Rename a file, keeping its type's suffix. Links to it follow. Resolves to its path. */
+export async function renameVaultFile(
+  fs: FileSystemAdapter,
+  path: string,
+  name: string,
+): Promise<string> {
+  const newPath = renamedFilePath(path, name)
   if (newPath === path) return path
   if (await isTaken(fs, path, newPath)) throw new Error('A note with that name already exists')
   await relocateFile(fs, path, newPath)
@@ -311,7 +316,8 @@ export async function deleteVaultPath(
   announce()
 }
 
-function folderName(name: string): string {
+/** `name` as a folder may have it; throws, saying why, when it cannot. */
+export function folderName(name: string): string {
   const clean = name.trim()
   if (!clean) throw new Error('A name is needed')
   if (/[/\\]/.test(clean)) throw new Error('A name cannot contain slashes')

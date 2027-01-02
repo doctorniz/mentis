@@ -20,14 +20,14 @@ into and fast to open.
 
 ## 2. Principles, for users
 
-| Principle                  | What it means in practice                                                                                                                                       |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Files are the truth**    | Notes are `.md`, drawings are `.canvas` + PNGs, tasks and events are Markdown with frontmatter. Anything derived (the search index) can be deleted and rebuilt. |
-| **Your folder**            | The vault is a folder you pick; one vault open at a time, with a recent list.                                                                                   |
-| **One file per PDF**       | PDF annotations, highlights and signatures are written into the PDF itself — no sidecars.                                                                       |
-| **Quick to capture**       | Type, and it is saved. Natural-language dates; no forms unless you ask for a destination.                                                                       |
-| **Fast**                   | The app opens to your vault at once and loads each tool only when you use it (budgets in `CLAUDE.md`).                                                          |
-| **AI answers, never acts** | Chat reads your files to answer, with sources; it does not edit or create them.                                                                                 |
+| Principle                | What it means in practice                                                                                                                                       |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Files are the truth**  | Notes are `.md`, drawings are `.canvas` + PNGs, tasks and events are Markdown with frontmatter. Anything derived (the search index) can be deleted and rebuilt. |
+| **Your folder**          | The vault is a folder you pick; one vault open at a time, with a recent list.                                                                                   |
+| **One file per PDF**     | PDF annotations, highlights and signatures are written into the PDF itself — no sidecars.                                                                       |
+| **Quick to capture**     | Type, and it is saved. Natural-language dates; no forms unless you ask for a destination.                                                                       |
+| **Fast**                 | The app opens to your vault at once and loads each tool only when you use it (budgets in `CLAUDE.md`).                                                          |
+| **AI proposes, you act** | Chat reads your files to answer, with sources. Vault chat can propose a change; only you apply it.                                                              |
 
 ## 3. What it does
 
@@ -68,6 +68,9 @@ into and fast to open.
   and files.
 - **AI chat** about the open document or the whole vault, with cited sources:
   your own provider keys, Ollama on your network, or Gemma on the device.
+  Vault chat can also propose to create, edit, move, rename or delete notes and
+  folders (OpenAI, OpenRouter, Ollama and llama.cpp so far); each is a card, and
+  nothing happens until you press Apply.
 
 ### Across devices
 
@@ -79,7 +82,7 @@ into and fast to open.
 ## 4. Out of scope
 
 - **A third-party plugin system.** "Modular" means internal decoupling only.
-- **Agentic AI** that writes or edits files (v1 is read-and-answer).
+- **AI that changes files by itself.** Every change it proposes waits for Apply.
 - **Clinical or patient data.** Mentis is not built or meant for it; features
   that imply it are not added.
 - **Editing spreadsheets** (viewing only in v1) and parsing locations from

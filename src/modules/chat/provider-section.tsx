@@ -138,6 +138,11 @@ export function ProviderSection({ info: meta, chat, open, onToggle, onChange, on
       {open && (
         <div className="space-y-3 pt-1 pb-4 pl-6">
           {meta.hint && <p className="text-fg-muted text-xs leading-relaxed">{meta.hint}</p>}
+          {meta.supportsTools && (
+            <p className="text-fg-muted text-xs leading-relaxed">
+              Can also create, edit and organise notes, with your OK, if the model supports tools.
+            </p>
+          )}
 
           {instance ? (
             <CustomProviderFields

@@ -39,7 +39,7 @@ on iPhone and iPad.
 - **Fast on every device.** CI fails a build that exceeds its size budget, and
   measures startup, note-opening and search times against their targets.
 - **Private by default.** AI is off until you switch it on, uses keys or
-  servers you provide, and never edits your files.
+  servers you provide, and changes a file only when you apply what it suggests.
 
 ## Features
 
@@ -52,7 +52,7 @@ on iPhone and iPad.
 | **Capture**            | Type anything and it lands in Thoughts; `/task`, `/cal`, `/journal`, `/bookmark` and others send it elsewhere, with natural-language dates. A global hotkey on desktop; share sheet, shortcuts, a widget and a Quick Settings tile on Android.            |
 | **Tasks and calendar** | Tasks are checkboxes in any note (`- [ ] Call the bank >friday 09:00 !2`), grouped by date or by note. Lists, a calendar with repeating events (one note per event in `Calendar/`), reminders with Snooze and Done, and a daily journal with due tasks. |
 | **Search and graph**   | Full-text search across every file type and a wiki-link graph, both served from an on-disk index rebuilt from your files.                                                                                                                                 |
-| **AI chat** (opt-in)   | Ask about the open document or the whole vault, with cited sources. Bring your own key (Anthropic, OpenAI, OpenRouter, Gemini) or run Ollama or llama.cpp on your machine or network. Read-only.                                                          |
+| **AI chat** (opt-in)   | Ask about the open document or the whole vault, with cited sources. Bring your own key (Anthropic, OpenAI, OpenRouter, Gemini) or run Ollama or llama.cpp on your machine or network. Vault chat can propose changes to notes; you apply them.            |
 | **Sync** (optional)    | Dropbox, with change detection. A conflict keeps both versions.                                                                                                                                                                                            |
 
 ## Platforms

@@ -71,6 +71,16 @@ describe('buildVaultSystemMessage: the default prompt', () => {
     expect(message).toContain('cannot yet create, edit or organise notes')
   })
 
+  it('with tools, says that changes are proposed, and no longer that it cannot', () => {
+    const message = buildVaultSystemMessage(withHits, settings(), true)
+    expect(message).not.toContain('cannot yet create')
+    expect(message).toContain('a card the user must apply')
+    expect(message).toContain('rewrite a note only when asked for a rewrite')
+    expect(message).toContain('use the folder the user named')
+    expect(message).toContain('list exactly what would go')
+    expect(buildVaultSystemMessage(noHits, settings('Be terse.'), true)).toBe('Be terse.')
+  })
+
   it('keeps the formatting rules', () => {
     const message = buildVaultSystemMessage(withHits, settings())
     expect(message).toContain('Start every section heading with Markdown ## or ###')

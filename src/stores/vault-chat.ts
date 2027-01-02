@@ -28,9 +28,11 @@ import {
   summaryWire,
 } from '@/lib/chat/compact'
 import { getProvider, toWire } from '@/lib/chat/providers'
-import { providerNeedsApiKey, typedBaseUrl } from '@/lib/chat/providers/meta'
+import { providerInfo, providerNeedsApiKey, typedBaseUrl } from '@/lib/chat/providers/meta'
+import type { ToolCall, WireMessage } from '@/lib/chat/providers/types'
+import { toast } from '@/stores/toast'
 import { useVaultStore } from '@/stores/vault'
-import type { ChatMessage, ChatSettings, ChatThread } from '@/types/chat'
+import type { ChatMessage, ChatSettings, ChatThread, ToolProposal } from '@/types/chat'
 
 /**
  * Vault-scoped chat store (tier 1).
@@ -44,7 +46,10 @@ import type { ChatMessage, ChatSettings, ChatThread } from '@/types/chat'
  * can never equal this literal.
  *
  * Streaming + cancellation + per-turn persistence match the per-document
- * store's contract; the only meaningful divergence is the context builder.
+ * store's contract. What differs is the context builder and, with a provider
+ * that takes them, tools (`lib/chat/vault-tools`): a turn is then several
+ * requests, until the model answers without calling one. A change it proposes
+ * is kept on its answer and made only by `applyProposal`.
  */
 
 /** Reserved chatAssetId for vault-wide threads. Documents mint UUIDs; this literal is safe. */
@@ -57,6 +62,11 @@ interface SendArgs {
   /** Tokens the model takes in, if known; the conversation is condensed near it. */
   contextWindow?: number
   input: string
+}
+
+interface ProposalArgs {
+  vaultFs: FileSystemAdapter
+  proposalId: string
 }
 
 interface InitArgs {
@@ -79,6 +89,8 @@ interface VaultChatState {
   error: string | null
   /** A first message handed over by capture (`/chat`), sent once the view is ready. */
   pendingPrompt: string | null
+  /** Ids of the proposals being carried out now. */
+  applying: string[]
 
   init: (args: InitArgs) => Promise<void>
   setPendingPrompt: (prompt: string | null) => void
@@ -89,6 +101,23 @@ interface VaultChatState {
   sendMessage: (args: SendArgs) => Promise<void>
   cancel: () => void
   toggleFavourite: (args: { vaultFs: FileSystemAdapter; threadId: string }) => Promise<void>
+  /** Make a proposed change. Does nothing for one that is not pending. */
+  applyProposal: (args: ProposalArgs) => Promise<void>
+  discardProposal: (args: ProposalArgs) => Promise<void>
+}
+
+/** A proposal and the thread it is in. */
+function findProposal(
+  threads: ChatThread[],
+  id: string,
+): { thread: ChatThread; proposal: ToolProposal } | null {
+  for (const thread of threads) {
+    for (const m of thread.messages) {
+      const proposal = m.proposals?.find((p) => p.id === id)
+      if (proposal) return { thread, proposal }
+    }
+  }
+  return null
 }
 
 const MAX_TITLE_CHARS = 60
@@ -99,8 +128,12 @@ function titleFromFirstUserMessage(text: string): string {
   return trimmed.length <= MAX_TITLE_CHARS ? trimmed : `${trimmed.slice(0, MAX_TITLE_CHARS - 1)}…`
 }
 
+/** Thread writes, one at a time: two at once would share a temporary file. */
+let writing: Promise<void> = Promise.resolve()
+
 export const useVaultChatStore = create<VaultChatState>()(
   immer((set, get) => ({
+    applying: [],
     initialized: false,
     loadedVaultPath: null,
     threads: [],
@@ -330,9 +363,18 @@ export const useVaultChatStore = create<VaultChatState>()(
       // relevant vault excerpts should too.
       let systemMessage: string
       let ctx: VaultContext
+      // Loaded only for a provider that takes tools; the rest answer as they always have.
+      let toolkit: typeof import('@/lib/chat/vault-tools') | null = null
       try {
         ctx = await buildVaultContext(text, settings)
-        systemMessage = buildVaultSystemMessage(ctx, settings)
+        if (
+          settings.enabled &&
+          providerInfo(settings.provider, settings.providers)?.supportsTools
+        ) {
+          toolkit = await import('@/lib/chat/vault-tools')
+        }
+        systemMessage = buildVaultSystemMessage(ctx, settings, toolkit !== null)
+        if (toolkit) systemMessage += toolkit.proposalHistory(thread.messages)
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
         set((s) => {
@@ -360,52 +402,87 @@ export const useVaultChatStore = create<VaultChatState>()(
       }
 
       const prior = messagesAfterSummary(thread.messages.concat(userMsg), summary)
-      const wire = [
-        { role: 'system' as const, content: systemMessage },
+      const wireFor = (system: string): WireMessage[] => [
+        { role: 'system', content: system },
         ...summaryWire(summary),
         ...toWire(prior),
       ]
+      let wire = wireFor(systemMessage)
+      let tools = toolkit?.startToolTurn(vaultFs, settings) ?? null
 
       let sawDelta = false
       let streamError: string | null = null
+      let lastRequest = false
 
-      try {
-        for await (const chunk of provider.streamChat({
-          model: settings.model,
-          messages: wire,
-          apiKey,
-          baseUrl: typedBaseUrl(settings.provider, settings),
-          signal: abort.signal,
-        })) {
-          if (abort.signal.aborted) break
-          if (chunk.type === 'delta') {
-            sawDelta = true
-            set((s) => {
-              const t = s.threads.find((x) => x.id === thread.id)
-              const last = t?.messages[t.messages.length - 1]
-              if (last && last.role === 'assistant') {
-                last.content += chunk.content
-              }
-            })
-          } else if (chunk.type === 'usage') {
-            set((s) => {
-              const t = s.threads.find((x) => x.id === thread.id)
-              const last = t?.messages[t.messages.length - 1]
-              if (last && last.role === 'assistant') {
-                last.usage = { input: chunk.input, output: chunk.output }
-              }
-            })
-          } else if (chunk.type === 'error') {
-            streamError = chunk.message
-            break
-          } else if (chunk.type === 'done') {
-            break
+      // One pass for each request. Without tools there is only ever one.
+      for (;;) {
+        const offered = tools && !lastRequest ? tools.definitions : undefined
+        let said = ''
+        let calls: ToolCall[] = []
+        streamError = null
+
+        try {
+          for await (const chunk of provider.streamChat({
+            model: settings.model,
+            messages: wire,
+            apiKey,
+            baseUrl: typedBaseUrl(settings.provider, settings),
+            signal: abort.signal,
+            ...(offered ? { tools: offered } : {}),
+          })) {
+            if (abort.signal.aborted) break
+            if (chunk.type === 'delta') {
+              // What it says after using a tool is a new paragraph of the same answer.
+              const gap = !said && sawDelta ? '\n\n' : ''
+              said += chunk.content
+              sawDelta = true
+              set((s) => {
+                const t = s.threads.find((x) => x.id === thread.id)
+                const last = t?.messages[t.messages.length - 1]
+                if (last && last.role === 'assistant') {
+                  last.content += gap + chunk.content
+                }
+              })
+            } else if (chunk.type === 'tool_calls') {
+              calls = chunk.calls
+            } else if (chunk.type === 'usage') {
+              // The last request's counts stand: they are what the context now holds.
+              set((s) => {
+                const t = s.threads.find((x) => x.id === thread.id)
+                const last = t?.messages[t.messages.length - 1]
+                if (last && last.role === 'assistant') {
+                  last.usage = { input: chunk.input, output: chunk.output }
+                }
+              })
+            } else if (chunk.type === 'error') {
+              streamError = chunk.message
+              break
+            } else if (chunk.type === 'done') {
+              break
+            }
           }
+        } catch (err) {
+          streamError = err instanceof Error ? err.message : String(err)
         }
-      } catch (err) {
-        streamError = err instanceof Error ? err.message : String(err)
+
+        if (abort.signal.aborted) break
+        if (streamError && offered && !tools?.proposals.length) {
+          if (!toolkit?.refusesTools(streamError)) break
+          // This model takes no tools: ask once more, as one that never had them.
+          console.warn('The chat model refused tools; answering without them')
+          tools = null
+          wire = wireFor(buildVaultSystemMessage(ctx, settings))
+          continue
+        }
+        if (streamError || !tools || !offered || calls.length === 0) break
+
+        const { results, exhausted } = await tools.answer(calls, abort.signal)
+        if (abort.signal.aborted) break
+        wire = [...wire, { role: 'assistant', content: said, toolCalls: calls }, ...results]
+        lastRequest = exhausted
       }
 
+      const proposals = tools?.proposals ?? []
       set((s) => {
         const t = s.threads.find((x) => x.id === thread.id)
         const last = t?.messages[t.messages.length - 1]
@@ -419,6 +496,8 @@ export const useVaultChatStore = create<VaultChatState>()(
             last.content = mergeVaultSourcesSection(last.content, ctx.hits)
             last.vaultRagHitPaths = ctx.hits.map((h) => h.path)
           }
+          // Also after an error or Stop: each was complete when it was recorded.
+          if (proposals.length > 0) last.proposals = proposals
         }
         if (t) t.modifiedAt = new Date().toISOString()
         s.isStreaming = false
@@ -426,17 +505,7 @@ export const useVaultChatStore = create<VaultChatState>()(
       })
 
       // Persist once per turn — same cadence as the per-doc store.
-      const finalThread = get().threads.find((t) => t.id === thread.id)
-      if (finalThread) {
-        try {
-          await writeThread(vaultFs, finalThread)
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err)
-          set((s) => {
-            s.error = `Failed to save chat: ${msg}`
-          })
-        }
-      }
+      await saveThread(vaultFs, thread.id)
     },
 
     cancel: () => {
@@ -463,8 +532,58 @@ export const useVaultChatStore = create<VaultChatState>()(
         }
       }
     },
+
+    applyProposal: async ({ vaultFs, proposalId }) => {
+      const found = findProposal(get().threads, proposalId)
+      if (!found || found.proposal.status !== 'pending') return
+      if (get().applying.includes(proposalId)) return
+      set((s) => {
+        s.applying.push(proposalId)
+      })
+      try {
+        const { applyProposal } = await import('@/lib/chat/vault-proposals')
+        const outcome = await applyProposal(vaultFs, found.proposal)
+        set((s) => {
+          const now = findProposal(s.threads, proposalId)
+          if (now) Object.assign(now.proposal, outcome)
+        })
+        if (outcome.error) toast.error(outcome.error)
+        else toast.success(outcome.result?.message ?? 'Applied')
+        await saveThread(vaultFs, found.thread.id)
+      } finally {
+        set((s) => {
+          s.applying = s.applying.filter((id) => id !== proposalId)
+        })
+      }
+    },
+
+    discardProposal: async ({ vaultFs, proposalId }) => {
+      const found = findProposal(get().threads, proposalId)
+      if (!found || found.proposal.status !== 'pending') return
+      if (get().applying.includes(proposalId)) return
+      set((s) => {
+        const now = findProposal(s.threads, proposalId)
+        if (now) now.proposal.status = 'discarded'
+      })
+      await saveThread(vaultFs, found.thread.id)
+    },
   })),
 )
+
+/** Write a thread as it is now. One with an answer still coming is written when that ends. */
+function saveThread(vaultFs: FileSystemAdapter, threadId: string): Promise<void> {
+  writing = writing.then(async () => {
+    const thread = useVaultChatStore.getState().threads.find((t) => t.id === threadId)
+    if (!thread || thread.messages.some((m) => m.streaming)) return
+    try {
+      await writeThread(vaultFs, thread)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      useVaultChatStore.setState({ error: `Failed to save chat: ${msg}` })
+    }
+  })
+  return writing
+}
 
 /** Selector: the currently visible thread, or null if none. */
 export function selectActiveVaultThread(s: VaultChatState): ChatThread | null {

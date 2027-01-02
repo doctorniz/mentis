@@ -44,6 +44,58 @@ export interface ChatMessage {
   vaultRagHitPaths?: string[]
   /** Tokens the provider counted for this answer's request and reply. */
   usage?: ChatUsage
+  /** Vault chat only: the changes this answer proposes, each applied or discarded on its card. */
+  proposals?: ToolProposal[]
+}
+
+/** How a proposed edit changes a note's text (never its frontmatter). */
+export type NoteEdit =
+  | { mode: 'append'; text: string }
+  | { mode: 'replace'; find: string; replacement: string }
+  | { mode: 'rewrite'; content: string }
+
+/** What a proposal would do. Paths are the vault's, as they were when it was made. */
+export type ProposedChange =
+  | {
+      kind: 'create_note'
+      /** Where it would go now; a name taken since gets a number. */
+      path: string
+      folder: string
+      content: string
+      tags?: string[]
+      /** Folders to make first, outermost first. */
+      createFolders?: string[]
+    }
+  /** `baseHash` is of the note's text when proposed: a note changed since is not edited. */
+  | { kind: 'edit_note'; path: string; edit: NoteEdit; baseHash: string }
+  | {
+      kind: 'move_notes'
+      paths: string[]
+      toFolder: string
+      createFolders?: string[]
+      /** Those of `paths` whose name is taken in `toFolder`: they stay. */
+      collisions?: string[]
+    }
+  | { kind: 'create_folder'; path: string; createFolders: string[] }
+  | { kind: 'rename_file' | 'rename_folder'; path: string; newPath: string }
+  | { kind: 'delete_paths'; items: DeleteItem[]; attachments: string[] }
+
+export interface DeleteItem {
+  path: string
+  isFolder: boolean
+  /** For a folder: how many files are in it, and a hash of which. */
+  fileCount?: number
+  filesHash?: string
+}
+
+/** A change the model proposed. Nothing of it happens until the person applies it. */
+export type ToolProposal = ProposedChange & {
+  id: string
+  status: 'pending' | 'applied' | 'discarded' | 'error'
+  /** What was done, in full or (with `error`) in part. */
+  result?: { message: string; finalPath?: string }
+  /** Why it was not done, or not all of it. */
+  error?: string
 }
 
 /** Token counts a provider reports for one reply. */

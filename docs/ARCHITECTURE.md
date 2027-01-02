@@ -424,9 +424,9 @@ is announced (`lib/notes/note-written.ts`), and its open editor shows it unless 
 desktop app (RFC 8252), and on Android to mentis.ink's `/auth/dropbox`, which
 hands it to the app as a `mentis://auth/dropbox` link. See [`CLOUD_SYNC.md`](./CLOUD_SYNC.md).
 
-**AI chat** is read-and-answer only (no writes), and off until `chat.enabled`
-is set in Settings › Models & Providers. Off, it is absent rather than hidden: the views,
-commands and capture registries take an `enabled(config)` check, the document
+**AI chat** answers questions and, in vault chat, proposes changes for the person
+to apply (below). It is off until `chat.enabled` is set in Settings › Models &
+Providers. Off, it is absent rather than hidden: the views, commands and capture registries take an `enabled(config)` check, the document
 chat panel is not mounted, and nothing writes a `chatAssetId` into a note or
 `_mentis/_chats/index.json`. The built-in providers are a fixed list (`providers/meta.ts`):
 bring-your-own keys (OpenRouter, Anthropic, OpenAI, Gemini), or a server the
@@ -480,6 +480,28 @@ open file through its extractor. Voice notes are transcribed by Whisper
 WASM on phones (their GPUs run its half-precision maths badly). Decoding is guarded
 against repetition, and a word or phrase repeated four or more times in a row is
 kept once (`collapseRepeats`).
+
+**Tools in vault chat.** With a provider marked `supportsTools` (`providers/meta.ts`:
+OpenAI, OpenRouter, Ollama and llama.cpp; not yet Anthropic, Gemini or added ones),
+each request offers the tools in `lib/chat/vault-tools.ts`. `stores/vault-chat.ts`
+runs the turn: it streams a reply, answers the calls in it, sends both back, and
+repeats until a reply has none. All the text goes into one answer. A turn has at most
+6 rounds of calls, 12 reads, and twice `maxContextChars` of results; past that the
+model is told so and asked once more without tools. The counts under the answer are
+its last request's. A model that refuses tools is asked again once without them and
+gets the same request as a provider that has none. Document chat never offers tools.
+
+Reads (`search_vault`, `read_note`, `list_folder`, `note_metadata`) run at once.
+The rest (`create_note`, `edit_note`, `move_notes`, `create_folder`, `rename_file`,
+`rename_folder`, `delete_paths`) only check what was asked and record a proposal on
+the answer (`ChatMessage.proposals`), saved with the thread and shown as a card
+(`proposal-card.tsx`). Apply runs `lib/chat/vault-proposals.ts`, the one path from a
+model's output to the vault. It checks everything again and then uses the helpers the
+app's menus use (`lib/notes/file-actions.ts`). A note whose text changed since it was
+proposed, one with unsaved edits, or a deletion whose files changed is refused whole.
+A proposal is applied at most once: it is pending, then applied, discarded or an error.
+The next turn is told which. The model's paths cannot leave the vault or name the
+app's own folders, and edits never touch frontmatter but for `modified`.
 
 Vault chat's Save writes the conversation to the chat folder (`chatFolder`, default
 `Chat/`, made if missing) as `Title.chat.md`, under the app's one collision rule

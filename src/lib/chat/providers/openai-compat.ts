@@ -3,12 +3,70 @@
  * speaks it: OpenAI, OpenRouter, and the local servers (Ollama, llama.cpp).
  *
  * SSE: one `data: {json}` line per delta, ended by `data: [DONE]`. The text of
- * each delta is `choices[0].delta.content`.
+ * each delta is `choices[0].delta.content`. A tool call arrives in pieces
+ * (`delta.tool_calls`), put together here and passed on once, whole.
  */
 
-import type { ChatCompletionRequest, ChatStreamChunk } from './types'
+import type { ChatCompletionRequest, ChatStreamChunk, WireMessage } from './types'
 
 type Usage = { prompt_tokens?: number; completion_tokens?: number }
+
+interface ToolCallDelta {
+  index?: number
+  id?: string
+  function?: { name?: string; arguments?: string }
+}
+
+/** A call as its pieces come in. */
+interface PartialCall {
+  index: number | undefined
+  id: string
+  name: string
+  args: string
+}
+
+/**
+ * Add one piece to the call it belongs to: the latest with its index. Some
+ * servers send no index, or 0 for every call, so a new id starts a new call.
+ */
+function addToolCallDelta(calls: PartialCall[], piece: ToolCallDelta) {
+  let call = [...calls].reverse().find((c) => piece.index === undefined || c.index === piece.index)
+  if (!call || (piece.id && call.id && piece.id !== call.id)) {
+    call = { index: piece.index, id: '', name: '', args: '' }
+    calls.push(call)
+  }
+  if (piece.id) call.id = piece.id
+  if (piece.function?.name) call.name = piece.function.name
+  if (typeof piece.function?.arguments === 'string') call.args += piece.function.arguments
+}
+
+/** Arguments that are not JSON count as none: the tool then refuses, and the model can try again. */
+function parseArguments(json: string): unknown {
+  try {
+    return JSON.parse(json)
+  } catch {
+    return {}
+  }
+}
+
+/** A message as the API takes it. One that has nothing to do with tools goes as it is. */
+function toApiMessage(m: WireMessage) {
+  if (m.toolCalls?.length) {
+    return {
+      role: m.role,
+      content: m.content || null,
+      tool_calls: m.toolCalls.map((c) => ({
+        id: c.id,
+        type: 'function',
+        function: { name: c.name, arguments: JSON.stringify(c.arguments) },
+      })),
+    }
+  }
+  if (m.role === 'tool') {
+    return { role: m.role, tool_call_id: m.toolCallId, name: m.name, content: m.content }
+  }
+  return m
+}
 
 export interface OpenAICompatOptions {
   /** Shown in errors: "OpenAI 401: …". */
@@ -54,9 +112,18 @@ export async function* streamOpenAICompat(
       headers,
       body: JSON.stringify({
         model: req.model,
-        messages: req.messages,
+        messages: req.messages.map(toApiMessage),
         stream: true,
         stream_options: { include_usage: true },
+        ...(req.tools?.length
+          ? {
+              tools: req.tools.map(({ name, description, parameters }) => ({
+                type: 'function',
+                function: { name, description, parameters },
+              })),
+              tool_choice: 'auto',
+            }
+          : {}),
       }),
       signal: req.signal,
     })
@@ -90,6 +157,28 @@ export async function* streamOpenAICompat(
   const decoder = new TextDecoder('utf-8')
   let buffer = ''
   let usage: { input: number; output: number } | null = null
+  const calls: PartialCall[] = []
+
+  /** What closes a stream. The calls of one that was cancelled are dropped. */
+  function* finish(): Generator<ChatStreamChunk> {
+    const named = calls.filter((c) => c.name)
+    if (named.length > 0) {
+      if (req.signal?.aborted) {
+        yield { type: 'error', message: 'Cancelled' }
+        return
+      }
+      yield {
+        type: 'tool_calls',
+        calls: named.map((c) => ({
+          id: c.id || `call_${crypto.randomUUID()}`,
+          name: c.name,
+          arguments: parseArguments(c.args),
+        })),
+      }
+    }
+    if (usage) yield { type: 'usage', ...usage }
+    yield { type: 'done' }
+  }
 
   try {
     while (true) {
@@ -109,29 +198,28 @@ export async function* streamOpenAICompat(
         const payload = line.slice(5).trim()
         if (!payload) continue
         if (payload === '[DONE]') {
-          if (usage) yield { type: 'usage', ...usage }
-          yield { type: 'done' }
+          yield* finish()
           return
         }
         try {
           const json = JSON.parse(payload) as {
-            choices?: { delta?: { content?: string } }[]
+            choices?: { delta?: { content?: string; tool_calls?: ToolCallDelta[] | null } }[]
             usage?: Usage | null
           }
           if (json.usage && typeof json.usage.prompt_tokens === 'number') {
             usage = { input: json.usage.prompt_tokens, output: json.usage.completion_tokens ?? 0 }
           }
-          const delta = json.choices?.[0]?.delta?.content
-          if (typeof delta === 'string' && delta.length > 0) {
-            yield { type: 'delta', content: delta }
+          const delta = json.choices?.[0]?.delta
+          for (const piece of delta?.tool_calls ?? []) addToolCallDelta(calls, piece)
+          if (typeof delta?.content === 'string' && delta.content.length > 0) {
+            yield { type: 'delta', content: delta.content }
           }
         } catch {
           /* a keep-alive or partial line: skip it */
         }
       }
     }
-    if (usage) yield { type: 'usage', ...usage }
-    yield { type: 'done' }
+    yield* finish()
   } catch (err) {
     if (req.signal?.aborted) {
       yield { type: 'error', message: 'Cancelled' }

@@ -1,4 +1,5 @@
 import { ChatAssistantHtml } from '@/components/chat/chat-assistant-html'
+import { ProposalCard } from '@/components/chat/proposal-card'
 import { UsageLine } from '@/components/chat/usage-line'
 import { renderVaultChatMarkdown } from '@/lib/chat/render-markdown'
 import type { ChatMessage as ChatMessageT } from '@/types/chat'
@@ -7,13 +8,24 @@ import { cn } from '@/utils/cn'
 interface VaultChatMessageProps {
   message: ChatMessageT
   onVaultPathOpen?: (path: string) => void
+  /** Ids of the proposals being carried out. */
+  applying: readonly string[]
+  onApplyProposal: (proposalId: string) => void
+  onDiscardProposal: (proposalId: string) => void
 }
 
 /**
  * Vault-wide chat: user messages in a right-aligned coloured bubble;
- * assistant as plain left-aligned text (no avatar or bubble).
+ * assistant as plain left-aligned text (no avatar or bubble), with a card
+ * under it for each change it proposes.
  */
-export function VaultChatMessage({ message, onVaultPathOpen }: VaultChatMessageProps) {
+export function VaultChatMessage({
+  message,
+  onVaultPathOpen,
+  applying,
+  onApplyProposal,
+  onDiscardProposal,
+}: VaultChatMessageProps) {
   const isUser = message.role === 'user'
   const isAssistant = message.role === 'assistant'
   const showCursor = isAssistant && message.streaming
@@ -33,11 +45,29 @@ export function VaultChatMessage({ message, onVaultPathOpen }: VaultChatMessageP
     )
   }
 
+  const cards = message.proposals && message.proposals.length > 0 && (
+    <div className="mt-3 max-w-[42rem] space-y-3">
+      {message.proposals.map((p) => (
+        <ProposalCard
+          key={p.id}
+          proposal={p}
+          applying={applying.includes(p.id)}
+          onApply={() => onApplyProposal(p.id)}
+          onDiscard={() => onDiscardProposal(p.id)}
+          onOpen={onVaultPathOpen}
+        />
+      ))}
+    </div>
+  )
+
   if (message.error) {
     return (
-      <div className="text-danger px-3 py-2 font-sans text-[12pt]">
-        <p className="text-fg-secondary mb-1">There appears to be an error.</p>
-        <p className="leading-snug">{message.error}</p>
+      <div className="px-3 py-2 font-sans text-[12pt]">
+        <div className="text-danger">
+          <p className="text-fg-secondary mb-1">There appears to be an error.</p>
+          <p className="leading-snug">{message.error}</p>
+        </div>
+        {cards}
       </div>
     )
   }
@@ -56,6 +86,7 @@ export function VaultChatMessage({ message, onVaultPathOpen }: VaultChatMessageP
           }
           onVaultPathOpen={onVaultPathOpen}
         />
+        {cards}
         {!message.streaming && <UsageLine usage={message.usage} />}
       </div>
     )

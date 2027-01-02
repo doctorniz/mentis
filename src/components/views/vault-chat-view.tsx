@@ -667,7 +667,7 @@ export function VaultChatView() {
                 {vaultChatGreeting()}
               </h1>
               <p className="text-fg-muted max-w-md text-center font-serif text-[12pt]">
-                Search-backed answers from your notes, PDFs, and canvases.
+                Ask about your notes and files, or anything else.
               </p>
               <VaultChatComposer
                 ref={composerRef}
@@ -770,6 +770,9 @@ export function VaultChatView() {
 
 function VaultChatMessageRow({ message }: { message: ChatMessageT }) {
   const { vaultFs } = useVaultSession()
+  const applying = useVaultChatStore((s) => s.applying)
+  const applyProposal = useVaultChatStore((s) => s.applyProposal)
+  const discardProposal = useVaultChatStore((s) => s.discardProposal)
 
   const openPath = useCallback(
     async (path: string) => {
@@ -791,7 +794,13 @@ function VaultChatMessageRow({ message }: { message: ChatMessageT }) {
 
   return (
     <div>
-      <VaultChatMessage message={message} onVaultPathOpen={openPath} />
+      <VaultChatMessage
+        message={message}
+        onVaultPathOpen={openPath}
+        applying={applying}
+        onApplyProposal={(proposalId) => void applyProposal({ vaultFs, proposalId })}
+        onDiscardProposal={(proposalId) => void discardProposal({ vaultFs, proposalId })}
+      />
     </div>
   )
 }
