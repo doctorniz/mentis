@@ -2139,8 +2139,10 @@ dependencies = [
 name = "mentis"
 version = "0.1.7"
 dependencies = [
+ "apple-native-keyring-store",
  "jni",
  "keyring",
+ "keyring-core",
  "mentis-folders",
  "mentis-shell",
  "ndk-context",

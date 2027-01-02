@@ -34,8 +34,10 @@ tauri-plugin-notification = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
-# API keys in the OS credential store (src/secrets.rs). Desktop only: the crate
-# has no iOS or Android store, and those keep keys another way.
+
+# API keys in the OS credential store (src/secrets.rs). Not on Android, which
+# keeps keys another way.
+[target.'cfg(not(target_os = "android"))'.dependencies]
 keyring = "4"
 
 # Calling the Kotlin side directly from Rust's threads (src/saf.rs). Both are
@@ -51,6 +53,10 @@ ndk-context = "0.1"
 mentis-folders = { path = "plugins/folders" }
 mentis-shell = { path = "plugins/shell" }
 tauri-plugin-deep-link = "2.6.3"
+# The Keychain. `keyring` alone opens no store on iOS and, without `protected`,
+# does not build there. Both are its own dependencies, so nothing new is locked.
+apple-native-keyring-store = { version = "1", features = ["protected"] }
+keyring-core = "1"
 
 [profile.release]
 codegen-units = 1
